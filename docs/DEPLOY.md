@@ -37,8 +37,11 @@ Preview database, never the live one). What each does:
 | The demo (a demo deployment only) | `DEMO_STAFF_PASSWORD`, `DEMO_CUSTOMER_PASSWORD` ([DEMO.md](DEMO.md)) |
 | Nightly backup (GitHub secrets, not Vercel) | `BACKUP_DATABASE_URL`, `BACKUP_ENCRYPTION_KEY`, `R2_ACCOUNT_ID`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`, `R2_BUCKET` |
 
-A production build stops with a clear message when a required setting is
-missing; the live site keeps running on the previous version.
+A production build checks its settings first (`scripts/vercel-preflight.js`)
+and stops with a clear list when one is missing, still a placeholder or in the
+wrong form; the live site keeps running on the previous version. Use Supabase's
+**Session pooler** string (port 5432) for `DIRECT_URL`: the direct
+`db.….supabase.co` address only works over IPv6.
 
 ## The first deploy
 

@@ -41,9 +41,16 @@ applyPredeploySql();
 console.log('[db-push] Pushing Prisma schema to the database...');
 // No --accept-data-loss: a change that would drop a column, table or data
 // stops the deploy. Such changes go through a reviewed SQL script and a backup.
-execSync(`npx prisma db push --schema="${schemaPath}" --skip-generate`, {
-  stdio: 'inherit',
-});
+try {
+  execSync(`npx prisma db push --schema="${schemaPath}" --skip-generate`, { stdio: 'inherit' });
+} catch (err) {
+  // The likely causes, in plain words, as the last lines of the log.
+  console.error('[db-push] The database could not be updated. Check, in Vercel → Settings → Environment Variables:');
+  console.error('[db-push]   • P1001 "Can\'t reach database server": use Supabase\'s "Session pooler" connection string for DIRECT_URL (…pooler.supabase.com, port 5432); the direct db.….supabase.co address only works over IPv6.');
+  console.error('[db-push]   • P1000 "Authentication failed": the database password inside DATABASE_URL / DIRECT_URL is wrong (Supabase → Project Settings → Database → Reset database password).');
+  console.error('[db-push]   • "data loss" warnings: a change would remove data; nothing was changed (see docs/DEPLOY.md).');
+  process.exit(1);
+}
 // Then the protections that must cover every table — including any the push
 // just created: row-level security on, no access for Supabase's public roles.
 applyPostdeploySql();
