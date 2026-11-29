@@ -9,6 +9,10 @@ export const dynamic = 'force-dynamic';
 // The installed customer portal uses the whole screen on phones with a notch;
 // PortalShell pads its header, drawer and quick bar with env(safe-area-inset-*).
 export const viewport: Viewport = {
+  // The site has its own light and dark themes. Saying so in the page head
+  // stops phone browsers (Samsung Internet, Chrome's dark theme for web pages)
+  // from repainting it themselves, which can leave light text on a light card.
+  colorScheme: 'light dark',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',

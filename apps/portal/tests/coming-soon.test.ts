@@ -35,3 +35,10 @@ test('the menu lists them under "Coming soon"; the page needs a signed-in person
   assert.match(page, /await requireUser\(\);/);
   assert.match(page, /if \(!m\) notFound\(\);/);
 });
+
+test('every app shell tells phone browsers it has its own light and dark themes (no forced repainting)', () => {
+  for (const p of ['../portal/app/layout.tsx', '../website/app/layout.tsx', '../website/app/customer-portal/layout.tsx']) {
+    const src = readFileSync(join(__dirname, '..', '..', p), 'utf8');
+    assert.match(src, /export const viewport: Viewport = \{[\s\S]{0,400}colorScheme: 'light dark'/, p);
+  }
+});
