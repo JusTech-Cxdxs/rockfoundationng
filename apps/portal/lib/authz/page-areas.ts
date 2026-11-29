@@ -50,5 +50,5 @@ export const AREAS: { url: string; needs: PermissionKey[] }[] = [
   { url: '/notifications/broadcasts/analytics', needs: ['notifications.broadcast.send'] },
 ];
 /** Everyone signed in may open these. */
-export const EVERYONE = ['/dashboard', '/approvals', '/profile', '/notifications'];
+export const EVERYONE = ['/dashboard', '/approvals', '/profile', '/notifications', '/coming-soon/hr', '/coming-soon/payroll'];
 

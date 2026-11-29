@@ -29,6 +29,9 @@
   --ejo-warning-text: #92400e;
   --ejo-on-primary: #ffffff;
   --ejo-primary-text: var(--brand-blue);
+  /* Customer names (components/CustomerLink.tsx): their own colour, never the body text's; red on hover. Both AA on white. */
+  --ejo-customer-name: var(--brand-blue);
+  --ejo-customer-name-hover: #b42318;
 
   /* White work areas and the Tailwind gray scale. */
   --ejo-bg: #ffffff;
@@ -60,6 +63,8 @@
   --ejo-text-muted: #9ca3af;
   --ejo-warning-text: #fbbf24;
   --ejo-primary-text: #a5a8f0;
+  --ejo-customer-name: #c7c9ff;
+  --ejo-customer-name-hover: #fca5a5;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: dark) {
@@ -74,6 +79,8 @@
   --ejo-text-muted: #9ca3af;
   --ejo-warning-text: #fbbf24;
   --ejo-primary-text: #a5a8f0;
+  --ejo-customer-name: #c7c9ff;
+  --ejo-customer-name-hover: #fca5a5;
   color-scheme: dark;
   }
 }
