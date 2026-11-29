@@ -33,8 +33,8 @@ async function actorOrg() {
   return { p, organisationId: me?.organisationId ?? null, branchOnly };
 }
 
-/** The role only the Owner (or the platform team) may hand out: nobody makes themselves or a colleague an Owner from a branch. */
-const ADMIN_ROLE_SLUGS = ['owner'];
+/** The roles only the Owner (or the platform team) may hand out: nobody makes themselves or a colleague an Owner, the Chairman (who sees costs and profit) or an Administrator. */
+const ADMIN_ROLE_SLUGS = ['owner', 'chairman', 'administrator'];
 
 /** Users of the person's organisation (search by name, email or employee ID). */
 export type UserFilters = { status?: string; branchId?: string; roleId?: string; /** Every matching person (an export), not the first 300. */ all?: boolean };
@@ -86,10 +86,10 @@ async function checkPair(userId: string, roleId: string) {
   if (!p.isSuperAdmin && (user.organisationId !== organisationId || role.organisationId !== organisationId)) throw new Error('You can only manage people and roles in your own organisation.');
   if (role.isSuperAdmin && !p.isSuperAdmin) throw new Error('Only the platform team can grant or remove the Platform Administrator role.');
   if (branchOnly && user.branchId !== branchOnly) throw new Error('You can only manage the people of your own branch.');
-  if (branchOnly && ADMIN_ROLE_SLUGS.includes(role.slug)) throw new Error('Only the Owner can give the Owner role.');
+  if (branchOnly && ADMIN_ROLE_SLUGS.includes(role.slug)) throw new Error(`Only the Owner can give the ${role.name} role.`);
   if (userId === p.userId) throw new Error('You cannot change your own roles. Ask the Owner.');
-  // Only an Owner gives or takes the Owner role.
-  if (role.slug === 'owner' && !p.isSuperAdmin && !p.roleSlugs.includes('owner')) throw new Error('Only the Owner can give or remove the Owner role.');
+  // Only an Owner gives or takes the Owner, Chairman or Administrator role.
+  if (ADMIN_ROLE_SLUGS.includes(role.slug) && !p.isSuperAdmin && !p.roleSlugs.includes('owner')) throw new Error(`Only the Owner can give or remove the ${role.name} role.`);
   const targetIsPlatform = user.roles.some((r: { role: { isSuperAdmin: boolean } }) => r.role.isSuperAdmin);
   if (targetIsPlatform && !p.isSuperAdmin) throw new Error('That person no longer exists — refresh the page.');
   // The platform OWNER (PLATFORM_OWNER_EMAIL) can only be changed by the owner — not even by other platform-team members.

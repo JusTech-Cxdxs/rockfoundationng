@@ -29,9 +29,14 @@ const NO_STRUCTURE = L('change the organisation’s structure', '/structure');
 const NO_IMPORTS = L('bring records in (Data Exchange)', '/data-exchange');
 const NO_ORGANISATION = L('change billing & tax and the organisation’s details', '/organisation');
 const NO_REFUNDS = L('see refunds', '/workshop/refunds');
+const NO_ROLES = L('change roles and permissions', '/roles');
+const NO_MONEY = L('see what customers owe', '/money/statements');
+const NO_QUICKBOOKS = L('export to QuickBooks', '/money/quickbooks');
 
 export const TOUR: Record<string, TourStop> = {
   // ── The whole business ──
+  chairman: { firstView: 'The whole business at a glance, read-only: revenue against money collected, what customers owe, the workshop and the parts store with cost prices and profit.', clicks: [L('Business analytics', '/analytics'), L('What customers owe', '/money/statements'), L('Warranty and comebacks', '/warranty')], mustNot: [NO_USERS, NO_SETTINGS, NO_QUICKBOOKS] },
+  admin: { firstView: 'The office side: staff accounts, departments, business details and settings, announcements and the audit trail.', clicks: [L('Staff', '/users'), L('Departments', '/structure'), L('Audit trail', '/audit-logs')], mustNot: [NO_ROLES, NO_ANALYTICS, NO_MONEY] },
   gmd: { firstView: 'The owner dashboard: vehicles in the workshop, revenue invoiced against collected, what customers owe, stock value and low stock, approvals waiting.', clicks: [L('Approvals', '/approvals'), L('Business analytics', '/analytics'), L('Roles in use', '/roles')], mustNot: [] },
 
   // ── Ota Workshop ──
@@ -50,7 +55,8 @@ export const tourFor = (email: string): TourStop | undefined => TOUR[email.repla
 
 /** The 15-minute order for the directors: who to sign in as, what to show, in that order. */
 export const DIRECTOR_TOUR: { minute: string; as: string; show: string; href: string }[] = [
-  { minute: '0–2', as: 'gmd', show: 'The owner dashboard: vehicles in the workshop, revenue invoiced against collected, what customers owe, stock value and low stock.', href: '/dashboard' },
+  { minute: '0–1', as: 'chairman', show: 'The Chairman’s view: the whole business, read-only, with cost prices and profit; nothing to approve or change.', href: '/analytics' },
+  { minute: '1–2', as: 'gmd', show: 'The owner dashboard: vehicles in the workshop, revenue invoiced against collected, what customers owe, stock value and low stock.', href: '/dashboard' },
   { minute: '2–4', as: 'frontdesk', show: 'A fleet vehicle checked in this morning: the company on 30-day credit, the vehicle’s history, the Job Card opened as a service.', href: '/workshop/customers' },
   { minute: '4–6', as: 'tech.1', show: 'Only their jobs. Open one: the diagnosis and the estimate: labour, parts from the store and sundries, in naira.', href: '/workshop/job-cards' },
   { minute: '6–8', as: 'gmd', show: 'Approvals in one place: an estimate with a discount above 10% (the Owner’s final word, VAT fixed) and a cancellation.', href: '/approvals' },

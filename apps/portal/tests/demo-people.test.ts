@@ -26,8 +26,8 @@ const DEMO_DEPARTMENTS = ['workshop', 'mechanical', 'electrical', 'body-spray', 
 
 test('every role has a demo sign-in: the Owner for the whole business, the rest at the Ota Workshop; three technicians', () => {
   for (const role of Object.keys(ROLE_GRANTS)) assert.ok(DEMO_STAFF.some((s) => s.role === role), `${role} has a demo person`);
-  assert.deepEqual(DEMO_STAFF.filter((s) => s.branch === 'BIZ').map((s) => s.role), ['owner']);
-  for (const s of DEMO_STAFF.filter((x) => x.role !== 'owner')) assert.equal(s.branch, 'OTA', `${s.email} works at the Ota Workshop`);
+  assert.deepEqual(DEMO_STAFF.filter((s) => s.branch === 'BIZ').map((s) => s.role), ['owner', 'chairman', 'administrator']);
+  for (const s of DEMO_STAFF.filter((x) => !['owner', 'chairman', 'administrator'].includes(x.role))) assert.equal(s.branch, 'OTA', `${s.email} works at the Ota Workshop`);
   assert.deepEqual(DEMO_STAFF.filter((s) => s.role === 'technician').map((s) => s.name), ['Technician 1 (Demo)', 'Technician 2 (Demo)', 'Technician 3 (Demo)']);
   assert.equal(demoPerson('owner').branch, 'BIZ');
   assert.equal(demoPerson('front-desk').name, 'Front Desk (Demo)');
@@ -51,7 +51,7 @@ test('one account each: addresses on the reserved domain, unique; named by role 
     assert.match(s.name, / \(Demo\)$/, `${s.email}: "${s.name}" is marked as demo`);
     const roleWords = s.name.replace(/ \(Demo\)$/, '');
     const label = ROLE_LABELS[s.role] ?? '';
-    assert.ok(label.split(/\s*\/\s*/).some((part) => roleWords.startsWith(part.replace(/ Advisor$/, ''))) || /^(Owner|Technician \d|Service Advisor)$/.test(roleWords), `${s.email}: "${s.name}" is a role name`);
+    assert.ok(label.split(/\s*\/\s*/).some((part) => roleWords.startsWith(part.replace(/ Advisor$/, ''))) || /^(Owner|GMD|Accountant|Technician \d|Service Advisor)$/.test(roleWords), `${s.email}: "${s.name}" is a role name`);
     for (const role of [s.role, ...(s.alsoRoles ?? [])]) { assert.ok(role in ROLE_LABELS, `${role} has a label`); assert.ok(role in ROLE_GRANTS, `${role} has grants`); }
     if (s.dept) assert.ok(DEMO_DEPARTMENTS.includes(s.dept), `${s.email}: ${s.dept} exists at the workshop`);
     if (s.reportsTo) assert.ok(DEMO_STAFF.some((o) => o.email === s.reportsTo), `${s.email} reports to ${s.reportsTo}`);

@@ -3,7 +3,8 @@
 const PALETTE = ['#15803d', '#2563eb', '#9333ea', '#be185d', '#c2410c', '#0e7490', '#4f46e5', '#4d7c0f', '#b45309', '#0f766e'];
 
 export function initialsOf(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
+  // Words only: a bracketed note such as "(Demo)" is not part of the name.
+  const parts = name.replace(/\([^)]*\)/g, ' ').trim().split(/\s+/).filter((w) => /^[\p{L}\p{N}]/u.test(w));
   if (parts.length === 0) return '?';
   const first = parts[0]!.charAt(0);
   const last = parts.length > 1 ? parts[parts.length - 1]!.charAt(0) : '';

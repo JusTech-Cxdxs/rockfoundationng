@@ -56,7 +56,10 @@ export const DEMO_PASSWORD_MIN = 8;
 // Numbers are fixed per person and never move: a later addition takes the next free number of its branch.
 export const DEMO_STAFF: readonly DemoStaff[] = [
   // ── The whole business: no branch ───────────────────────────────────────
-  { email: at('gmd'), name: 'Owner (Demo)', employeeId: id('BIZ', 1), role: 'owner', jobTitle: 'Group Managing Director', branch: 'BIZ', dept: null, show: 'Everything: the owner dashboard (vehicles in the workshop, revenue invoiced against collected, what customers owe, stock value and low stock, ratings), every approval waiting, cost prices and profit, settings and roles.' },
+  { email: at('gmd'), name: 'GMD (Demo)', employeeId: id('BIZ', 1), role: 'owner', jobTitle: 'Group Managing Director', branch: 'BIZ', dept: null, reportsTo: at('chairman'), show: 'Everything: the owner dashboard (vehicles in the workshop, revenue invoiced against collected, what customers owe, stock value and low stock, ratings), every approval waiting, cost prices and profit, settings and roles.' },
+
+  { email: at('chairman'), name: 'Chairman (Demo)', employeeId: id('BIZ', 2), role: 'chairman', jobTitle: 'Chairman', branch: 'BIZ', dept: null, show: 'The whole business, read-only: the dashboard and business analytics, revenue against money collected, what customers owe, the workshop, the parts store with cost prices and profit, the warranty report and the audit trail. Approves and changes nothing.' },
+  { email: at('admin'), name: 'Administrator (Demo)', employeeId: id('BIZ', 3), role: 'administrator', jobTitle: 'Administrator', branch: 'BIZ', dept: null, reportsTo: at('gmd'), show: 'The office side: staff accounts, departments, business details and settings, announcements, the audit trail and the recycle bin. No money, no cost prices and no approvals.' },
 
   // ── Ota Workshop ────────────────────────────────────────────────────────
   { email: at('frontdesk'), name: 'Front Desk (Demo)', employeeId: id('OTA', 1), role: 'front-desk', jobTitle: 'Front Desk and Customer Care Officer', branch: 'OTA', dept: null, reportsTo: at('gmd'), show: 'Today’s work: receiving vehicles and customers, opening job cards, estimates and invoices, payments, WhatsApp messages, complaints and follow-ups.' },
@@ -65,7 +68,7 @@ export const DEMO_STAFF: readonly DemoStaff[] = [
   { email: at('tech.2'), name: 'Technician 2 (Demo)', employeeId: id('OTA', 4), role: 'technician', jobTitle: 'Technician, Electrical and Diagnostics', branch: 'OTA', dept: 'electrical', reportsTo: at('advisor'), show: 'Diagnostics and electrical work: a job waiting for parts, an estimate to write.' },
   { email: at('tech.3'), name: 'Technician 3 (Demo)', employeeId: id('OTA', 5), role: 'technician', jobTitle: 'Technician, Body and Spraying', branch: 'OTA', dept: 'body-spray', reportsTo: at('advisor'), show: 'Spraying in the booth: panels and colour on the job card.' },
   { email: at('store'), name: 'Store Keeper (Demo)', employeeId: id('OTA', 6), role: 'store-keeper', jobTitle: 'Store Keeper', branch: 'OTA', dept: 'store', reportsTo: at('gmd'), show: 'Parts and stock, goods received (without their cost), issuing parts to job cards, counter sales, stock counts for the Owner to approve, and the parts store report. Selling prices only.' },
-  { email: at('accounts'), name: 'Accounts (Demo)', employeeId: id('OTA', 7), role: 'accounts', jobTitle: 'Accountant', branch: 'OTA', dept: null, reportsTo: at('gmd'), show: 'Payments and receipts, fleet accounts on credit and what they owe, statements and the QuickBooks export.' },
+  { email: at('accounts'), name: 'Accountant (Demo)', employeeId: id('OTA', 7), role: 'accounts', jobTitle: 'Accountant', branch: 'OTA', dept: null, reportsTo: at('gmd'), show: 'Payments and receipts, fleet accounts on credit and what they owe, statements and the QuickBooks export.' },
   { email: at('gate'), name: 'Security (Demo)', employeeId: id('OTA', 8), role: 'security', jobTitle: 'Security, Main Gate', branch: 'OTA', dept: null, reportsTo: at('gmd'), show: 'The gate: vehicles in the compound, and letting a released vehicle out against its gate pass.' },
 ];
 

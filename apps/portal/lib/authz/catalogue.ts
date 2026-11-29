@@ -104,7 +104,7 @@ const MINE = 'ASSIGNED' as const;
 const VIEW_WORKSHOP = { 'workshop.view': B, 'workshop.job_card.view': B } as const;
 
 /** The roles that are always on, and the ones the Owner switches on in Settings → Roles. */
-export const CORE_ROLES = ['owner', 'front-desk'] as const;
+export const CORE_ROLES = ['owner', 'chairman', 'administrator', 'front-desk'] as const;
 export const OPTIONAL_ROLES = ['workshop-supervisor', 'technician', 'store-keeper', 'accounts', 'security'] as const;
 export type OptionalRole = (typeof OPTIONAL_ROLES)[number];
 export const isOptionalRole = (slug: string): slug is OptionalRole => (OPTIONAL_ROLES as readonly string[]).includes(slug);
@@ -117,6 +117,23 @@ export const ROLE_GRANTS: Record<string, Partial<Record<PermissionKey, Scope>>> 
   // The Owner / GMD sees and approves everything, and is the only role that
   // sees cost prices, margins and profit.
   owner: Object.fromEntries(ALL_KEYS.map((k) => [k, A])) as Record<PermissionKey, Scope>,
+  // The Chairman: the whole business, read-only — dashboards, analytics,
+  // money, the workshop, the store with its cost prices and profit, the
+  // warranty report and the audit trail. Approves and changes nothing.
+  chairman: {
+    'workshop.view': A, 'workshop.job_card.view': A, 'crm.view': A, 'store.view': A, 'store.cost.view': A, 'security.view': A,
+    'workshop.appointment.view': A, 'analytics.business.view': A, 'analytics.inventory.view': A,
+    'money.statement.view': A, 'money.takings.view': A, 'money.fleet_report.view': A, 'workshop.warranty.report': A, 'audit.view': A,
+  },
+  // The Administrator: staff accounts, departments, business details and
+  // settings, announcements, the audit trail and the recycle bin. No money,
+  // no cost prices, no approvals, and roles and permissions stay the Owner's.
+  administrator: {
+    'admin.organisation.manage': A, 'admin.structure.manage': A, 'admin.users.manage': A, 'admin.settings.manage': A,
+    'audit.view': A, 'admin.recycle_bin.manage': A, 'notifications.broadcast.send': A, 'support.manage': A,
+    'dataexchange.import.run': A, 'dataexchange.export.run': A,
+    'workshop.view': A, 'workshop.job_card.view': A, 'crm.view': A, 'store.view': A,
+  },
   // Front Desk / Customer Care: receives vehicles and customers, opens Job
   // Cards, prepares estimates and invoices, takes payments, sends messages,
   // and looks after complaints, follow-ups and appointments.
@@ -249,12 +266,12 @@ export const PAGE_PERMISSIONS: Record<string, PermissionKey> = {
 
 /** How each role is named to people. */
 export const ROLE_LABELS: Record<string, string> = {
-  owner: 'Owner / GMD', 'front-desk': 'Front Desk / Customer Care', 'workshop-supervisor': 'Workshop Supervisor / Service Advisor', technician: 'Technician',
+  owner: 'Owner / GMD', chairman: 'Chairman', administrator: 'Administrator', 'front-desk': 'Front Desk / Customer Care', 'workshop-supervisor': 'Workshop Supervisor / Service Advisor', technician: 'Technician',
   'store-keeper': 'Store Keeper', accounts: 'Accounts', security: 'Security',
 };
 
 /** The role a person is shown with (their most senior one), e.g. "Ada Obi (Front Desk)". */
-const ROLE_SENIORITY = ['owner', 'workshop-supervisor', 'accounts', 'front-desk', 'store-keeper', 'technician', 'security'];
+const ROLE_SENIORITY = ['chairman', 'owner', 'administrator', 'workshop-supervisor', 'accounts', 'front-desk', 'store-keeper', 'technician', 'security'];
 export function primaryRoleLabel(slugs: string[], isSuperAdmin = false): string | null {
   if (isSuperAdmin) return 'Platform Administrator';
   const best = ROLE_SENIORITY.find((s) => slugs.includes(s)) ?? slugs[0];
@@ -276,6 +293,8 @@ export function nameWithRole(name: string, slugs: string[], opts: { isSuperAdmin
  */
 export const ROLE_DESCRIPTIONS: Record<string, string> = {
   owner: 'The Owner / GMD. Sees and approves everything: estimates (when set), discounts above the limit, cancellations, credit, release on credit and stock adjustments. The only role that sees cost prices, margins and profit. Always on.',
+  chairman: 'Chairman. Sees the whole business, read-only: dashboards and analytics, money and what customers owe, the workshop, the store with its cost prices and profit, the warranty report and the audit trail. Approves and changes nothing. Always available; only the Owner gives it.',
+  administrator: 'Administrator. Runs the office side: staff accounts, departments, business details and settings, announcements, the audit trail and the recycle bin. No money, no cost prices and no approvals; roles and permissions stay with the Owner. Always available; only the Owner gives it.',
   'front-desk': 'Front Desk / Customer Care. Receives vehicles and customers, opens Job Cards, prepares estimates and invoices, takes payments, sends WhatsApp and email messages, and handles appointments, complaints and follow-ups. Always on, and covers the steps of any optional role that is switched off.',
   'workshop-supervisor': 'Workshop Supervisor / Service Advisor (optional). Assigns technicians, inspects vehicles, checks estimates before the Owner and does the quality check before a vehicle is ready.',
   technician: 'Technician (optional). Sees and works only on the jobs assigned to them: inspects, records the work and raises parts requests.',

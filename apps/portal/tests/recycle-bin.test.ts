@@ -73,13 +73,13 @@ test('who may delete a Job Card: the opener within 24 hours, a Manager or an adm
   assert.equal(mayDeleteOther({ userId: 'x', isSuperAdmin: false, manageBin: false, ownerRight: true }), true);
 });
 
-test('the Recycle bin permission: the Owner only, never the desks', () => {
+test('the Recycle bin permission: the Owner and the Administrator only, never the desks', () => {
   const who = (roles: string[], branchId = 'b1'): Principal => ({ userId: 'u', isSuperAdmin: false, roleSlugs: roles, branchId, departmentId: null, organisationId: 'o1', orgBranchIds: ['b1', 'b2'] });
   assert.equal(ROLE_GRANTS.owner!['admin.recycle_bin.manage'], 'ALL');
   assert.equal(decide(who(['owner']), 'admin.recycle_bin.manage', { branchId: 'b2' }).allowed, true);
   assert.equal(decide(who(['owner']), 'admin.recycle_bin.manage', { branchId: 'b-other-org' }).allowed, false, 'another organisation');
   for (const [slug, grants] of Object.entries(ROLE_GRANTS)) {
-    if (slug === 'owner') continue;
+    if (slug === 'owner' || slug === 'administrator') continue;
     assert.equal(grants['admin.recycle_bin.manage'], undefined, slug);
   }
 });

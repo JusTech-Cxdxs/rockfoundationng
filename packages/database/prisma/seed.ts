@@ -152,10 +152,13 @@ async function main() {
 
   // --- Roles (system roles, cannot be deleted) -----------------------------
   // The same slugs and names as apps/portal/lib/authz/catalogue.ts
-  // (ROLE_GRANTS, ROLE_LABELS): the Owner and Front Desk always on; the
-  // other five optional, switched on in Settings → Roles.
+  // (ROLE_GRANTS, ROLE_LABELS): the Owner, the Chairman, the Administrator
+  // and Front Desk always available; the other five optional, switched on in
+  // Settings → Roles.
   const roles: [string, string][] = [
     ['owner', 'Owner / GMD'],
+    ['chairman', 'Chairman'],
+    ['administrator', 'Administrator'],
     ['front-desk', 'Front Desk / Customer Care'],
     ['workshop-supervisor', 'Workshop Supervisor / Service Advisor'],
     ['technician', 'Technician'],

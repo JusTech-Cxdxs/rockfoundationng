@@ -55,7 +55,8 @@ Sign in as each person in turn (every address ends with
 
 | Minutes | Sign in as | Open | Show |
 |---|---|---|---|
-| 0–2 | `gmd` | `/dashboard` | The owner dashboard: vehicles in the workshop, revenue invoiced against collected, what customers owe, stock value and low stock. |
+| 0–1 | `chairman` | `/analytics` | The Chairman’s view: the whole business, read-only, with cost prices and profit; nothing to approve or change. |
+| 1–2 | `gmd` | `/dashboard` | The owner dashboard: vehicles in the workshop, revenue invoiced against collected, what customers owe, stock value and low stock. |
 | 2–4 | `frontdesk` | `/workshop/customers` | A fleet vehicle checked in this morning: the company on 30-day credit, the vehicle’s history, the Job Card opened as a service. |
 | 4–6 | `tech.1` | `/workshop/job-cards` | Only their jobs. Open one: the diagnosis and the estimate: labour, parts from the store and sundries, in naira. |
 | 6–8 | `gmd` | `/approvals` | Approvals in one place: an estimate with a discount above 10% (the Owner’s final word, VAT fixed) and a cancellation. |
@@ -97,7 +98,9 @@ that is set and the staff password otherwise.
 
 | Sign in as | Role · employee no. | First view | Three clicks | Must not |
 |---|---|---|---|---|
-| `gmd@demo.rockfoundation.example.com` — Owner (Demo) | Group Managing Director · DEMO-BIZ-001 | The owner dashboard: vehicles in the workshop, revenue invoiced against collected, what customers owe, stock value and low stock, approvals waiting. | 1. Approvals (`/approvals`)<br>2. Business analytics (`/analytics`)<br>3. Roles in use (`/roles`) | Sees everything read-only; opens no job and approves no money (no page to refuse). |
+| `gmd@demo.rockfoundation.example.com` — GMD (Demo) | Group Managing Director · DEMO-BIZ-001 | The owner dashboard: vehicles in the workshop, revenue invoiced against collected, what customers owe, stock value and low stock, approvals waiting. | 1. Approvals (`/approvals`)<br>2. Business analytics (`/analytics`)<br>3. Roles in use (`/roles`) | Sees everything read-only; opens no job and approves no money (no page to refuse). |
+| `chairman@demo.rockfoundation.example.com` — Chairman (Demo) | Chairman · DEMO-BIZ-002 | The whole business at a glance, read-only: revenue against money collected, what customers owe, the workshop and the parts store with cost prices and profit. | 1. Business analytics (`/analytics`)<br>2. What customers owe (`/money/statements`)<br>3. Warranty and comebacks (`/warranty`) | manage users (`/users`)<br>change settings (`/settings`)<br>export to QuickBooks (`/money/quickbooks`) |
+| `admin@demo.rockfoundation.example.com` — Administrator (Demo) | Administrator · DEMO-BIZ-003 | The office side: staff accounts, departments, business details and settings, announcements and the audit trail. | 1. Staff (`/users`)<br>2. Departments (`/structure`)<br>3. Audit trail (`/audit-logs`) | change roles and permissions (`/roles`)<br>open business analytics (`/analytics`)<br>see what customers owe (`/money/statements`) |
 
 ### Ota Workshop
 
@@ -109,7 +112,7 @@ that is set and the staff password otherwise.
 | `tech.2@demo.rockfoundation.example.com` — Technician 2 (Demo) | Technician, Electrical and Diagnostics · electrical · DEMO-OTA-004 | A diagnostics job waiting for parts; an estimate to write. | 1. My job cards (`/workshop/job-cards`)<br>2. Parts requests (`/workshop/parts-requests`)<br>3. My profile (`/profile`) | manage users (`/users`)<br>read the audit trail (`/audit-logs`)<br>bring records in (Data Exchange) (`/data-exchange`) |
 | `tech.3@demo.rockfoundation.example.com` — Technician 3 (Demo) | Technician, Body and Spraying · body-spray · DEMO-OTA-005 | Spraying in the booth: the panels and colour on the job card. | 1. My job cards (`/workshop/job-cards`)<br>2. Vehicles (`/workshop/vehicles`)<br>3. My profile (`/profile`) | manage users (`/users`)<br>read the audit trail (`/audit-logs`)<br>bring records in (Data Exchange) (`/data-exchange`) |
 | `store@demo.rockfoundation.example.com` — Store Keeper (Demo) | Store Keeper · store · DEMO-OTA-006 | The parts store: 80 parts, low stock, counter sales, a stock count waiting for the Owner, goods received (without their cost). | 1. Parts (`/inventory/parts`)<br>2. Counter sales (`/inventory/counter-sales`)<br>3. Stock counts (`/inventory/stock-counts`) | manage users (`/users`)<br>open business analytics (`/analytics`)<br>bring records in (Data Exchange) (`/data-exchange`) |
-| `accounts@demo.rockfoundation.example.com` — Accounts (Demo) | Accountant · DEMO-OTA-007 | Money: what customers owe by age, payments today, credit notes, the fleet accounts on credit and the QuickBooks export. | 1. Statements and ageing (`/money/statements`)<br>2. Credit notes (`/money/credit-notes`)<br>3. QuickBooks export (`/money/quickbooks`) | manage users (`/users`)<br>change settings (`/settings`) |
+| `accounts@demo.rockfoundation.example.com` — Accountant (Demo) | Accountant · DEMO-OTA-007 | Money: what customers owe by age, payments today, credit notes, the fleet accounts on credit and the QuickBooks export. | 1. Statements and ageing (`/money/statements`)<br>2. Credit notes (`/money/credit-notes`)<br>3. QuickBooks export (`/money/quickbooks`) | manage users (`/users`)<br>change settings (`/settings`) |
 | `gate@demo.rockfoundation.example.com` — Security (Demo) | Security, Main Gate · DEMO-OTA-008 | The gate: vehicles in the compound and vehicles released to leave. | 1. The gate (`/security`)<br>2. Vehicles inside (`/security/vehicles-inside`)<br>3. Vehicles (`/security/vehicles`) | manage users (`/users`)<br>see refunds (`/workshop/refunds`)<br>bring records in (Data Exchange) (`/data-exchange`) |
 
 ### Customer portal

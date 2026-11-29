@@ -141,6 +141,8 @@ test('avatars: initials and a stable colour', () => {
   assert.equal(initialsOf('Ada Grace Obi'), 'AO');
   assert.equal(initialsOf('ada'), 'A');
   assert.equal(initialsOf('  '), '?');
+  assert.equal(initialsOf('Chairman (Demo)'), 'C');
+  assert.equal(initialsOf('Front Desk (Demo)'), 'FD');
   assert.equal(colourOf('ada obi'), colourOf('ada obi'));
 });
 

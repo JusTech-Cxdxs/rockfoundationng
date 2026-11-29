@@ -109,7 +109,9 @@ export default async function DashboardPage() {
   const allowedQuick = QUICK.filter((q, i) => quickAllowed[i] && inView(q.href) && QUICK.findIndex((x) => x.href === q.href) === i && (doesSupport || q.href !== '/crm/support/new'));
   const forEveryone = (q: (typeof QUICK)[number]) => q.href === '/support/help' || q.href === '/support/features';
   const quick = [...allowedQuick.filter((q) => !forEveryone(q)).slice(0, 8), ...allowedQuick.filter(forEveryone)];
-  const firstName = person?.fullName?.trim().split(/\s+/)[0];
+  // A demo sign-in is named by its role ("Front Desk (Demo)"): greet it by the whole role, not "Front".
+  const fullName = person?.fullName?.trim();
+  const firstName = fullName?.endsWith(' (Demo)') ? fullName.slice(0, -' (Demo)'.length) : fullName?.split(/\s+/)[0];
   const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Lagos' }).format(new Date());
 
   const canCrm = await allows('crm.view');

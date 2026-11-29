@@ -23,8 +23,8 @@ const effective = (roleSlugs: string[], enabledOptional: readonly string[], extr
   return who(e.roleSlugs, { extraGrants: e.cover, ...extra });
 };
 
-test('the seven roles: two always on, five optional, each labelled and described', () => {
-  assert.deepEqual([...CORE_ROLES], ['owner', 'front-desk']);
+test('the nine roles: four always available, five optional, each labelled and described', () => {
+  assert.deepEqual([...CORE_ROLES], ['owner', 'chairman', 'administrator', 'front-desk']);
   assert.deepEqual([...OPTIONAL_ROLES], ['workshop-supervisor', 'technician', 'store-keeper', 'accounts', 'security']);
   assert.deepEqual(Object.keys(ROLE_GRANTS).sort(), [...CORE_ROLES, ...OPTIONAL_ROLES].sort());
   for (const slug of Object.keys(ROLE_GRANTS)) {
@@ -34,6 +34,8 @@ test('the seven roles: two always on, five optional, each labelled and described
   assert.equal(isOptionalRole('technician'), true);
   assert.equal(isOptionalRole('owner'), false);
   assert.equal(isOptionalRole('front-desk'), false);
+  assert.equal(isOptionalRole('chairman'), false);
+  assert.equal(isOptionalRole('administrator'), false);
   assert.equal(isOwnerRole(['front-desk', 'owner']), true);
   assert.equal(isOwnerRole(['front-desk']), false);
 });
@@ -228,4 +230,23 @@ test('Tenant fence: no scope, not even ALL, reaches another organisation', () =>
   no(tech, 'workshop.job.work', { branchId: 'org-2-branch', assigneeIds: ['me'] });
   assert.equal(decide(owner, 'workshop.job_card.view', { branchId: 'org-2-branch' }).reason, 'Outside your organisation');
   yes(who([], { isSuperAdmin: true, orgBranchIds: mine }), 'workshop.job_card.view', { branchId: 'org-2-branch' });
+});
+
+test('the Chairman sees the whole business, costs and profit included, and can change or approve nothing', () => {
+  const g = ROLE_GRANTS.chairman!;
+  for (const [k, scope] of Object.entries(g)) {
+    assert.equal(scope, 'ALL', k);
+    assert.match(k, /\.view$|^analytics\.|^audit\.view$|\.report$/, `${k} is read-only`);
+  }
+  assert.ok(g['store.cost.view'] && g['analytics.business.view'] && g['audit.view']);
+  const chair = who(['chairman']);
+  for (const k of APPROVAL_PERMISSIONS) assert.equal(decide(chair, k).allowed, false, `the Chairman never decides ${k}`);
+  for (const k of ['workshop.payment.record', 'admin.users.manage', 'admin.settings.manage', 'workshop.job_card.create', 'money.quickbooks.export'] as const) assert.equal(decide(chair, k).allowed, false, k);
+});
+
+test('the Administrator runs staff, structure and settings, never money, costs, approvals or roles', () => {
+  const adm = who(['administrator']);
+  for (const k of ['admin.users.manage', 'admin.structure.manage', 'admin.settings.manage', 'audit.view', 'admin.recycle_bin.manage'] as const) assert.equal(decide(adm, k).allowed, true, k);
+  for (const k of ['admin.roles.manage', 'store.cost.view', 'analytics.business.view', 'workshop.payment.record', 'workshop.refund.record', 'money.statement.view', 'money.quickbooks.export', 'workshop.job_card.create'] as const) assert.equal(decide(adm, k).allowed, false, k);
+  for (const k of APPROVAL_PERMISSIONS) assert.equal(decide(adm, k).allowed, false, `the Administrator never decides ${k}`);
 });
