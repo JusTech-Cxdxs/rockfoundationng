@@ -1,6 +1,6 @@
 import { guardPage } from '@/lib/authz/server';
 import { listUsersForAdmin, staffPlacementOptions } from '@/lib/actions/users-admin';
-import { assignRoleFormAction, removeRoleFormAction, setStaffActiveFormAction, resendWelcomeFormAction, assignMissingEmployeeIdsFormAction, deleteStaffFormAction } from '@/lib/actions/users-admin-form-handlers';
+import { assignRoleFormAction, removeRoleFormAction, setStaffActiveFormAction, signOutEverywhereFormAction, resendWelcomeFormAction, assignMissingEmployeeIdsFormAction, deleteStaffFormAction } from '@/lib/actions/users-admin-form-handlers';
 import { LiveSearchInput } from '@/components/LiveSearchInput';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FilterSelect } from '@/components/FilterSelect';
@@ -58,6 +58,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     : status === 'added' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: 'Their welcome email is on its way: employee ID, role, branch, what they can do, the rules, and a link to set their own password (valid 72 hours).' }
     : status === 'added_no_email' ? { kind: 'warning', title: `Staff member added${id ? ` — employee ID ${id}` : ''}, but the welcome email was not sent`, text: 'The mail server refused it — see Settings → Email delivery for the reason. Use “Send the welcome email again” on their card once mail is working.' }
     : status === 'deleted' ? { kind: 'success', title: 'Account deleted', text: 'It is gone for good, and its email can be used for a new staff member. The deletion is on the audit log.' }
+    : status === 'signed_out' ? { kind: 'success', title: 'Signed out everywhere', text: 'They are signed out on every phone and computer. Their account stays on: they sign in again with their password.' }
     : status === 'welcome_sent' ? { kind: 'success', title: 'Welcome email sent again', text: 'With a new set-password link — any earlier link no longer works.' }
     : status === 'welcome_failed' ? { kind: 'warning', title: 'The welcome email could not be sent', text: 'The mail server refused it — see Settings → Email delivery for the reason.' }
     : idsGiven !== null ? { kind: 'success', title: idsGiven === 0 ? 'Everyone already has an employee ID' : `${idsGiven} employee ${idsGiven === 1 ? 'ID' : 'IDs'} issued` }
@@ -181,6 +182,12 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                       <form action={resendWelcomeFormAction}>
                         <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="q" value={q ?? ''} />
                         <SubmitButton label="Send the welcome email again" pendingLabel="Sending…" className={ghost} />
+                      </form>
+                    ) : null}
+                    {u.isActive ? (
+                      <form action={signOutEverywhereFormAction}>
+                        <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="q" value={q ?? ''} />
+                        <SubmitButton label="Sign out on every phone and computer" pendingLabel="Signing out…" className={ghost} />
                       </form>
                     ) : null}
                     <form action={setStaffActiveFormAction} className="flex flex-wrap items-center gap-1.5">

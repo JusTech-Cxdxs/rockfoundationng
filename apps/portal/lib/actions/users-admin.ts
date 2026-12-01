@@ -339,6 +339,28 @@ export async function setStaffActive(userId: string, active: boolean, reason: st
   if (active) after(() => tellReactivated(user.id));
 }
 
+/**
+ * Signs a member of staff out on every phone and computer at once (a lost
+ * phone, a shared computer, someone leaving in a hurry), without switching
+ * the account off: they can sign in again with their password. The same
+ * fences as switching an account off; recorded on the audit trail.
+ */
+export async function signOutEverywhere(userId: string): Promise<number> {
+  await authorize('admin.users.manage', undefined, 'users.sign_out_everywhere');
+  const { p, organisationId, branchOnly } = await actorOrg();
+  const user = await prisma.user.findUnique({ where: { id: userId }, select: { id: true, fullName: true, organisationId: true, branchId: true, roles: { select: { role: { select: { slug: true, isSuperAdmin: true } } } } } });
+  if (!user) throw new Error('That person no longer exists — refresh the page.');
+  const targetIsPlatform = user.roles.some((r: { role: { isSuperAdmin: boolean } }) => r.role.isSuperAdmin);
+  if (!p.isSuperAdmin && (targetIsPlatform || user.organisationId !== organisationId)) throw new Error('That person no longer exists — refresh the page.');
+  if (branchOnly && user.branchId !== branchOnly) throw new Error('You can only manage the people of your own branch.');
+  if (!p.isSuperAdmin && !p.roleSlugs.includes('owner') && user.roles.some((r: { role: { slug: string } }) => r.role.slug === 'owner')) throw new Error('Only the Owner can sign out another Owner.');
+  if (userId === p.userId) throw new Error('To sign yourself out, use Sign out in your account menu.');
+  const { count } = await prisma.session.deleteMany({ where: { userId } });
+  await writeAuditLog({ userId: p.userId, action: 'user.signed_out_everywhere', entityType: 'User', entityId: userId, metadata: { person: user.fullName, sessions: count } });
+  revalidatePath('/users');
+  return count;
+}
+
 async function tellReactivated(userId: string): Promise<void> {
   try {
     const u = await prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, email: true, organisation: { select: { name: true } } } });

@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { friendlyError } from '@/lib/errors';
-import { assignRole, removeRole, createStaffMember, setStaffActive, resendWelcomeEmail, assignMissingEmployeeIds, deleteStaffPermanently } from './users-admin';
+import { assignRole, removeRole, createStaffMember, setStaffActive, signOutEverywhere, resendWelcomeEmail, assignMissingEmployeeIds, deleteStaffPermanently } from './users-admin';
 
 function back(formData: FormData, error: string, status = 'saved') {
   const q = String(formData.get('q') ?? '');
@@ -48,6 +48,12 @@ export async function setStaffActiveFormAction(formData: FormData): Promise<void
     error = friendlyError(err, 'Could not change the account.', 'users-admin-form-handlers');
   }
   back(formData, error);
+}
+
+export async function signOutEverywhereFormAction(formData: FormData): Promise<void> {
+  let error = '';
+  try { await signOutEverywhere(String(formData.get('userId') ?? '')); } catch (err) { error = friendlyError(err, 'Could not sign the person out.', 'users-admin-form-handlers'); }
+  back(formData, error, 'signed_out');
 }
 
 export async function resendWelcomeFormAction(formData: FormData): Promise<void> {

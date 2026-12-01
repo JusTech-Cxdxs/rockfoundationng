@@ -15,7 +15,7 @@ import { COMING_SOON } from '@/lib/coming-soon';
 const GROUPS: { title: string; keys: string[] }[] = [
   { title: 'Overview', keys: ['dashboard', 'approvals', 'notifications', 'mail', 'reminders', 'scheduling', 'analytics'] },
   { title: 'Operations', keys: [] },
-  { title: 'Administration', keys: ['organisation', 'structure', 'branches', 'users', 'roles', 'permissions', 'audit-logs', 'recycle-bin', 'settings'] },
+  { title: 'Administration', keys: ['organisation', 'structure', 'branches', 'users', 'roles', 'permissions', 'it', 'audit-logs', 'recycle-bin', 'settings'] },
 ];
 
 function grouped(items: NavItem[]) {

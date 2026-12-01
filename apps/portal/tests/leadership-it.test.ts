@@ -67,8 +67,10 @@ test('team performance: counts, speed against the standard, rework, rating', () 
   assert.equal(rows[0]!.userId, 't1', 'most work first');
 });
 
-test('Enyo’s briefings are guarded: the business figures for the Owner, the error log for those who read the audit trail; no IT or Headquarters pages', () => {
-  for (const r of ['owner', 'front-desk', 'technician']) for (const k of ['it', 'headquarters']) assert.ok(!navigationFor(who([r])).some((i) => i.key === k), `${r}: no ${k}`);
+test('Enyo’s briefings are guarded: the business figures for the Owner, the error log for those who read the audit trail; the IT control room for those who read it across the business; no Headquarters', () => {
+  for (const r of ['owner', 'chairman', 'administrator']) assert.ok(navigationFor(who([r])).some((i) => i.key === 'it'), `${r}: the IT control room`);
+  for (const r of ['front-desk', 'technician', 'accounts', 'store-keeper', 'security']) assert.ok(!navigationFor(who([r])).some((i) => i.key === 'it'), `${r}: no IT control room`);
+  for (const r of ['owner', 'front-desk', 'technician']) assert.ok(!navigationFor(who([r])).some((i) => i.key === 'headquarters'), `${r}: no headquarters`);
   const tools = read('lib/enyo/tools/leadership.ts');
   assert.match(tools, /name: 'branch_briefing'/);
   assert.match(tools, /if \(!\(await allows\('analytics\.business\.view'\)\)\) return refused/);
