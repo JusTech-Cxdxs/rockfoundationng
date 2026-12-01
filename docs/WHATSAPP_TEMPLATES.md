@@ -819,6 +819,8 @@ Thank you.
 | Email | Why |
 | --- | --- |
 | `website:customer-password-reset` | Password and sign-in links stay email-only: a set-password or reset link is a key to the account, and a phone number can be shared, recycled or read by someone else, while the account belongs to the email address. (WhatsApp authentication templates are a separate Meta category for one-time codes, which the portal does not use.) |
+| `portal:personal-mail` | A colleague’s own email, written and sent from Mail: it is an email by the sender’s choice. |
+| `portal:personal-mail-styles` | Not a message: the look of the emails sent from Mail. |
 | `portal:job-card-cancelled-staff` | A record of something already done; nothing waits on the colleague, so the email and the portal’s notifications carry it and a phone is not buzzed for it. |
 | `portal:job-card-closed-staff` | A record of something already done; nothing waits on the colleague, so the email and the portal’s notifications carry it and a phone is not buzzed for it. |
 | `portal:vehicle-checked-out-staff` | A record of something already done; nothing waits on the colleague, so the email and the portal’s notifications carry it and a phone is not buzzed for it. |

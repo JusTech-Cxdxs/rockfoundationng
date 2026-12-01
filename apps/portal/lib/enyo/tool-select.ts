@@ -26,6 +26,7 @@ const GROUPS: Group[] = [
   { test: /part|stock|inventory|reorder|store|price|goods receipt|supplier/i, tools: ['part_lookup', 'stock_alerts', 'inventory_overview'] },
   { test: /due for (a )?service|service due|next service/i, tools: ['service_due'] },
   { test: /remind/i, tools: ['my_reminders', 'draft_reminder'] },
+  { test: /\bmail|e-?mail|inbox|reply to|write (a|to)|draft (a )?(reply|message)/i, tools: ['mail_overview', 'mail_search', 'my_writing_examples', 'draft_mail_reply'] },
   { test: /remember|forget|my name is|call me|note that/i, tools: ['remember_fact', 'forget_fact'] },
   { test: /open (a )?(new )?job ?card|new job ?card|create (a )?job|draft (a )?job/i, tools: ['draft_job_card'] },
   { test: /support|ticket|SUP-|complain|customer care|help request|hand.?over/i, tools: ['support_overview', 'support_request', 'support_numbers'] },

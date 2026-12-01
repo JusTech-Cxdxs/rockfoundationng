@@ -35,6 +35,7 @@ customer, the vehicle and the work, and hands QuickBooks the figures.
 | WhatsApp | Every customer message on WhatsApp beside its email, by button today and automatically once the business number is connected (off by default), with the customer's recorded agreement |
 | Gate | Vehicles in the compound, vehicles leaving, gate passes with a QR code |
 | Customer portal | `apps/website`: vehicles, live job status, bookings, estimates to approve, invoices, credit notes, payments and what is owed, the fleet report, ratings, support requests |
+| Mail | Each member of staff connects their own work email (Gmail, Zoho or the company's own) and reads, replies and sends inside the portal; Enyo summarises the inbox and drafts replies only for those who allow it. Nobody, administrators included, can open another person's mail |
 | Data Exchange | Excel and CSV in and out: staff, customers, vehicles, suppliers, parts, opening stock, invoice and job history (QuickBooks lists recognised), open Job Cards on the day you go live, and every list out to Excel |
 | Also on | Notifications, reminders, scheduled jobs with a log, audit trail, recycle bin, integrity watch, business analytics, dashboards per role, accessibility (WCAG 2.2 AA, checked on every browser-test run), and Enyo (answers from the records each person may see; profit for the Owner only) |
 
@@ -46,7 +47,9 @@ permissions are refused on the server.
 
 | Role | Always on? | In short |
 |---|---|---|
-| Owner / GMD | Yes | Sees and approves everything; the only role that sees cost prices, margins and profit |
+| Owner / GMD | Yes | Sees and approves everything; gives the Owner, Chairman and Administrator roles |
+| Chairman | Yes | The whole business read-only: analytics, money, stock with cost, warranty and the audit trail; approves and changes nothing |
+| Administrator | Yes | Staff accounts, departments, business details, settings, announcements, imports and exports, the audit trail and the recycle bin; no money, analytics or roles |
 | Front Desk / Customer Care | Yes | Receives vehicles and customers, opens Job Cards, estimates, invoices, payments, messages, complaints and follow-ups |
 | Workshop Supervisor / Service Advisor | Optional | Assigns technicians, inspects, checks estimates, quality check |
 | Technician | Optional | Their own jobs only |

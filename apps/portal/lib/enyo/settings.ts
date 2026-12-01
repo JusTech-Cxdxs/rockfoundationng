@@ -7,6 +7,8 @@ export type EnyoSettings = {
   staffAssistant: boolean;
   customerAssistant: boolean;
   publicAssistant: boolean;
+  /** Enyo may read, sort and summarise the mailbox of a person who allowed it (Mail). */
+  mailAi: boolean;
   displayName: string;
 };
 
@@ -15,6 +17,7 @@ export const DEFAULT_ENYO_SETTINGS: EnyoSettings = {
   staffAssistant: true,
   customerAssistant: true,
   publicAssistant: true,
+  mailAi: true,
   displayName: 'Enyo',
 };
 
@@ -24,13 +27,13 @@ export async function getEnyoSettings(organisationId: string | null | undefined)
   try {
     const row = await prisma.enyoSetting.findUnique({ where: { organisationId } });
     if (!row) return DEFAULT_ENYO_SETTINGS;
-    return { enabled: row.enabled, staffAssistant: row.staffAssistant, customerAssistant: row.customerAssistant, publicAssistant: row.publicAssistant, displayName: row.displayName || 'Enyo' };
+    return { enabled: row.enabled, staffAssistant: row.staffAssistant, customerAssistant: row.customerAssistant, publicAssistant: row.publicAssistant, mailAi: row.mailAi, displayName: row.displayName || 'Enyo' };
   } catch {
     return { ...DEFAULT_ENYO_SETTINGS, enabled: false };
   }
 }
 
-export type EnyoFeature = 'staffAssistant' | 'customerAssistant' | 'publicAssistant';
+export type EnyoFeature = 'staffAssistant' | 'customerAssistant' | 'publicAssistant' | 'mailAi';
 
 /**
  * Whether a feature can run right now: a model is configured on the server

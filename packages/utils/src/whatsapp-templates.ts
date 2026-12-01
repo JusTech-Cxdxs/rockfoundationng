@@ -374,6 +374,8 @@ export const EMAIL_COVERAGE: Record<string, EmailCoverage> = {
       'lib/actions/users-admin.ts': 'An account switched back on: about the account, email only.',
     },
   },
+  'portal:personal-mail': { emailOnly: 'A colleague’s own email, written and sent from Mail: it is an email by the sender’s choice.' },
+  'portal:personal-mail-styles': { emailOnly: 'Not a message: the look of the emails sent from Mail.' },
   'portal:staff-notice': { whatsapp: ['staff_update', 'staff_announcement'], note: 'The staff notice used at the gate (a vehicle released to leave), for reminders, inspections, staff broadcasts and branch notices (a bank account changed).' },
   // Staff — email-only
   'portal:job-card-cancelled-staff': { emailOnly: RECORD_ONLY },

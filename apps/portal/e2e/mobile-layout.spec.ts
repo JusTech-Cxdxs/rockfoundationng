@@ -161,7 +161,7 @@ test('approving the estimate and recording a payment on a phone', async ({ page 
 test('busy pages do not scroll sideways on a phone', async ({ page }) => {
   const customer = await db().customer.findUniqueOrThrow({ where: { email: CUSTOMER.email }, select: { id: true } });
   const visits: { who: string; urls: string[] }[] = [
-    { who: 'front-desk', urls: ['/reminders', '/workshop/job-cards', '/workshop/customers', '/workshop/vehicles', '/crm', `/crm/customers/${customer.id}`, `/crm/customers/${customer.id}?tab=jobs`, '/notifications'] },
+    { who: 'front-desk', urls: ['/reminders', '/mail', '/workshop/job-cards', '/workshop/customers', '/workshop/vehicles', '/crm', `/crm/customers/${customer.id}`, `/crm/customers/${customer.id}?tab=jobs`, '/notifications'] },
     { who: 'owner', urls: ['/workshop/refunds', '/workshop/parts-requests', '/analytics'] },
     { who: 'store-keeper', urls: ['/inventory/parts', '/inventory/goods-receipts'] },
     { who: 'owner', urls: ['/settings', '/settings/enyo', '/enyo/learning', '/users', '/roles', '/structure', '/audit-logs'] },

@@ -2602,6 +2602,8 @@ model EnyoSetting {
   staffAssistant    Boolean  @default(true)
   customerAssistant Boolean  @default(true)
   publicAssistant   Boolean  @default(true)
+  // v40: Enyo may read, sort and summarise a mailbox whose owner allowed it.
+  mailAi            Boolean  @default(true)
   // Display name and greeting shown to staff and customers (branding).
   displayName       String   @default("Enyo")
   // Learn only from records opened on or after this day (Lagos). Set it
@@ -3850,4 +3852,104 @@ model Appointment {
   @@index([customerId, day])
   @@index([phone, createdAt])
   @@map("appointments")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// v40 — Mail: each staff member connects their own work mailbox (Gmail,
+// Zoho or the company's own) and reads, replies and sends from EJO.
+// Additive only: new tables and one new Enyo switch.
+// ═══════════════════════════════════════════════════════════════════════
+
+enum MailAccountStatus {
+  ACTIVE
+  ERROR
+  DISCONNECTED
+}
+
+/// A staff member's own work mailbox, connected by IMAP/SMTP. The password is encrypted (AES-256-GCM) and never returned.
+model MailAccount {
+  id             String            @id @default(cuid())
+  organisationId String
+  userId         String
+  address        String
+  displayName    String?
+  imapHost       String
+  imapPort       Int
+  imapSecure     Boolean           @default(true)
+  smtpHost       String
+  smtpPort       Int
+  smtpSecure     Boolean           @default(true)
+  username       String
+  secret         String
+  // Set when the person allows Enyo to read, sort and summarise this mailbox.
+  aiConsentAt    DateTime?
+  status         MailAccountStatus @default(ACTIVE)
+  lastSyncAt     DateTime?
+  lastError      String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  messages       MailMessage[]
+
+  @@unique([userId, address])
+  @@map("mail_accounts")
+}
+
+model MailMessage {
+  id             String      @id @default(cuid())
+  accountId      String
+  account        MailAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  folder         String
+  uid            Int
+  messageId      String?
+  inReplyTo      String?
+  threadKey      String?
+  fromAddress    String
+  fromName       String?
+  toList         Json
+  ccList         Json?
+  subject        String
+  snippet        String
+  bodyText       String?
+  // v34: the email's own layout, cleaned (lib/mail/html.ts): no scripts, no
+  // forms, no tracking; remote images held back until the owner asks.
+  bodyHtml       String?
+  receivedAt     DateTime
+  seen           Boolean     @default(false)
+  flagged        Boolean     @default(false)
+  hasAttachments Boolean     @default(false)
+  // Enyo's brief (only with consent).
+  aiSummary      String?
+  aiCategory     String?
+  aiPriority     Int?
+  aiActions      Json?
+  linkedRefs     Json?
+  aiAt           DateTime?
+  // v34: briefs that came back empty; after two, Enyo stops trying on its own.
+  aiTries        Int         @default(0)
+  createdAt      DateTime    @default(now())
+
+  @@unique([accountId, folder, uid])
+  @@index([accountId, folder, receivedAt])
+  // Daily 90-day clean-up.
+  @@index([receivedAt])
+  @@map("mail_messages")
+}
+
+// v37 — how a person writes: their own emails sent from the portal (only when
+// they allowed Enyo to read their mail), so Enyo drafts in their voice and
+// layout. Used only for that person's own drafts; never shared, never used
+// for training; 90 days, at most 200 per person. Additive only.
+model MailStyleSample {
+  id             String   @id @default(cuid())
+  userId         String
+  organisationId String?
+  subject        String
+  body           String
+  // The words as Enyo compares them (lib/enyo/predict/text.ts tokenise).
+  tokens         Json
+  isReply        Boolean  @default(false)
+  sentAt         DateTime @default(now())
+
+  @@index([userId, sentAt])
+  @@map("mail_style_samples")
 }

@@ -7,10 +7,11 @@ import { getEnyoStatus, saveSettings, testConnection } from './api';
 
 const card = 'rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5 sm:p-6';
 
-const FEATURES: { key: 'staffAssistant' | 'customerAssistant' | 'publicAssistant'; label: string; help: string }[] = [
+const FEATURES: { key: 'staffAssistant' | 'customerAssistant' | 'publicAssistant' | 'mailAi'; label: string; help: string }[] = [
   { key: 'staffAssistant', label: 'Assistant for staff', help: 'The chat panel in this portal, and "Refine" on text boxes.' },
   { key: 'customerAssistant', label: 'Assistant for customers', help: 'Answers signed-in customers about their own vehicles and bookings in the customer portal.' },
   { key: 'publicAssistant', label: 'Assistant on the website', help: 'Answers people on the customer site’s support page and can pass them to a person.' },
+  { key: 'mailAi', label: 'Help with email', help: 'Short summaries and suggested replies in the mailboxes people connected on Mail, only for those who allowed it.' },
 ];
 
 function Switch({ id, checked, onChange, label, help, disabled }: { id: string; checked: boolean; onChange: (v: boolean) => void; label: string; help: string; disabled?: boolean }) {

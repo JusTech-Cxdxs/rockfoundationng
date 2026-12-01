@@ -79,6 +79,7 @@ export function recordUrl(entityType: string, id: string): string {
     Organisation: '/organisation',
     Branch: '/branches',
     Reminder: '/reminders',
+    MailAccount: '/mail/settings',
     ReminderDelegate: '/reminders',
   };
   if (recordIsOff(entityType)) return '/audit-logs';

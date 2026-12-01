@@ -20,6 +20,7 @@ import type { StaffCtx, StaffTool } from '../types';
 import { selectToolNames, slimToolNames } from '../tool-select';
 import { editionDescription, toolOn } from '../edition';
 import { guideTools } from './guide';
+import { mailTools } from './mail';
 import { workTools } from './work';
 import { recordTools } from './records';
 import { storeTools } from './store';
@@ -50,6 +51,7 @@ export function staffTools(): StaffTool[] {
     ...organisationTools,
     ...leadershipTools,
     ...peopleTools,
+    ...mailTools,
     ...(webLookupEnabled() ? [webLookupTool<StaffCtx>()] : []),
   ];
   // Only the modules switched on, with the wording that fits.

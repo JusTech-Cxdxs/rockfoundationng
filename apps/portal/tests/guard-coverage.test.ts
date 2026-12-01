@@ -30,6 +30,11 @@ const SELF_SCOPED = new Set(['markNotificationsRead', 'markNotificationsUnread',
   // Reminders (lib/actions/reminders.ts): the owner's own reminders (ownReminder: owner + organisation), and
   // for a colleague only with that colleague's own grant (mayCreateFor); delegates are the owner's own list.
   'createReminder', 'updateReminder', 'completeReminder', 'cancelReminder', 'snoozeReminder', 'grantReminderDelegate', 'withdrawReminderDelegate',
+  // Mail (lib/actions/mail.ts): only the signed-in person's own mailbox (myMailbox: user id + organisation);
+  // no permission can open another person's mail.
+  'connectMailbox', 'setMailConsent', 'disconnectMailbox', 'readMyMessage', 'setMyMessageFlags',
+  // sendMyMail keeps the sender's OWN writing sample (by their user id), only with their mail consent.
+  'sendMyMail',
   // Get help (lib/actions/help.ts): the signed-in person's own requests only (requesterUserId + organisation).
   'openHelpRequest', 'replyToMyHelpRequest', 'answerMyHelpRequest',
   // A colleague's own WhatsApp notices and mobile number (My profile).

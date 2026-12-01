@@ -3,8 +3,8 @@ import 'server-only';
  * Gathers a person's brief from the same lists they see elsewhere, each built
  * by its module with the person's own permissions and reach: decisions and
  * steps (dashboard / Approvals), the person's own requests waiting on others,
- * open jobs, reminders, their support requests, new activity and
- * announcements. Every item carries the link to act on it.
+ * open jobs, reminders, their support requests, their own unread mail, new
+ * activity and announcements. Every item carries the link to act on it.
  */
 import { prisma } from '@ejo/database';
 import { allows, myOrganisationId, reachWhere } from '@/lib/authz/server';
@@ -31,11 +31,12 @@ export async function collectBrief(period: { from: Date | null; to: Date; label:
   const lagosMidnight = new Date(`${now.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' })}T00:00:00+01:00`);
 
   const reminderWindow = { ownerId: user.id, status: 'PENDING' as const, dueAt: { lte: new Date(Math.max(now.getTime(), lagosMidnight.getTime() + DAY)) } };
-  const [actions, jobs, reminders, support, activity, broadcasts, reminderTotal, waiting] = await Promise.all([
+  const [actions, jobs, reminders, support, mail, activity, broadcasts, reminderTotal, waiting] = await Promise.all([
     safe(getDashboardNotifications() as Promise<{ id: string; title: string; detail: string; url: string; createdAt: Date }[]>, []),
     safe(getMyJobs(), []),
     safe(prisma.reminder.findMany({ where: reminderWindow, orderBy: { dueAt: 'asc' }, take: 20, select: { id: true, title: true, dueAt: true } }), []),
     supportFor(user.id),
+    mailFor(user.id, period.from),
     safe(getActivityFeed({ unreadOnly: true, take: 60 }) as Promise<{ id: string; title: string; detail: string | null; url: string; at: Date; read: boolean }[]>, []),
     safe(getMyBroadcasts(), []),
     safe(prisma.reminder.count({ where: reminderWindow }), 0),
@@ -64,6 +65,7 @@ export async function collectBrief(period: { from: Date | null; to: Date; label:
   sections.push({ key: 'jobs', title: 'Your open jobs', count: jobs.length, items: jobs.slice(0, 8).map((j) => ({ title: `${j.number}${j.vehicle ? ` — ${j.vehicle}` : ''}`, detail: `${j.as}, ${j.status.replace(/_/g, ' ').toLowerCase()}`, href: j.url })), href: '/dashboard' });
   // What this person sent that is still with someone else (named, with the role).
   sections.push({ key: 'waiting', title: 'Your requests waiting on others', count: waiting.length, items: waiting.slice(0, 8).map((w) => ({ title: `${w.number} — ${w.title}`, detail: `with ${w.waitingOn}`, href: w.url, when: `since ${lagos(new Date(w.since))}` })), href: '/approvals#waiting' });
+  if (mail) sections.push(mail);
   // Notifications: unread ones in the period ("now": the last 7 days), each title once (one event can concern several records).
   const activityFrom = period.from ?? new Date(nowMs - 7 * DAY);
   const seenTitles = new Set<string>();
@@ -109,5 +111,24 @@ async function supportFor(userId: string): Promise<BriefSection | null> {
       href: `/crm/support/${r.id}`, when: r.dueFirstResponseAt && !r.firstResponseAt ? `first answer ${dueLabel(r.dueFirstResponseAt, now)}` : undefined, overdue: late.includes(r),
     })),
     href: '/crm/support?filter=mine',
+  };
+}
+
+/** The person's own mailbox: unread mail in the period, the ones Enyo flagged as needing them first. */
+async function mailFor(userId: string, from: Date | null): Promise<BriefSection | null> {
+  const organisationId = await myOrganisationId();
+  const box = await prisma.mailAccount.findFirst({ where: { userId, ...(organisationId ? { organisationId } : {}), status: { not: 'DISCONNECTED' } }, select: { id: true } }).catch(() => null);
+  if (!box) return null;
+  const rows = await prisma.mailMessage.findMany({
+    where: { accountId: box.id, seen: false, ...(from ? { receivedAt: { gte: from } } : {}) },
+    orderBy: [{ aiPriority: { sort: 'asc', nulls: 'last' } }, { receivedAt: 'desc' }],
+    take: 40,
+    select: { id: true, subject: true, fromName: true, fromAddress: true, receivedAt: true, aiPriority: true, aiSummary: true },
+  }).catch(() => []);
+  const total = rows.length < 40 ? rows.length : await prisma.mailMessage.count({ where: { accountId: box.id, seen: false, ...(from ? { receivedAt: { gte: from } } : {}) } }).catch(() => rows.length);
+  return {
+    key: 'mail', title: from ? 'Unread mail in this period' : 'Unread mail', count: total, overdue: rows.filter((r) => r.aiPriority === 1).length,
+    items: rows.slice(0, 6).map((r) => ({ title: r.subject, detail: `from ${r.fromName ?? r.fromAddress}${r.aiPriority === 1 ? ' — needs you today' : ''}`, href: `/mail?m=${r.id}`, when: lagos(r.receivedAt), overdue: r.aiPriority === 1 })),
+    href: '/mail',
   };
 }

@@ -4,6 +4,7 @@ import { logFailure } from '@/lib/log';
 import { cache } from 'react';
 import { after } from 'next/server';
 
+import { mailUnreadFor } from '@/lib/mail/counts';
 import { prisma } from '@ejo/database';
 import { requireUser } from './workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
@@ -171,6 +172,8 @@ export type NotificationSummary = {
   /** Changes whenever something new arrives — the bell plays a sound. */
   signature: string;
   muted: boolean;
+  /** Unread messages in the person's own connected work mailbox (Mail). */
+  mailUnread?: number;
 };
 
 // Per-user summary cache (per server instance): if nothing has changed since
@@ -181,6 +184,16 @@ const SUMMARY_TTL_MS = 60_000;
 const SUMMARY_MIN_AGE_MS = 20_000;
 const summaryCache = new Map<string, { pulse: string; at: number; value: NotificationSummary }>();
 function forgetSummary(userId: string) { summaryCache.delete(userId); }
+
+/** The person's unread mail right now (the menu badge): cheap, never cached. */
+export async function getMailUnreadNow(): Promise<number> {
+  try {
+    const m = await me();
+    return await mailUnreadFor(m.id);
+  } catch {
+    return 0;
+  }
+}
 
 export async function getNotificationSummary(): Promise<NotificationSummary> {
   try {
@@ -207,15 +220,16 @@ export async function getNotificationSummary(): Promise<NotificationSummary> {
 
 async function computeSummary(m: Me): Promise<NotificationSummary> {
   {
-    const [actions, activity, broadcasts, pref] = await Promise.all([
+    const [actions, activity, broadcasts, pref, mailUnread] = await Promise.all([
       getDashboardNotifications(),
       getActivityFeed({ unreadOnly: true, take: 100 }),
       getMyBroadcasts(),
       prisma.notificationPreference.findUnique({ where: { userId: m.id }, select: { muted: true } }),
+      mailUnreadFor(m.id).catch(() => 0),
     ]);
     const unreadBroadcasts = broadcasts.filter((b) => !b.read);
     const signature = [actions.map((a) => a.id).join(','), activity[0]?.key ?? '', unreadBroadcasts[0]?.key ?? ''].join('|');
-    return { actions, unreadActivity: activity, unreadBroadcasts, total: actions.length + activity.length + unreadBroadcasts.length, signature, muted: pref?.muted ?? false };
+    return { actions, unreadActivity: activity, unreadBroadcasts, total: actions.length + activity.length + unreadBroadcasts.length, signature, muted: pref?.muted ?? false, mailUnread };
   }
 }
 

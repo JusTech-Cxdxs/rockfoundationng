@@ -57,6 +57,7 @@ export type EnyoAdminSettings = {
   staffAssistant: boolean;
   customerAssistant: boolean;
   publicAssistant: boolean;
+  mailAi: boolean;
   displayName: string;
 };
 

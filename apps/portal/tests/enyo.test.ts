@@ -61,7 +61,7 @@ test('each guide entry needs what its page needs (the same rule as the page guar
   assert.deepEqual(GUIDE.find((e) => e.id === 'pricing-alerts')!.needs, ['store.cost.view'], 'margins: the Owner only');
   assert.deepEqual(GUIDE.find((e) => e.id === 'goods-receipt')!.needs, ['store.grn.record', 'store.cost.view']);
   // No guide entry for a removed module.
-  for (const e of GUIDE) assert.doesNotMatch(`${e.id} ${e.page}`, /warranty|plant|visitor|exit-pass|road-test|contractor|appointment|schedule|news|roadmap|assist|\/mail\b/, e.id);
+  for (const e of GUIDE) assert.doesNotMatch(`${e.id} ${e.page}`, /warranty|plant|visitor|exit-pass|road-test|contractor|appointment|schedule|news|roadmap|assist/, e.id);
 });
 
 test('guide search: a technician gets workshop steps, never pages they cannot open', () => {

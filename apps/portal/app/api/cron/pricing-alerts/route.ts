@@ -13,6 +13,7 @@ import { getOpenPricingAlertsForDigest } from '@/lib/pricing-digest';
 import { sendEmail } from '@/lib/email';
 import { renderPricingAlertsDigestEmail } from '@/lib/email-templates/pricing-alerts-digest';
 import { purgeOldReminders } from '@/lib/reminders';
+import { purgeOldMailMessages } from '@/lib/mail/sync';
 import { harvestPublicConversations } from '@/lib/enyo/conversations';
 import { prisma } from '@ejo/database';
 import { runDemoPulseForAll } from '@/lib/demo/pulse';
@@ -104,6 +105,9 @@ export async function GET(request: NextRequest) {
 
   const chats = await purgeOldEnyoConversations().catch((err) => { logFailure('Enyo conversation clean-up failed', err); return null; });
   if (chats !== null) await recordJobRun('enyo-cleanup', { conversationsRemoved: chats.staffAndCustomer + chats.publicChats, staffAndCustomer: chats.staffAndCustomer, publicChats: chats.publicChats });
+  // Stored copies of connected mailboxes are kept 90 days (data inventory: MailMessage).
+  const mailPurged = await purgeOldMailMessages().catch((err) => { logFailure('Mail clean-up failed', err); return null; });
+  if (mailPurged !== null) await recordJobRun('mail-retention', { messagesRemoved: mailPurged });
   // Done and cancelled reminders are kept 12 months (data inventory: Reminder).
   const remindersPurged = await purgeOldReminders().catch((err) => { logFailure('Reminder clean-up failed', err); return null; });
   if (remindersPurged !== null) await recordJobRun('reminder-retention', { remindersRemoved: remindersPurged });

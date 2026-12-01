@@ -23,8 +23,9 @@ test('every role says in plain words what it is for', () => {
 test('the Gate is in the menu for Security (and the Owner), nobody else', () => {
   for (const role of ['security', 'owner']) assert.ok(keys([role]).includes('security'), `${role}: the Gate`);
   for (const role of ['front-desk', 'workshop-supervisor', 'technician', 'store-keeper', 'accounts']) assert.ok(!keys([role]).includes('security'), `${role}: no Gate`);
-  // Nobody is offered the removed people-security pages.
-  for (const role of Object.keys(ROLE_GRANTS)) for (const k of ['exit-passes', 'my-visitors', 'deliveries', 'mail', 'it', 'headquarters', 'news', 'data-requests', 'assist']) assert.ok(!keys([role]).includes(k), `${role}: ${k}`);
+  // Everyone has their own Mail; nobody is offered the removed people-security pages.
+  for (const role of Object.keys(ROLE_GRANTS)) assert.ok(keys([role]).includes('mail'), `${role}: Mail`);
+  for (const role of Object.keys(ROLE_GRANTS)) for (const k of ['exit-passes', 'my-visitors', 'deliveries', 'it', 'headquarters', 'news', 'data-requests', 'assist']) assert.ok(!keys([role]).includes(k), `${role}: ${k}`);
 });
 
 test('the menu follows the role: workshop, customers and the parts store for those who use them', () => {

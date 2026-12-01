@@ -38,7 +38,7 @@ variable, with an example and a note, is in [.env.example](../.env.example).
 | `SERVER_ACTIONS_ALLOWED_ORIGINS` | optional | Only if a proxy in front changes the host name |
 | `AUTH_SIGNIN_PER_MINUTE`, `AUTH_RESET_REQUESTS_PER_5_MIN` | optional | Sign-in limits per address (defaults 20 and 5) |
 | `RECYCLE_BIN_DAYS` | optional | Days a record deleted by mistake can be restored (default 30, kept between 7 and 90) |
-| `MAILBOX_ENCRYPTION_KEY` | for the Support centre's mailboxes | 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts each connected support mailbox's password. Changing it disconnects every mailbox |
+| `MAILBOX_ENCRYPTION_KEY` | for Mail and the Support centre's mailboxes | 32 random bytes, base64 (`openssl rand -base64 32`). Encrypts the password of each connected mailbox (each person's own, on Mail, and the support addresses). Without it, Mail says "not set up yet". Changing it disconnects every mailbox |
 | `ENYO_LLM_PROVIDER`, `ENYO_LLM_API_KEY` | for Enyo | `anthropic` and an Anthropic Console API key (console.anthropic.com → API Keys; billing set up and a monthly spend limit set). Without them Enyo shows "not switched on yet" and everything else works |
 | `ENYO_LLM_MODEL`, `ENYO_LLM_FAST_MODEL`, `ENYO_LLM_PROVIDER_LABEL` | recommended | `claude-opus-5-5`, `claude-haiku-5-5` (both the defaults) and `Anthropic Claude`, the name shown on Settings → Enyo |
 | `ENYO_LLM_EFFORT`, `ENYO_LLM_FAST_EFFORT`, `ENYO_LLM_TIMEOUT_MS`, `ENYO_REQUESTS_PER_MINUTE`, `ENYO_LLM_ROUTING`, `ENYO_LLM_FALLBACK_MODELS` | optional | How much each model thinks; the time limit per request; questions per person per minute (default 20); whether short questions use the faster model; models to try when the main one is unavailable |

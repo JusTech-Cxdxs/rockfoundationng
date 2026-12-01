@@ -137,9 +137,9 @@ export async function getEnyoAdminSettings(): Promise<EnyoAdminSettings> {
   return { ...settings, configured: Boolean(config), provider: config?.providerLabel ?? null, model: config?.model ?? null };
 }
 
-export type EnyoSettingsInput = Partial<Pick<EnyoSettings, 'enabled' | 'staffAssistant' | 'customerAssistant' | 'publicAssistant' | 'displayName'>>;
+export type EnyoSettingsInput = Partial<Pick<EnyoSettings, 'enabled' | 'staffAssistant' | 'customerAssistant' | 'publicAssistant' | 'mailAi' | 'displayName'>>;
 
-const SWITCHES = ['enabled', 'staffAssistant', 'customerAssistant', 'publicAssistant'] as const;
+const SWITCHES = ['enabled', 'staffAssistant', 'customerAssistant', 'publicAssistant', 'mailAi'] as const;
 
 export async function saveEnyoSettings(input: EnyoSettingsInput): Promise<void> {
   const user = await requireUser();

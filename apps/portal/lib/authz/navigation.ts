@@ -71,8 +71,9 @@ export function navigationFor(p: Principal, view: BranchView = {}): NavItem[] {
   if (can('money.statement.view') || can('money.credit_note.request') || can('money.credit_note.approve') || can('money.quickbooks.export')) out.push({ key: 'money', name: 'Money', href: can('money.statement.view') ? '/money/statements' : can('money.quickbooks.export') ? '/money/quickbooks' : '/money/credit-notes', status: 'LIVE' });
   // The workshop's warranty: comebacks, warranty cost and claims to suppliers.
   if (can('workshop.warranty.report') || can('workshop.warranty.claims')) out.push({ key: 'warranty', name: 'Warranty', href: can('workshop.warranty.report') ? '/warranty' : '/warranty/claims', status: 'LIVE' });
-  // Everyone's own reminders.
+  // Everyone's own: reminders, and their work mailbox (Mail).
   out.push({ key: 'reminders', name: 'Reminders', href: '/reminders', status: 'LIVE' });
+  out.push({ key: 'mail', name: 'Mail', href: '/mail', status: 'LIVE' });
   // Everyone in an organisation can ask for help (the platform team answers, it does not ask).
   if (!p.isSuperAdmin) out.push({ key: 'get-help', name: 'Get help', href: '/support/help', status: 'LIVE' });
   // Data Exchange: those who bring existing records in from other systems and spreadsheets, and those who approve it.

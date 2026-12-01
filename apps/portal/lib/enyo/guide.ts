@@ -520,6 +520,16 @@ export const GUIDE: GuideEntry[] = [
     keywords: ['reminder for someone', 'delegate', 'set reminders for me', 'permission'],
     steps: ['Go to Reminders and open "Who may set reminders for me".', 'Choose the colleague and press allow. They can now set reminders for you; you can withdraw it at any time.', 'To set one for a colleague, they must have allowed you first.'],
   },
+  {
+    id: 'mail', title: 'Read and send email from my connected mailbox', page: '/mail', needs: EVERYONE,
+    keywords: ['mail', 'email', 'inbox', 'mailbox', 'compose', 'reply'],
+    steps: ['Go to Mail and connect your work mailbox the first time.', 'Open a message to read it, or compose a new one and press send.', 'Enyo can draft a reply for you to check before you send it.'],
+  },
+  {
+    id: 'mail-connect', title: 'Connect my work email (Gmail, Zoho or your organisation\'s mail)', page: '/mail/connect', needs: EVERYONE,
+    keywords: ['connect email', 'gmail', 'app password', 'imap', 'smtp', 'zoho', 'outlook', 'microsoft', 'mailbox settings'],
+    steps: ['Go to Mail → Connect and pick your provider (Gmail, Zoho or your organisation\'s mail).', 'For Gmail, turn on 2-step verification and create an app password, then use that instead of your normal password.', 'Press connect: the portal checks the mailbox before saving. Then choose whether Enyo may read, sort and summarise your email.', 'Microsoft 365 mailboxes need a sign-in option that is not available yet.'],
+  },
 ];
 
 const STOP = new Set(['how', 'do', 'i', 'a', 'an', 'the', 'to', 'of', 'in', 'on', 'for', 'my', 'me', 'is', 'can', 'what', 'where', 'and', 'or', 'with', 'please', 'you', 'it', 'this', 'that', 'should', 'does', 'one', 'we']);
