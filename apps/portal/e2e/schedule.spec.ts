@@ -93,7 +93,7 @@ test('the same room at the same time is refused with a plain message', async ({ 
   await form.locator('select[name="roomId"]').selectOption(room!);
   await form.locator('#appointment-form-about').selectOption('no');
   await form.getByRole('button', { name: 'Book appointment' }).click();
-  await waitOutcome(page, /\/schedule\/new\?error=/);
+  await page.waitForURL(/\/schedule\/new\?error=/);
   await expect(page.locator('main')).toContainText(/is already booked/);
 });
 
