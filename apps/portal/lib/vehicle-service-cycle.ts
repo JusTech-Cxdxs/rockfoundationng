@@ -1,6 +1,6 @@
 import { prisma, type Prisma } from '@ejo/database';
 import { serviceCycleFrom } from '@ejo/utils';
-import { addWorkingDays } from '@/lib/utils/working-days';
+import { addWorkingDays } from './utils/working-days';
 
 /**
  * The next-service clock. A Job Card opened as a service (isService) starts

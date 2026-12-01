@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { IdempotencyKey } from './IdempotencyKey';
 import { SubmitButton } from './SubmitButton';
 import { FormPendingOverlay } from './FormPendingOverlay';
@@ -41,8 +42,8 @@ export function StockCountForm({ parts }: { parts: CountablePart[] }) {
         </div>
         <p className="text-xs text-[var(--ejo-text-muted)]" aria-live="polite">{touched.length} counted · {differences.length} with a difference</p>
       </div>
-      <div className="overflow-x-auto rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)]">
-        <table className="w-full min-w-[640px] text-sm">
+      <ResponsiveTable className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)]" label="Part">
+        <table className="w-full text-sm">
           <thead>
             <tr className="border-b border-[var(--ejo-border)] text-left text-xs text-[var(--ejo-text-muted)]">
               <th className="px-3 py-2">Part</th>
@@ -62,14 +63,14 @@ export function StockCountForm({ parts }: { parts: CountablePart[] }) {
                     <span className="font-medium text-[var(--ejo-text)]">{p.name}</span>
                     <span className="block text-[11px] text-[var(--ejo-text-muted)]">{[p.partNumber, p.category, p.reserved > 0 ? `${p.reserved.toLocaleString('en-NG')} kept for jobs` : null].filter(Boolean).join(' · ')}</span>
                   </td>
-                  <td className="px-3 py-2 text-right text-[var(--ejo-text-muted)]">{p.onHand.toLocaleString('en-NG')} {p.unit}</td>
-                  <td className="px-3 py-2">
+                  <td data-label="System" className="px-3 py-2 text-right text-[var(--ejo-text-muted)]">{p.onHand.toLocaleString('en-NG')} {p.unit}</td>
+                  <td data-label="On the shelf" className="px-3 py-2">
                     <input name={`counted:${p.id}`} aria-label={`On the shelf: ${p.name}`} type="number" min="0" step="any" inputMode="decimal" value={counted[p.id] ?? ''} onChange={(e) => setCounted((c) => ({ ...c, [p.id]: e.target.value }))} className={`${cell} w-28`} />
                   </td>
-                  <td className={`px-3 py-2 text-right font-semibold ${d === null || d === 0 ? 'text-[var(--ejo-text-muted)]' : d < 0 ? 'text-[var(--ejo-error)]' : 'text-[var(--ejo-success)]'}`}>
+                  <td data-label="Difference" className={`px-3 py-2 text-right font-semibold ${d === null || d === 0 ? 'text-[var(--ejo-text-muted)]' : d < 0 ? 'text-[var(--ejo-error)]' : 'text-[var(--ejo-success)]'}`}>
                     {d === null ? '' : d === 0 ? 'Matches' : `${d > 0 ? '+' : ''}${d.toLocaleString('en-NG')}`}
                   </td>
-                  <td className="px-3 py-2">
+                  <td data-label="Why" className="px-3 py-2">
                     {d !== null && d !== 0 ? (
                       <div className="space-y-1">
                         <select name={`reason:${p.id}`} required aria-label={`Why: ${p.name}`} value={reason} onChange={(e) => setReasons((r) => ({ ...r, [p.id]: e.target.value }))} className={`${cell} w-full`}>
@@ -85,7 +86,7 @@ export function StockCountForm({ parts }: { parts: CountablePart[] }) {
             })}
           </tbody>
         </table>
-      </div>
+      </ResponsiveTable>
       <div>
         <label htmlFor="count-note" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Note for the Owner</label>
         <input id="count-note" name="note" maxLength={500} placeholder="Optional, e.g. Monthly count of the filters shelf" className={`${cell} w-full py-2`} />

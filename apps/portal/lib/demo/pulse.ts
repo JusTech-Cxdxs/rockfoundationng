@@ -9,7 +9,9 @@
  *              one safe step a day — the technician accepts and writes the
  *              estimate, the supervisor approves it two days later — and wait
  *              there for the Owner's approval; one nobody moved for a
- *              week is cancelled (the customer did not come back)
+ *              week is cancelled (the customer did not come back). A vehicle
+ *              the Service Tracker shows as due soon or overdue never comes
+ *              in on its own: it is the front desk's to remind
  *   Services   one service Job Card (Service ticked) checked in today
  *   Support    two new requests from demo customers with the automatic
  *              acknowledgement; yesterday's answered; a week-old one resolved
@@ -36,6 +38,7 @@ import { randomUUID } from 'node:crypto';
 import { Prisma, prisma, setAuditActor } from '@ejo/database';
 import { DEMO_CUSTOMERS, DEMO_STAFF } from './people';
 import { REAL_ORG_SLUG } from './organisation';
+import { loadServiceTracking } from '../vehicle-service-cycle';
 import { COMMERCIAL_COMPLAINTS, JOB_LINES, PASSENGER_COMPLAINTS, SERVICE_TEXTS } from '../workshop/demo/catalogue';
 import { Numbers, demoWorkshopBranch, highestInUse } from '../workshop/demo/load';
 import {
@@ -71,9 +74,12 @@ export async function runDemoPulse(organisationId: string, now: Date = new Date(
   const dept = (slug: string) => workshop.departments.find((d) => d.slug === slug)?.id ?? null;
   setAuditActor(null, 'demo:pulse', organisationId);
 
-  // What is free to come in today: demo vehicles with no open job card.
+  // What is free to come in today: demo vehicles with no open job card, and
+  // never one the Service Tracker shows as due soon or overdue: those stay out
+  // in the compound's records so the front desk always has someone to remind.
+  const reserved = (await loadServiceTracking({ branchId: workshop.id }).catch(() => [])).filter((t) => t.status !== 'ON_TRACK').map((t) => t.vehicleId);
   const vehicles = await prisma.customerVehicle.findMany({
-    where: { externalSource: 'EJO-DEMO', customer: { organisationId, isActive: true }, jobCards: { none: { status: { in: [...OPEN_JOB] } } } },
+    where: { externalSource: 'EJO-DEMO', id: { notIn: reserved }, customer: { organisationId, isActive: true }, jobCards: { none: { status: { in: [...OPEN_JOB] } } } },
     orderBy: { id: 'asc' }, select: { id: true, customerId: true, vehicleType: true, mileage: true, make: true, model: true, plateNumber: true },
   });
   const rnd = dayRandom(day.dayKey, organisationId);

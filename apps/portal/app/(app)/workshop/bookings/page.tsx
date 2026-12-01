@@ -93,7 +93,7 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
         <StatTile icon="clock" label="Did not come" value={d.rows.filter((a) => a.status === 'NO_SHOW').length} tone={d.rows.some((a) => a.status === 'NO_SHOW') ? 'error' : 'neutral'} />
       </div>
 
-      <nav aria-label="Days" className="mb-6 flex gap-2 overflow-x-auto pb-1" data-testid="booking-days">
+      <nav aria-label="Days" className="mb-6 flex flex-wrap gap-2" data-testid="booking-days">
         {week.map((w) => (
           <Link key={w.day} href={`/workshop/bookings?day=${w.day}`} aria-current={w.day === d.day ? 'page' : undefined}
             className={`shrink-0 rounded-[var(--ejo-radius-lg)] border px-3 py-2 text-center text-sm ${w.day === d.day ? 'border-[var(--ejo-primary)] bg-[var(--ejo-primary)]/10' : 'border-[var(--ejo-border)] bg-[var(--ejo-surface)]'}`}>

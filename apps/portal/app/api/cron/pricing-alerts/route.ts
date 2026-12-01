@@ -21,6 +21,9 @@ import { runDueExportSchedules } from '@/lib/exports/schedule-server';
 import { moduleIsOn } from '@/lib/modules';
 import { fillCallbackList } from '@/lib/customer-care/server';
 
+// The daily run does many jobs one after another, the demo's day last.
+export const maxDuration = 60;
+
 /**
  * Pricing alert digest (scheduled in vercel.json). Reads the alerts that are
  * OPEN at run time and sends one digest per branch per eligible recipient.

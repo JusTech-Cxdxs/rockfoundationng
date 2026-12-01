@@ -114,12 +114,12 @@ export default async function DataExchangePage({ searchParams }: { searchParams:
                   return (
                     <tr key={j.id} className="border-b border-[var(--ejo-border)] last:border-0">
                       <td className="px-4 py-3"><Link href={`/data-exchange/imports/${j.id}`} className="font-medium text-[var(--ejo-primary)] hover:underline">{j.number}</Link><span className="block text-xs text-[var(--ejo-text-muted)]">{ENTITIES[j.entity].label}</span></td>
-                      <td className="max-w-[16rem] truncate px-4 py-3 text-[var(--ejo-text)]">{j.fileName}</td>
-                      <td className="px-4 py-3"><StatusChip label={st.label} tone={st.tone} /></td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[var(--ejo-text)]">{nf(j.fileRows)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[var(--ejo-text)]">{nf(j.createdRows)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-[var(--ejo-text)]">{bytesText(j.stagedBytes)}{j.rowsReleasedAt ? <span className="block text-xs text-[var(--ejo-text-muted)]">released</span> : null}</td>
-                      <td className="px-4 py-3 text-[var(--ejo-text-muted)]">{j.createdBy}<span className="block text-xs">{formatDateTimeCompact(j.createdAt)}</span></td>
+                      <td data-label="File" className="max-w-[16rem] truncate px-4 py-3 text-[var(--ejo-text)]">{j.fileName}</td>
+                      <td data-label="Status" className="px-4 py-3"><StatusChip label={st.label} tone={st.tone} /></td>
+                      <td data-label="Rows" className="px-4 py-3 text-right tabular-nums text-[var(--ejo-text)]">{nf(j.fileRows)}</td>
+                      <td data-label="Added" className="px-4 py-3 text-right tabular-nums text-[var(--ejo-text)]">{nf(j.createdRows)}</td>
+                      <td data-label="Staged file" className="px-4 py-3 text-right tabular-nums text-[var(--ejo-text)]">{bytesText(j.stagedBytes)}{j.rowsReleasedAt ? <span className="block text-xs text-[var(--ejo-text-muted)]">released</span> : null}</td>
+                      <td data-label="By" className="px-4 py-3 text-[var(--ejo-text-muted)]">{j.createdBy}<span className="block text-xs">{formatDateTimeCompact(j.createdAt)}</span></td>
                     </tr>
                   );
                 })}
