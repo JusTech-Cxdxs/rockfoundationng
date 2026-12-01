@@ -56,6 +56,17 @@ export async function pickSearchable(scope: Locator | Page, page: Page, text: st
 export const suggestion = (page: Page, option: RegExp | string): Locator =>
   page.locator('button[role="option"]').filter({ hasText: option }).first();
 
+/**
+ * Below 1280 px a page's side form waits behind its button (Open a new Job
+ * Card, Add a new customer, …): press it, as a person would. On a wide screen
+ * the form is already beside the list and the button is hidden.
+ */
+export async function revealSideForm(page: Page, target: string): Promise<void> {
+  const button = page.locator(`button[aria-controls="${target}"]`);
+  await page.locator(`#${target}`).waitFor({ state: 'attached' });
+  if (await button.isVisible() && (await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+}
+
 /** Front desk opens a Job Card for a vehicle; returns its path. */
 export type E2eJobType = 'SERVICE' | 'REPAIR' | 'SERVICE_AND_REPAIR' | 'DIAGNOSTICS' | 'SPRAYING' | 'CAR_WASH';
 
@@ -63,6 +74,7 @@ export async function openJobCard(page: Page, opts: { plate: string; customer?: 
   const jobType: E2eJobType = opts.jobType ?? (opts.service ? 'SERVICE' : 'REPAIR');
   return test.step(`front desk opens a ${jobType.toLowerCase().replace(/_/g, ' ')} Job Card for ${opts.plate}`, async () => {
     await page.goto('/workshop/job-cards');
+    await revealSideForm(page, 'open-job-card');
     const form = jcForm(page, 'Open Job Card');
     // "What is this visit for?" — Repair is chosen by default.
     if (jobType !== 'REPAIR') await form.getByTestId(`job-type-${jobType.toLowerCase()}`).check();

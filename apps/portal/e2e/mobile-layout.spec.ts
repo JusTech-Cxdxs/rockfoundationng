@@ -2,7 +2,7 @@ import { test, expect, type Locator, type Page } from '@playwright/test';
 import { CUSTOMER, SUPERMANAGER } from './people';
 import { as, open, expectHealthy, noSidewaysScroll } from './helpers';
 import { db, freshVehicle } from './db';
-import { addLine, assignTechnician, card, jcForm, notifyCustomer, openJobCard, recordPayment, submitEstimate, supervisorApproves, technicianAccepts } from './workflows';
+import { addLine, assignTechnician, card, jcForm, notifyCustomer, openJobCard, recordPayment, submitEstimate, supervisorApproves, technicianAccepts, revealSideForm } from './workflows';
 
 /**
  * Phone layout regressions the owner reported, on a small Android phone
@@ -127,6 +127,9 @@ async function formFitsPhone(form: Locator, what: string) {
 test('opening a Job Card on a phone: the form fits and nothing overlaps', async ({ page }) => {
   await as(page, 'front-desk');
   await open(page, '/workshop/job-cards');
+  // On a phone the form waits behind its button, at the top of the list.
+  await expect(page.getByRole('button', { name: 'Open a new Job Card' })).toBeVisible();
+  await revealSideForm(page, 'open-job-card');
   const form = jcForm(page, 'Open Job Card');
   await form.getByRole('button', { name: '+ Add another complaint' }).click();
   await formFitsPhone(form, 'Open Job Card');
