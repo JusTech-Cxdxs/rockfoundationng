@@ -288,7 +288,7 @@ body {
   .ejo-stack > table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .ejo-stack > table > tbody > tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
     gap: 0.625rem 1rem;
     padding: 0.875rem 1rem;
     border-bottom: 1px solid var(--ejo-border);
@@ -336,7 +336,7 @@ body {
 .ejo-stack[data-stacked] > table > thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ejo-stack[data-stacked] > table > tbody > tr {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
   gap: 0.625rem 1rem;
   padding: 0.875rem 1rem;
   border-bottom: 1px solid var(--ejo-border);
