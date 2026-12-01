@@ -63,8 +63,14 @@ export const suggestion = (page: Page, option: RegExp | string): Locator =>
  */
 export async function revealSideForm(page: Page, target: string): Promise<void> {
   const button = page.locator(`button[aria-controls="${target}"]`);
-  await page.locator(`#${target}`).waitFor({ state: 'attached' });
-  if (await button.isVisible() && (await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  // Wide screens (1280 px and over) show the form beside the list: nothing to press.
+  if ((page.viewportSize()?.width ?? 1366) >= 1280) return;
+  await button.waitFor({ state: 'visible' });
+  // Pressed before the page has finished loading, the button does nothing yet: press until the form shows.
+  await expect(async () => {
+    if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+    await expect(page.locator(`#${target}`)).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout: 20_000 });
 }
 
 /** Front desk opens a Job Card for a vehicle; returns its path. */
