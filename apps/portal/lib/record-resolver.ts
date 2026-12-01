@@ -53,6 +53,7 @@ export async function resolveRecords(pairs: Pair[]): Promise<Map<string, Resolve
   run('VehicleGateExit', async (l) => { for (const r of await prisma.vehicleGateExit.findMany({ where: { id: { in: l } }, select: { id: true, branchId: true, exitNumber: true } })) set('VehicleGateExit', r.id, r.exitNumber, `/security/vehicles/exits/${r.id}`, r.branchId); });
   run('SupportTicket', async (l) => { for (const r of await prisma.supportTicket.findMany({ where: { id: { in: l } }, select: { id: true, branchId: true, number: true } })) set('SupportTicket', r.id, r.number, `/crm/support/${r.id}`, r.branchId); });
   run('Broadcast', async (l) => { for (const r of await prisma.broadcast.findMany({ where: { id: { in: l } }, select: { id: true, broadcastNumber: true } })) set('Broadcast', r.id, r.broadcastNumber, `/notifications/broadcasts/${r.id}`); });
+  run('StaffAppointment', async (l) => { for (const r of await prisma.staffAppointment.findMany({ where: { id: { in: l } }, select: { id: true, branchId: true, number: true, title: true } })) set('StaffAppointment', r.id, `${r.number} — ${r.title}`, `/schedule/${r.id}`, r.branchId); });
   run('User', async (l) => { for (const r of await prisma.user.findMany({ where: { id: { in: l } }, select: { id: true, fullName: true } })) set('User', r.id, r.fullName, '/users'); });
   await Promise.all(jobs);
   // Anything not resolved (deleted since, or a type without its own page):
@@ -96,6 +97,7 @@ export async function resolveReferenceNumbers(texts: (string | null | undefined)
   q('RCT', async (n) => { for (const r of await prisma.payment.findMany({ where: { receiptNumber: { in: n } }, select: { receiptNumber: true, jobCardId: true } })) if (r.receiptNumber && r.jobCardId) out.set(r.receiptNumber, jcUrl(r.jobCardId)); });
   q('IMP', async (n) => { for (const r of await prisma.importJob.findMany({ where: { number: { in: n } }, select: { id: true, number: true } })) out.set(r.number, referenceUrl('IMP', r.id)); });
   q('QBX', async (n) => { for (const r of await prisma.quickBooksExport.findMany({ where: { number: { in: n } }, select: { id: true, number: true } })) out.set(r.number, referenceUrl('QBX', r.id)); });
+  q('MTG', async (n) => { for (const r of await prisma.staffAppointment.findMany({ where: { number: { in: n } }, select: { id: true, number: true } })) out.set(r.number, referenceUrl('MTG', r.id)); });
   q('EXP', async (n) => { for (const r of await prisma.exportJob.findMany({ where: { number: { in: n } }, select: { id: true, number: true } })) out.set(r.number, referenceUrl('EXP', r.id)); });
   await Promise.all(jobs);
   return out;

@@ -14,6 +14,12 @@ export const SECURITY_ACTION_LABEL: Record<string, string> = {
   'reminder.sent': 'Reminder delivered',
   'reminder.delegate_granted': 'Allowed a colleague to set reminders',
   'reminder.delegate_withdrawn': 'Withdrew a colleague\'s permission to set reminders',
+  'meeting.created': 'Appointment booked',
+  'meeting.changed': 'Appointment changed',
+  'meeting.cancelled': 'Appointment cancelled',
+  'meeting.completed': 'Appointment completed',
+  'meeting.no_show': 'Marked as a no-show',
+  'meeting.reminder_sent': 'Reminder emailed',
   'broadcast.created': 'Broadcast published',
   'broadcast.stopped': 'Broadcast stopped',
   'broadcast.reactivated': 'Broadcast reactivated',
@@ -73,6 +79,13 @@ export function securityActionDetail(action: string, meta: Record<string, unknow
     case 'security.email_sent':
     case 'security.email_failed':
       return `To ${s('to') ?? 'recipient'} — ${s('subject') ?? ''}${s('error') ? ` (${s('error')})` : ''}`;
+    case 'meeting.created':
+    case 'meeting.changed':
+      return [s('title'), s('onBehalfOf') ? `for ${s('onBehalfOf')}` : null].filter(Boolean).join(' · ') || null;
+    case 'meeting.cancelled':
+      return s('reason') ? `Reason: ${s('reason')}` : null;
+    case 'meeting.reminder_sent':
+      return typeof meta.minutesBefore === 'number' ? `About ${meta.minutesBefore} ${meta.minutesBefore === 1 ? 'minute' : 'minutes'} before` : null;
     case 'broadcast.created':
       return [s('title'), s('duration'), meta.email ? 'emailed' : null].filter(Boolean).join(' · ') || null;
     case 'broadcast.reactivated':

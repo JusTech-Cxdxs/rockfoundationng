@@ -89,6 +89,8 @@ export const PERMISSIONS = {
   'security.gate.operate': { module: 'Gate', label: 'Let vehicles in and out and check gate passes' },
   // Notifications
   'notifications.broadcast.send': { module: 'Notifications', label: 'Send notices to staff and customers' },
+  'schedule.view': { module: 'Scheduling', label: 'Keep a calendar and book appointments (own calendar, or as an aide)' },
+  'schedule.manage': { module: 'Scheduling', label: 'Manage meeting rooms and aides, and book on any calendar' },
 } as const;
 export type PermissionKey = keyof typeof PERMISSIONS;
 const ALL_KEYS = Object.keys(PERMISSIONS) as PermissionKey[];
@@ -98,6 +100,8 @@ const BASELINE: Partial<Record<PermissionKey, Scope>> = {};
 
 const B = 'BRANCH' as const;
 const A = 'ALL' as const;
+/** Scheduling: one's own calendar (and those whose aide one is). */
+const OWN = 'OWN' as const;
 /** Assignment-based: only on the job where they are the assigned supervisor or technician. */
 const MINE = 'ASSIGNED' as const;
 /** Read-only view of the workshop, in their branch. */
@@ -124,6 +128,7 @@ export const ROLE_GRANTS: Record<string, Partial<Record<PermissionKey, Scope>>> 
     'workshop.view': A, 'workshop.job_card.view': A, 'crm.view': A, 'store.view': A, 'store.cost.view': A, 'security.view': A,
     'workshop.appointment.view': A, 'analytics.business.view': A, 'analytics.inventory.view': A,
     'money.statement.view': A, 'money.takings.view': A, 'money.fleet_report.view': A, 'workshop.warranty.report': A, 'audit.view': A,
+    'schedule.view': A,
   },
   // The Administrator: staff accounts, departments, business details and
   // settings, announcements, the audit trail and the recycle bin. No money,
@@ -133,6 +138,8 @@ export const ROLE_GRANTS: Record<string, Partial<Record<PermissionKey, Scope>>> 
     'audit.view': A, 'admin.recycle_bin.manage': A, 'notifications.broadcast.send': A, 'support.manage': A,
     'dataexchange.import.run': A, 'dataexchange.export.run': A,
     'workshop.view': A, 'workshop.job_card.view': A, 'crm.view': A, 'store.view': A,
+    // Scheduling: meeting rooms and aides, and booking on anyone's calendar.
+    'schedule.view': A, 'schedule.manage': A,
   },
   // Front Desk / Customer Care: receives vehicles and customers, opens Job
   // Cards, prepares estimates and invoices, takes payments, sends messages,
@@ -142,34 +149,34 @@ export const ROLE_GRANTS: Record<string, Partial<Record<PermissionKey, Scope>>> 
     'workshop.estimate.edit': B, 'workshop.payment.record': B, 'money.credit_note.request': B, 'money.statement.view': B,
     'crm.view': B, 'crm.manage': B, 'support.tickets.manage': B, 'store.view': B, 'store.counter.sell': B,
     'workshop.appointment.view': B, 'workshop.appointment.manage': B, 'money.fleet_report.view': B,
-    'dataexchange.import.run': B, 'dataexchange.export.run': B,
+    'dataexchange.import.run': B, 'dataexchange.export.run': B, 'schedule.view': OWN,
   },
   // Workshop Supervisor / Service Advisor: assigns technicians, inspects,
   // checks the estimate before the Owner, and does the quality check.
   'workshop-supervisor': {
     ...VIEW_WORKSHOP, 'store.view': B, 'crm.view': B, 'workshop.appointment.view': B,
     'workshop.job.supervise': B, 'workshop.technician.assign': B, 'workshop.estimate.edit': B, 'workshop.estimate.approve': B,
-    'workshop.inspection.perform': B, 'workshop.job.work': B, 'workshop.close.request': B, 'sourcing.request': B, 'store.prs.approve_hod': B,
+    'workshop.inspection.perform': B, 'workshop.job.work': B, 'workshop.close.request': B, 'sourcing.request': B, 'store.prs.approve_hod': B, 'schedule.view': OWN,
   },
   // Technician: their own jobs only.
   technician: {
     'workshop.view': B, 'workshop.job_card.view': MINE, 'store.view': B,
-    'workshop.job.work': MINE, 'workshop.estimate.edit': MINE, 'workshop.inspection.perform': MINE, 'sourcing.request': MINE,
+    'workshop.job.work': MINE, 'workshop.estimate.edit': MINE, 'workshop.inspection.perform': MINE, 'sourcing.request': MINE, 'schedule.view': OWN,
   },
   // Store Keeper: parts, stock, goods received, issuing parts to jobs and counter sales. Selling prices, not costs.
   'store-keeper': {
     'store.view': B, ...VIEW_WORKSHOP, 'store.matching': B, 'store.parts.manage': B, 'store.grn.record': B, 'store.prs.release': B,
     'store.counter.sell': B, 'store.stock.count': B,
-    'dataexchange.export.run': B,
+    'dataexchange.export.run': B, 'schedule.view': OWN,
   },
   // Accounts: payments, refunds, statements and the QuickBooks export.
   accounts: {
     ...VIEW_WORKSHOP, 'store.view': B, 'crm.view': B,
     'workshop.payment.record': B, 'workshop.refund.record': B, 'money.credit_note.request': B, 'money.statement.view': B, 'workshop.warranty.claims': B,
-    'money.quickbooks.export': B, 'money.fleet_report.view': B, 'money.takings.view': B, 'dataexchange.export.run': B, 'dataexchange.export.sensitive': B,
+    'money.quickbooks.export': B, 'money.fleet_report.view': B, 'money.takings.view': B, 'dataexchange.export.run': B, 'dataexchange.export.sensitive': B, 'schedule.view': OWN,
   },
   // Security: the gate.
-  security: { 'security.view': B, 'security.gate.operate': B },
+  security: { 'security.view': B, 'security.gate.operate': B, 'schedule.view': OWN },
 };
 
 /**

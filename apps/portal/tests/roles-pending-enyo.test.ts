@@ -89,7 +89,7 @@ test('Enyo offers only the tools a question needs, so "hi" fits the free model t
   const all = new Set(readdirSync(dir).filter((f) => f.endsWith('.ts')).flatMap((f) => [...readFileSync(join(dir, f), 'utf8').matchAll(/^\s{4}name: '([a-z_]+)'/gm)].map((m) => m[1]!)));
   for (const t of CORE_TOOLS) assert.ok(all.has(t), `core tool ${t} exists`);
   for (const t of ['my_pending', 'staff_directory', 'branch_briefing', 'explain_error']) assert.ok(all.has(t), t);
-  for (const t of ['website_traffic', 'warranty_watch', 'vehicle_service_details', 'my_schedule', 'my_security', 'mail_brief']) assert.ok(!all.has(t), `${t} belongs to a removed module`);
+  for (const t of ['website_traffic', 'warranty_watch', 'vehicle_service_details', 'my_security', 'mail_brief']) assert.ok(!all.has(t), `${t} belongs to a removed module`);
   const hi = selectToolNames('hi');
   assert.ok(hi.names.length <= 12, `hi offers ${hi.names.length}`);
   assert.ok(hi.names.includes('daily_brief') && hi.names.includes('my_pending'));

@@ -15,7 +15,7 @@
 import { prisma } from '@ejo/database';
 
 /** Tables whose rows go with the account (they cascade). */
-const PERSONAL_TABLES = new Set(['sessions', 'accounts', 'user_roles', 'employee_profiles', 'notification_reads', 'notification_preferences']);
+const PERSONAL_TABLES = new Set(['sessions', 'accounts', 'user_roles', 'employee_profiles', 'notification_reads', 'notification_preferences', 'calendar_delegates', 'staff_appointment_participants']);
 
 /** Work tables that point at a person without a foreign key. */
 const PLAIN_WORK: { model: string; field: string; label: string }[] = [
@@ -81,6 +81,9 @@ export async function deleteAccountAndPersonal(userId: string): Promise<void> {
     await tx.mailStyleSample.deleteMany({ where: { userId } });
     await tx.mailAccount.deleteMany({ where: { userId } }); // its messages cascade
     await tx.supportQueueMember.deleteMany({ where: { userId } });
+    // Scheduling: their aides and the aides they added, and their places in meetings (the meetings they hosted or booked are work and block the deletion).
+    await tx.calendarDelegate.deleteMany({ where: { OR: [{ ownerId: userId }, { delegateId: userId }, { createdById: userId }] } });
+    await tx.staffAppointmentParticipant.deleteMany({ where: { userId } });
     // Sessions, sign-in, roles, employee profile and notification state cascade with the user.
     await tx.user.delete({ where: { id: userId } });
   });

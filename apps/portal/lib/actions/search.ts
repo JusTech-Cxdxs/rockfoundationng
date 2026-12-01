@@ -139,7 +139,7 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
   const W = <T,>(w: Where) => w as T;
   const newest = { createdAt: 'desc' } as const;
 
-  const [jcs, prs, grns, sales, counts, refunds, invoices, receipts, creditNotes, supplierClaims, exits, broadcasts, tickets, imports, exportJobs, qbExports, vehicles, customers, parts, branches, departments, staff] = await Promise.all([
+  const [jcs, prs, grns, sales, counts, refunds, invoices, receipts, creditNotes, supplierClaims, exits, broadcasts, tickets, imports, exportJobs, qbExports, meetings, vehicles, customers, parts, branches, departments, staff] = await Promise.all([
     find(jobReach, { numbers: [['JC', 'jobNumber']], text: ['customer.fullName'], codes: ['vehicle.plateNumber'], phones: ['customer.phone'] },
       (w) => prisma.jobCard.findMany({ where: W<Prisma.JobCardWhereInput>(w), take, orderBy: newest, select: { id: true, branchId: true, jobNumber: true, status: true, customer: { select: { fullName: true } }, vehicle: { select: { plateNumber: true } } } })),
     find(prsReach, { numbers: [['PRS', 'referenceNumber']] },
@@ -177,6 +177,9 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
       (w) => prisma.exportJob.findMany({ where: W<Prisma.ExportJobWhereInput>(w), take, orderBy: newest, select: { id: true, number: true, kind: true, format: true } })),
     find(allowed('money.quickbooks.export') && sameOrg, { numbers: [['QBX', 'number']] },
       (w) => prisma.quickBooksExport.findMany({ where: W<Prisma.QuickBooksExportWhereInput>(w), take, orderBy: newest, select: { id: true, number: true, fromDay: true, toDay: true, format: true } })),
+    // Scheduling: appointments on the calendars this person keeps or books for, or takes part in (all, for a Scheduling Admin).
+    find((allowed('schedule.view') || allowed('schedule.manage')) && { branch: { businessUnit: mineOrg }, ...(allowed('schedule.manage') ? {} : { OR: [{ ownerId: user.id }, { createdById: user.id }, { participants: { some: { userId: user.id } } }, { owner: { calendarDelegatesAsOwner: { some: { delegateId: user.id } } } }] }) }, { numbers: [['MTG', 'number']], text: ['title'] },
+      (w) => prisma.staffAppointment.findMany({ where: W<Prisma.StaffAppointmentWhereInput>(w), take, orderBy: { startsAt: 'desc' }, select: { id: true, number: true, title: true, startsAt: true } })),
     find(canWorkshop && { customer: mineOrg }, { text: ['make', 'model'], codes: ['plateNumber', 'chassisNumber', 'engineNumber'] },
       (w) => prisma.customerVehicle.findMany({ where: W<Prisma.CustomerVehicleWhereInput>(w), take, select: { id: true, make: true, model: true, plateNumber: true, chassisNumber: true, customer: { select: { fullName: true } } } })),
     find(canCustomers && mineOrg, { text: ['fullName', 'email'], phones: ['phone', 'altPhone'] },
@@ -219,6 +222,7 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
     ref('IMP', 'Imports', imports.map((r) => ({ label: r.number, sub: dot(r.fileName, words(r.status)), href: referenceUrl('IMP', r.id) }))),
     ref('EXP', 'Exports', exportJobs.map((r) => ({ label: r.number, sub: dot(words(r.kind.replace(/-/g, ' ')), r.format.toUpperCase()), href: referenceUrl('EXP', r.id) }))),
     ref('QBX', 'QuickBooks exports', qbExports.map((r) => ({ label: r.number, sub: dot(`${r.fromDay.split('-').reverse().join('/')} to ${r.toDay.split('-').reverse().join('/')}`, r.format), href: referenceUrl('QBX', r.id) }))),
+    ref('MTG', 'Appointments', meetings.map((r) => ({ label: r.number, sub: dot(r.title, new Date(r.startsAt).toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos' })), href: referenceUrl('MTG', r.id) }))),
     // A vehicle with a VIN opens its one page (its whole history); one without opens its workshop record.
     { group: 'Vehicles', hits: vehicles.map((r) => ({ label: [r.make, r.model].filter(Boolean).join(' ') || 'Vehicle', sub: dot(r.plateNumber, r.chassisNumber, r.customer?.fullName), href: r.chassisNumber && isChassisLike(r.chassisNumber) ? vehiclePagePath(r.chassisNumber) : `/workshop/vehicles/${r.id}/edit` })) },
     // The customer's 360° page (CRM), or the Workshop customer list for people without the CRM.

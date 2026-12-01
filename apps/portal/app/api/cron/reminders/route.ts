@@ -9,6 +9,7 @@ import { deliverDueReminders } from '@/lib/reminders';
 import { handleLowRatings } from '@/lib/customer-care/server';
 import { runBookingReminders } from '@/lib/appointments/server';
 import { syncDueMailboxes } from '@/lib/mail/sync';
+import { sendDueMeetingReminders } from '@/lib/staff-appointment-reminders';
 import { mailFeatureReady } from '@/lib/mail/config';
 
 // Room for a batch of access-changed emails (a role with many holders).
@@ -21,7 +22,8 @@ export const maxDuration = 60;
  * personal reminders that are due reach the person's bell (and email when
  * they asked), and low "How did we do?" ratings become a complaint and a
  * callback, and workshop bookings get their day-before reminder (missed ones
- * are marked), and the connected work mailboxes (Mail) of people active this
+ * are marked), each staff appointment (Scheduling) is reminded about an hour
+ * before, and the connected work mailboxes (Mail) of people active this
  * week fetch their new mail. Each part is recorded on the scheduler log page.
  */
 export async function GET(request: NextRequest) {
@@ -40,6 +42,8 @@ export async function GET(request: NextRequest) {
   if (lowRatings !== null) await recordJobRun('low-ratings', { complaintsOpened: lowRatings });
   const bookings = await runBookingReminders().catch((err) => { logFailure('Booking reminders failed', err); return null; });
   if (bookings) await recordJobRun('appointment-reminders', { reminded: bookings.reminded, noShows: bookings.noShows });
+  const meetings = await sendDueMeetingReminders().catch((err) => { logFailure('Meeting reminders failed', err); return null; });
+  if (meetings !== null) await recordJobRun('meeting-reminders', { remindersSent: meetings });
   // Connected work mailboxes: new mail, within what is left of the run.
   const left = 50_000 - (Date.now() - started);
   let mailboxesSynced = 0;
@@ -47,5 +51,5 @@ export async function GET(request: NextRequest) {
     const mail = await syncDueMailboxes({ budgetMs: Math.min(30_000, left - 3_000) }).catch((err) => { logFailure('Mailbox sync job failed', err); return null; });
     if (mail) { mailboxesSynced = mail.synced; await recordJobRun('mail-sync', { mailboxesSynced: mail.synced, mailboxesFailed: mail.failed, mailboxesSkipped: mail.skipped, messagesAdded: mail.added }); }
   }
-  return NextResponse.json({ ok: true, mailboxesSynced, bookingsReminded: bookings?.reminded ?? 0, lowRatingsHandled: lowRatings ?? 0, broadcastEmailsSent: broadcastEmails ?? 0, personalRemindersDelivered: personal?.delivered ?? 0 });
+  return NextResponse.json({ ok: true, meetingRemindersSent: meetings ?? 0, mailboxesSynced, bookingsReminded: bookings?.reminded ?? 0, lowRatingsHandled: lowRatings ?? 0, broadcastEmailsSent: broadcastEmails ?? 0, personalRemindersDelivered: personal?.delivered ?? 0 });
 }

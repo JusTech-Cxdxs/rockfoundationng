@@ -216,7 +216,7 @@ test('The catalogue is internally consistent', () => {
   for (const k of APPROVAL_PERMISSIONS) assert.ok(k in PERMISSIONS, `approval permission ${k} exists`);
   for (const [k, v] of Object.entries(PERMISSIONS)) assert.ok(v.label.length > 5 && !/[_]/.test(v.label), `${k} has a readable label`);
   // No permission for a module this edition does not have.
-  for (const k of ALL_KEYS) assert.doesNotMatch(k, /^(plant|warranty|procurement|schedule|website|privacy)\.|exit_pass|reception|incident|assist|label\.print/, `${k} belongs to a removed module`);
+  for (const k of ALL_KEYS) assert.doesNotMatch(k, /^(plant|warranty|procurement|website|privacy)\.|exit_pass|reception|incident|assist|label\.print/, `${k} belongs to a removed module`);
 });
 
 test('Tenant fence: no scope, not even ALL, reaches another organisation', () => {

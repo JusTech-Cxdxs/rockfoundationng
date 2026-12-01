@@ -67,6 +67,9 @@ const READ_FENCES = [
   'myExportJob(',
   // The demo console (lib/actions/demo-console.ts): the platform team only, any organisation by design (platformOrg).
   'platformOrg(',
+  // Scheduling (lib/actions/scheduling.ts): appointments and rooms of the person's own organisation (branchOwnedByMyOrganisation),
+  // and the appointment page's trail only when getAppointment lets the person see it.
+  'branchOwnedByMyOrganisation()', 'getAppointment(',
 ];
 
 /** Reads that need no record fence, with the reason. */
@@ -88,6 +91,8 @@ test('every read action that takes an id checks the record it reads', () => {
 const RECORD_CHECKS = [
   ...READ_FENCES, 'requireJobCardApprover', 'requireAssignedTechnician', 'requireEstimateContributor', 'requireJobCardCreatorOrSupervisor', 'homeBranch',
   'canDecide', 'checkPair', 'ownBroadcast', 'editableRole', 'actorOrg', 'inMyOrganisation(',
+  // Scheduling: the appointment found inside the person's organisation, and the right to change it (loadForChange).
+  'loadForChange(',
   // Enyo learned answers: where { id, organisationId: learnedOrg() } (the person's own organisation).
   'learnedOrg(',
   // Support centre set-up: where { id, organisationId: supportOrg() } (the person's own organisation).

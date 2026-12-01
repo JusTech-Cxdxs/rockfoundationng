@@ -11,6 +11,7 @@ export const SCHEMA_MARKERS: { version: string; table: string; column: string; w
   { version: 'v39', table: 'support_queues', column: 'ackMessage', what: "Each team's own automatic-reply text" },
   { version: 'v39', table: 'support_queue_members', column: 'isLead', what: 'Team leads (told when nobody is free or a request is late)' },
   { version: 'v40', table: 'mail_accounts', column: 'aiConsentAt', what: 'Mail: each person connects their own work mailbox' },
+  { version: 'v41', table: 'staff_appointments', column: 'number', what: 'Scheduling: appointments, meeting rooms and aides' },
 ];
 
 export type SchemaVerdict = { state: 'current' | 'behind' | 'unknown'; expected: string; at: string | null; missing: { version: string; what: string; column: string }[] };

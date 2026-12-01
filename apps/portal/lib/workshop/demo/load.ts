@@ -28,6 +28,7 @@ import { PULSE_MODEL, pulseDayId } from '../../demo/pulse-core';
 import { REAL_ORG_SLUG } from '../../demo/organisation';
 import { DEMO_DEPOSIT_FRACTION, DEMO_DISCOUNT_APPROVAL_PERCENT, DEMO_SERVICE_INTERVAL, DEMO_SOURCE, DEMO_VAT_RATE, planWorkshopDemo } from './plan';
 import { planWorkshopExtras } from './extras';
+import { planStaffMeetings } from './meetings';
 import { WASH_PRICES } from './catalogue';
 
 export type WorkshopDemoLoadResult = { branchName: string; removed: number; made: Record<string, number>; figures: Record<string, number> };
@@ -42,6 +43,8 @@ const id = () => randomUUID();
  * first).
  */
 const REMOVE_ORDER = [
+  // Scheduling (lib/workshop/demo/meetings.ts): places in meetings, the meetings, the rooms and the aides.
+  'StaffAppointmentParticipant', 'StaffAppointment', 'MeetingRoom', 'CalendarDelegate',
   'FollowUp', 'JobRating', 'Appointment', 'CreditNote',
   'PartStockOut', 'CounterSaleLine', 'CounterSale', 'StockCountLine', 'StockCount', 'GoodsReceiptLine', 'GoodsReceipt', 'PartStock', 'Part',
   'SupportReply', 'SupportTicket', 'Broadcast', 'Announcement', 'ImportJob', 'ExportJob',
@@ -78,7 +81,7 @@ export async function removeWorkshopDemo(organisationId: string): Promise<number
   return removed;
 }
 
-type NumberPrefix = 'JC' | 'RF' | 'INV' | 'RCT' | 'VX' | 'BC' | 'SUP' | 'IMP' | 'EXP' | 'GRN' | 'CS' | 'SC' | 'CN' | 'APT';
+type NumberPrefix = 'JC' | 'RF' | 'INV' | 'RCT' | 'VX' | 'BC' | 'SUP' | 'IMP' | 'EXP' | 'GRN' | 'CS' | 'SC' | 'CN' | 'APT' | 'MTG';
 /** The next free PREFIX-YEAR-NNNNNN numbers, continuing from what the database holds (and the Recycle bin, for job cards). */
 export class Numbers {
   private next = new Map<string, number>();
@@ -94,7 +97,7 @@ export class Numbers {
 const NUMBER_FIELDS: Record<NumberPrefix, [string, string]> = {
   JC: ['jobCard', 'jobNumber'], RF: ['refund', 'referenceNumber'], INV: ['invoice', 'invoiceNumber'], RCT: ['payment', 'receiptNumber'],
   VX: ['vehicleGateExit', 'exitNumber'], BC: ['broadcast', 'broadcastNumber'], SUP: ['supportTicket', 'number'], IMP: ['importJob', 'number'], EXP: ['exportJob', 'number'],
-  GRN: ['goodsReceipt', 'referenceNumber'], CS: ['counterSale', 'number'], SC: ['stockCount', 'number'], CN: ['creditNote', 'number'], APT: ['appointment', 'number'],
+  GRN: ['goodsReceipt', 'referenceNumber'], CS: ['counterSale', 'number'], SC: ['stockCount', 'number'], CN: ['creditNote', 'number'], APT: ['appointment', 'number'], MTG: ['staffAppointment', 'number'],
 };
 export async function highestInUse(start: string): Promise<number> {
   const prefix = start.slice(0, start.indexOf('-')) as NumberPrefix;
@@ -333,6 +336,37 @@ export async function loadWorkshopDemo(organisationId: string, anchor: Date = ne
     await prisma.customer.update({ where: { id: customerIds.get(key)! }, data: { whatsappOptIn: true, whatsappOptInAt: c.createdAt, whatsappOptInById: frontdesk, preferredContact: 'WHATSAPP' } });
   }
   Object.assign(plan.figures, Object.fromEntries(Object.entries(extras.figures).map(([k, v]) => [`store_${k}`, v])));
+
+  // ── Scheduling: meeting rooms, the GMD's aides, and the appointments around today ──
+  const individualVehicle = plan.vehicles.find((v) => v.customerKey === 'customer.individual')?.key ?? null;
+  const fleetVehicles = plan.vehicles.filter((v) => v.customerKey === 'customer.fleet');
+  const sched = planStaffMeetings(anchor, { individualCustomer: 'customer.individual', individualVehicle, fleetCustomer: 'customer.fleet', fleetVehicle: (fleetVehicles[3] ?? fleetVehicles[0])?.key ?? null });
+  const roomIds = new Map<string, string>();
+  for (const r of sched.rooms) {
+    const existing = await prisma.meetingRoom.findUnique({ where: { branchId_name: { branchId: branch.id, name: r.name } }, select: { id: true } });
+    roomIds.set(r.key, existing?.id ?? (await prisma.meetingRoom.create({ data: { id: reg('MeetingRoom', id()), branchId: branch.id, name: r.name, location: r.location, capacity: r.capacity } })).id);
+  }
+  for (const d of sched.delegates) {
+    const ownerId = by(d.ownerKey), delegateId = by(d.aideKey);
+    if (await prisma.calendarDelegate.findUnique({ where: { ownerId_delegateId: { ownerId, delegateId } }, select: { id: true } })) continue;
+    await prisma.calendarDelegate.create({ data: { id: reg('CalendarDelegate', id()), ownerId, delegateId, createdById: by(d.createdByKey), createdAt: d.at } });
+  }
+  for (const m of [...sched.meetings].sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime())) {
+    const mid = reg('StaffAppointment', id());
+    await prisma.staffAppointment.create({ data: {
+      id: mid, number: await numbers.take('MTG', m.createdAt), branchId: branch.id, status: m.status, title: m.title, agenda: m.agenda,
+      ownerId: by(m.ownerKey), createdById: by(m.createdByKey), startsAt: m.startsAt, endsAt: m.endsAt, roomId: m.roomKey ? roomIds.get(m.roomKey)! : null, location: m.location,
+      customerId: m.customerKey ? customerIds.get(m.customerKey) ?? null : null, vehicleId: m.vehicleKey ? vehicleIds.get(m.vehicleKey) ?? null : null,
+      cancelReason: m.cancelReason, cancelledAt: m.cancelledAt, completedAt: m.completedAt, reminderSentAt: m.startsAt.getTime() <= anchor.getTime() ? new Date(m.startsAt.getTime() - 60 * 60_000) : null, createdAt: m.createdAt,
+      participants: { create: m.participantKeys.map((k) => ({ id: reg('StaffAppointmentParticipant', id()), userId: by(k) })) },
+    } });
+    audit(by(m.createdByKey), 'meeting.created', 'StaffAppointment', mid, m.createdAt, { title: m.title, startsAt: m.startsAt, ...(m.createdByKey !== m.ownerKey ? { onBehalfOf: DEMO_STAFF.find((s) => s.email === m.ownerKey)?.name } : {}) });
+    if (m.status === 'COMPLETED' && m.completedAt) audit(by(m.ownerKey), 'meeting.completed', 'StaffAppointment', mid, m.completedAt);
+    if (m.status === 'NO_SHOW') audit(by(m.ownerKey), 'meeting.no_show', 'StaffAppointment', mid, new Date(m.endsAt.getTime() + 15 * 60_000));
+    if (m.status === 'CANCELLED' && m.cancelledAt) audit(by(m.createdByKey), 'meeting.cancelled', 'StaffAppointment', mid, m.cancelledAt, { reason: m.cancelReason });
+  }
+  plan.figures.meetings = sched.meetings.length;
+  plan.figures.meetingsToday = sched.meetings.filter((m) => m.startsAt.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' }) === anchor.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' })).length;
 
   // ── The trail and the registry ─────────────────────────────────────────
   auditRows.push({ id: reg('AuditLog', id()), organisationId, userId: owner, action: 'demo.workshop_loaded', entityType: 'Branch', entityId: branch.id, metadata: json({ removed, figures: plan.figures }), createdAt: anchor });

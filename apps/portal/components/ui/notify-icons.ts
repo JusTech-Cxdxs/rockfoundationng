@@ -2,7 +2,7 @@ import type { IconName } from './Icon';
 
 /** An icon for each kind of thing that can need you, and each area of activity. */
 export const ACTION_ICON: Record<string, IconName> = {
-  PRICING_ALERT: 'tag', CANCELLATION_REQUEST: 'alert', CLOSE_REQUEST: 'check-circle', JOB_CARD_APPROVAL: 'clipboard', TECHNICIAN_ASSIGNMENT: 'wrench', WORKFLOW: 'bolt',
+  PRICING_ALERT: 'tag', CANCELLATION_REQUEST: 'alert', CLOSE_REQUEST: 'check-circle', JOB_CARD_APPROVAL: 'clipboard', TECHNICIAN_ASSIGNMENT: 'wrench', SCHEDULING: 'calendar', WORKFLOW: 'bolt',
 };
 export const AREA_ICON: Record<string, IconName> = { WORKSHOP: 'wrench', STORE: 'boxes', SECURITY: 'lock', SYSTEM: 'settings' };
 /** Broadcast categories: meaning colours only (urgent red, important amber…). */

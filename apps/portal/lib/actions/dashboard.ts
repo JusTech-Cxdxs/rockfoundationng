@@ -11,13 +11,14 @@ import { STORE_COST_PERMISSIONS } from '@/lib/authz/catalogue';
 import { reaches } from '@/lib/notification-rules';
 import { getWorkflowActionItems } from './workflow-actions';
 import { getMyWorkItems } from './my-work';
+import { getSchedulingDashboardItems } from './scheduling';
 import { requireUser, currentUserIsMasterAdmin, listEligibleManagersForBranch } from './workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { moduleIsOn } from '@/lib/modules';
 
 export type DashboardNotification = {
   id: string;
-  kind: 'PRICING_ALERT' | 'CANCELLATION_REQUEST' | 'CLOSE_REQUEST' | 'JOB_CARD_APPROVAL' | 'TECHNICIAN_ASSIGNMENT' | 'WORKFLOW';
+  kind: 'PRICING_ALERT' | 'CANCELLATION_REQUEST' | 'CLOSE_REQUEST' | 'JOB_CARD_APPROVAL' | 'TECHNICIAN_ASSIGNMENT' | 'WORKFLOW' | 'SCHEDULING';
   title: string;
   detail: string;
   url: string;
@@ -158,6 +159,8 @@ async function getDashboardNotificationsInner(): Promise<DashboardNotification[]
   }
   for (const w of await workflowP) notifications.push({ ...w, kind: 'WORKFLOW' });
   for (const w of await myWorkP) notifications.push({ ...w, kind: 'WORKFLOW' });
+  // Scheduling: my appointments today, and any cancelled in the last day.
+  for (const w of await getSchedulingDashboardItems().catch(() => [])) notifications.push({ ...w, kind: 'SCHEDULING' });
   // Data Exchange: imports waiting for this approver (never their own), and their own approved or sent back.
   for (const w of await getDataExchangeDashboardItems().catch(() => [])) notifications.push({ ...w, kind: 'WORKFLOW' });
   // Integrity watch reviewers: new alerts (never ones about themselves).

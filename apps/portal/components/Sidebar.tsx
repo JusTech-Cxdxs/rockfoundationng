@@ -13,7 +13,7 @@ import { COMING_SOON } from '@/lib/coming-soon';
 
 /** The menu's sections. A module not listed here goes under "Operations". */
 const GROUPS: { title: string; keys: string[] }[] = [
-  { title: 'Overview', keys: ['dashboard', 'approvals', 'notifications', 'mail', 'reminders', 'analytics'] },
+  { title: 'Overview', keys: ['dashboard', 'approvals', 'notifications', 'mail', 'reminders', 'scheduling', 'analytics'] },
   { title: 'Operations', keys: [] },
   { title: 'Administration', keys: ['organisation', 'structure', 'branches', 'users', 'roles', 'permissions', 'audit-logs', 'recycle-bin', 'settings'] },
 ];

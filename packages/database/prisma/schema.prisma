@@ -292,6 +292,8 @@ model Branch {
   invoices     Invoice[]
   @@map("branches")
   vehicleGateExits VehicleGateExit[]
+  meetingRooms      MeetingRoom[]
+  staffAppointments StaffAppointment[]
 }
 
 model Department {
@@ -452,6 +454,13 @@ model User {
   creditNotesRequested  CreditNote[]    @relation("CreditNoteRequestedBy")
   creditNotesDecided    CreditNote[]    @relation("CreditNoteDecidedBy")
   supplierClaimsCreated SupplierClaim[] @relation("SupplierClaimCreatedBy")
+  // v41 — Scheduling (staff appointments, meeting rooms, aides).
+  calendarDelegatesAsOwner  CalendarDelegate[]            @relation("CalendarOwner")
+  calendarDelegatesAsAide   CalendarDelegate[]            @relation("CalendarDelegateUser")
+  calendarDelegatesCreated  CalendarDelegate[]            @relation("CalendarDelegateCreatedBy")
+  staffAppointmentsOwned    StaffAppointment[]            @relation("StaffAppointmentOwner")
+  staffAppointmentsCreated  StaffAppointment[]            @relation("StaffAppointmentCreatedBy")
+  staffAppointmentPlaces    StaffAppointmentParticipant[] @relation("StaffAppointmentParticipantUser")
 }
 
 // One-to-one HR extension of User, keeping the identity table small.
@@ -658,6 +667,7 @@ model Customer {
   followUps       FollowUp[]
   jobRatings      JobRating[]
   appointments    Appointment[]
+  staffAppointments StaffAppointment[]
 }
 
 // Optional company details when the customer is a business (fleet account).
@@ -726,6 +736,7 @@ model CustomerVehicle {
   @@index([importJobId])
   @@map("customer_vehicles")
   gateExits VehicleGateExit[]
+  staffAppointments StaffAppointment[]
 }
 
 enum VehicleCategory {
@@ -3952,4 +3963,110 @@ model MailStyleSample {
 
   @@index([userId, sentAt])
   @@map("mail_style_samples")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// v41 — Scheduling: each member of staff keeps a calendar of appointments
+// (meetings with customers, suppliers or colleagues, a vehicle handover…),
+// in a meeting room or anywhere else; an aide (PA, front desk) may book on
+// an official's calendar; nobody double-books a room or a host. Separate
+// from the workshop's customer bookings (model Appointment, "appointments").
+// Additive only: new tables and back-relations.
+// ═══════════════════════════════════════════════════════════════════════
+
+enum StaffAppointmentStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model MeetingRoom {
+  id        String   @id @default(cuid())
+  branchId  String
+  name      String
+  location  String?
+  capacity  Int?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  branch       Branch             @relation(fields: [branchId], references: [id])
+  appointments StaffAppointment[]
+
+  @@unique([branchId, name])
+  @@map("meeting_rooms")
+}
+
+/// An aide may book, change and cancel appointments on the owner's calendar.
+model CalendarDelegate {
+  id          String   @id @default(cuid())
+  ownerId     String
+  delegateId  String
+  createdById String
+  createdAt   DateTime @default(now())
+
+  owner     User @relation("CalendarOwner", fields: [ownerId], references: [id], onDelete: Cascade)
+  delegate  User @relation("CalendarDelegateUser", fields: [delegateId], references: [id], onDelete: Cascade)
+  createdBy User @relation("CalendarDelegateCreatedBy", fields: [createdById], references: [id])
+
+  @@unique([ownerId, delegateId])
+  @@index([delegateId])
+  @@map("calendar_delegates")
+}
+
+model StaffAppointment {
+  id             String                 @id @default(cuid())
+  /// MTG-2026-000001
+  number         String                 @unique
+  branchId       String
+  status         StaffAppointmentStatus @default(SCHEDULED)
+  title          String
+  agenda         String?
+  // Whose calendar it is on (the host) and who booked it (maybe an aide).
+  ownerId        String
+  createdById    String
+  startsAt       DateTime
+  endsAt         DateTime
+  roomId         String?
+  location       String?
+  // Optional: the customer and vehicle it is about (a handover, a fleet review).
+  customerId     String?
+  vehicleId      String?
+  cancelReason   String?
+  completedAt    DateTime?
+  cancelledAt    DateTime?
+  // When the ~1-hour reminder went out (sent once; cleared on reschedule).
+  reminderSentAt DateTime?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @default(now()) @updatedAt
+
+  branch       Branch                        @relation(fields: [branchId], references: [id])
+  owner        User                          @relation("StaffAppointmentOwner", fields: [ownerId], references: [id])
+  createdBy    User                          @relation("StaffAppointmentCreatedBy", fields: [createdById], references: [id])
+  room         MeetingRoom?                  @relation(fields: [roomId], references: [id])
+  customer     Customer?                     @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  vehicle      CustomerVehicle?              @relation(fields: [vehicleId], references: [id], onDelete: SetNull)
+  participants StaffAppointmentParticipant[]
+
+  @@index([ownerId, startsAt])
+  @@index([roomId, startsAt])
+  @@index([branchId, startsAt])
+  @@index([status, reminderSentAt, startsAt])
+  @@index([customerId])
+  @@index([vehicleId])
+  @@map("staff_appointments")
+}
+
+model StaffAppointmentParticipant {
+  id            String @id @default(cuid())
+  appointmentId String
+  userId        String
+
+  appointment StaffAppointment @relation(fields: [appointmentId], references: [id], onDelete: Cascade)
+  user        User             @relation("StaffAppointmentParticipantUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([appointmentId, userId])
+  @@index([userId])
+  @@map("staff_appointment_participants")
 }
