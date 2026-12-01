@@ -12,7 +12,7 @@
  * it. Never emails anyone; prints counts, never data.
  */
 import { prisma } from '@ejo/database';
-import { loadWorkshopDemo } from '../lib/workshop/demo/load';
+import { ensureDemoScheduling, loadWorkshopDemo } from '../lib/workshop/demo/load';
 import { REAL_ORG_SLUG } from '../lib/demo/organisation';
 import { releaseDueVehicles, runDemoPulse } from '../lib/demo/pulse';
 
@@ -24,6 +24,8 @@ async function main() {
     const records = await prisma.demoRecord.count({ where: { organisationId: org.id } });
     if (records > 0) {
       console.log(`Demo records (${org.name}): already loaded (${records} records); left as they are. Reload with npm run demo:reset.`);
+      const meetings = await ensureDemoScheduling(org.id);
+      if (meetings) console.log(`Demo records (${org.name}): ${meetings} staff appointments added (Scheduling), with the meeting rooms and the GMD's aides.`);
       const released = await releaseDueVehicles(org.id);
       if (released) console.log(`Demo records (${org.name}): ${released} vehicles due for a service released from the workshop, so the Service Tracker offers their reminders.`);
       const pulse = await runDemoPulse(org.id);

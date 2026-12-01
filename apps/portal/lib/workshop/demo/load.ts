@@ -376,3 +376,57 @@ export async function loadWorkshopDemo(organisationId: string, anchor: Date = ne
   await prisma.demoRecord.createMany({ skipDuplicates: true, data: [{ organisationId, model: PULSE_MODEL, recordId: pulseDayId(organisationId, lagosDayKey(anchor)) }] });
   return { branchName: branch.name, removed, made, figures: plan.figures };
 }
+
+/**
+ * A demo loaded before Scheduling existed has no meetings: the same rooms,
+ * aides and appointments around today are added to it (once; a demo that has
+ * any staff appointment is left as it is). Every record is listed in
+ * demo_records, so a reset removes it. Returns how many appointments it added.
+ */
+export async function ensureDemoScheduling(organisationId: string, anchor: Date = new Date()): Promise<number> {
+  const org = await prisma.organisation.findUnique({ where: { id: organisationId }, select: { isDemo: true, slug: true } });
+  if (!org?.isDemo || org.slug === REAL_ORG_SLUG) return 0;
+  if (await prisma.demoRecord.count({ where: { organisationId, model: 'StaffAppointment' } })) return 0;
+  const branch = await demoWorkshopBranch(organisationId);
+  if (!branch) return 0;
+  const people = new Map((await prisma.user.findMany({ where: { organisationId, email: { in: DEMO_STAFF.map((s) => s.email) } }, select: { id: true, email: true } })).map((u) => [u.email, u.id]));
+  if (people.size < DEMO_STAFF.length) return 0;
+  const by = (email: string) => people.get(email)!;
+  // The two portal customers and one vehicle each (keys are their ids here).
+  const customers = await prisma.customer.findMany({ where: { organisationId, email: { in: ['customer.individual', 'customer.fleet'].map((k) => `${k}@demo.rockfoundation.example.com`) } }, select: { id: true, email: true, vehicles: { select: { id: true }, orderBy: { createdAt: 'asc' }, take: 4 } } });
+  const individual = customers.find((c) => c.email?.startsWith('customer.individual@'));
+  const fleet = customers.find((c) => c.email?.startsWith('customer.fleet@'));
+  if (!individual || !fleet) return 0;
+  const sched = planStaffMeetings(anchor, { individualCustomer: individual.id, individualVehicle: individual.vehicles[0]?.id ?? null, fleetCustomer: fleet.id, fleetVehicle: (fleet.vehicles[3] ?? fleet.vehicles[0])?.id ?? null });
+  const registry: { organisationId: string; model: string; recordId: string }[] = [];
+  const reg = (model: string, recordId: string) => { registry.push({ organisationId, model, recordId }); return recordId; };
+  const audits: Prisma.AuditLogCreateManyInput[] = [];
+  const audit = (userId: string, action: string, entityId: string, at: Date, metadata?: Record<string, unknown>) => audits.push({ id: reg('AuditLog', id()), organisationId, userId, action, entityType: 'StaffAppointment', entityId, metadata: metadata ? (JSON.parse(JSON.stringify(metadata)) as Prisma.InputJsonValue) : undefined, createdAt: at });
+  const numbers = new Numbers(highestInUse);
+  const roomIds = new Map<string, string>();
+  for (const r of sched.rooms) {
+    const existing = await prisma.meetingRoom.findUnique({ where: { branchId_name: { branchId: branch.id, name: r.name } }, select: { id: true } });
+    roomIds.set(r.key, existing?.id ?? (await prisma.meetingRoom.create({ data: { id: reg('MeetingRoom', id()), branchId: branch.id, name: r.name, location: r.location, capacity: r.capacity } })).id);
+  }
+  for (const d of sched.delegates) {
+    const ownerId = by(d.ownerKey), delegateId = by(d.aideKey);
+    if (await prisma.calendarDelegate.findUnique({ where: { ownerId_delegateId: { ownerId, delegateId } }, select: { id: true } })) continue;
+    await prisma.calendarDelegate.create({ data: { id: reg('CalendarDelegate', id()), ownerId, delegateId, createdById: by(d.createdByKey), createdAt: d.at } });
+  }
+  for (const m of [...sched.meetings].sort((x, y) => x.createdAt.getTime() - y.createdAt.getTime())) {
+    const mid = reg('StaffAppointment', id());
+    await prisma.staffAppointment.create({ data: {
+      id: mid, number: await numbers.take('MTG', m.createdAt), branchId: branch.id, status: m.status, title: m.title, agenda: m.agenda,
+      ownerId: by(m.ownerKey), createdById: by(m.createdByKey), startsAt: m.startsAt, endsAt: m.endsAt, roomId: m.roomKey ? roomIds.get(m.roomKey)! : null, location: m.location,
+      customerId: m.customerKey ?? null, vehicleId: m.vehicleKey ?? null,
+      cancelReason: m.cancelReason, cancelledAt: m.cancelledAt, completedAt: m.completedAt, reminderSentAt: m.startsAt.getTime() <= anchor.getTime() ? new Date(m.startsAt.getTime() - 60 * 60_000) : null, createdAt: m.createdAt,
+      participants: { create: m.participantKeys.map((k) => ({ id: reg('StaffAppointmentParticipant', id()), userId: by(k) })) },
+    } });
+    audit(by(m.createdByKey), 'meeting.created', mid, m.createdAt, { title: m.title, startsAt: m.startsAt });
+    if (m.status === 'COMPLETED' && m.completedAt) audit(by(m.ownerKey), 'meeting.completed', mid, m.completedAt);
+    if (m.status === 'CANCELLED' && m.cancelledAt) audit(by(m.createdByKey), 'meeting.cancelled', mid, m.cancelledAt, { reason: m.cancelReason });
+  }
+  if (audits.length) await prisma.auditLog.createMany({ data: audits });
+  await prisma.demoRecord.createMany({ data: registry });
+  return sched.meetings.length;
+}
