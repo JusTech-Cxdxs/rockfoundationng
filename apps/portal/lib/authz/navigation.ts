@@ -11,6 +11,7 @@ const MODULE_NEEDS: Record<string, PermissionKey[]> = {
   workshop: ['workshop.view'],
   inventory: ['store.view'],
   security: ['security.view'],
+  scheduling: ['schedule.view', 'schedule.manage'],
 };
 /** Areas everyone signed in uses. */
 const EVERYONE = new Set(['dashboard', 'notifications']);

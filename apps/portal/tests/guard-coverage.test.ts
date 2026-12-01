@@ -20,6 +20,9 @@ const GUARDS = [
   'integrityReviewer(',
   // Customer documents in bulk (lib/actions/documents.ts): authorize('dataexchange.export.sensitive'), then allows('dataexchange.export.run') at the branch.
   'documentsDesk(',
+  // Scheduling (lib/actions/scheduling.ts): only on a calendar the person keeps or is an aide for (requireBookFor),
+  // and only the host, whoever booked it, their aides or a Scheduling Admin may change one (loadForChange).
+  'requireBookFor(', 'loadForChange(',
   // Scheduled exports (lib/actions/export-schedules.ts): authorize('dataexchange.export.run'); a schedule is its owner's alone.
   'exportScheduler(',
 ];

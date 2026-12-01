@@ -16,6 +16,7 @@ export const platformModules: PlatformModuleDescriptor[] = [
   { key: 'security', name: 'Gate', status: 'LIVE', href: '/security', icon: 'shield' },
   { key: 'analytics', name: 'Business Analytics', status: 'LIVE', href: '/analytics', icon: 'bar-chart' },
   { key: 'notifications', name: 'Notifications', status: 'LIVE', href: '/notifications', icon: 'bell' },
+  { key: 'scheduling', name: 'Scheduling', status: 'LIVE', href: '/schedule', icon: 'calendar' },
   { key: 'organisation', name: 'Business details', status: 'LIVE', href: '/organisation', icon: 'building' },
   { key: 'structure', name: 'Departments', status: 'LIVE', href: '/structure', icon: 'sitemap' },
   { key: 'users', name: 'Staff', status: 'LIVE', href: '/users', icon: 'user' },

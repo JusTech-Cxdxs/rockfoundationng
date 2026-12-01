@@ -36,6 +36,7 @@ customer, the vehicle and the work, and hands QuickBooks the figures.
 | Gate | Vehicles in the compound, vehicles leaving, gate passes with a QR code |
 | Customer portal | `apps/website`: vehicles, live job status, bookings, estimates to approve, invoices, credit notes, payments and what is owed, the fleet report, ratings, support requests |
 | Mail | Each member of staff connects their own work email (Gmail, Zoho or the company's own) and reads, replies and sends inside the portal; Enyo summarises the inbox and drafts replies only for those who allow it. Nobody, administrators included, can open another person's mail |
+| Scheduling | Each member of staff keeps a calendar: appointments with customers, suppliers or colleagues (a vehicle handover, a fleet review), in a meeting room or anywhere else, never double-booked, with a reminder about an hour before. An aide (a PA or the front desk) can book on a colleague's calendar, the way a colleague can set a reminder for them. Separate from the workshop's customer bookings |
 | Data Exchange | Excel and CSV in and out: staff, customers, vehicles, suppliers, parts, opening stock, invoice and job history (QuickBooks lists recognised), open Job Cards on the day you go live, and every list out to Excel |
 | Also on | Notifications, reminders, scheduled jobs with a log, audit trail, recycle bin, integrity watch, business analytics, dashboards per role, accessibility (WCAG 2.2 AA, checked on every browser-test run), and Enyo (answers from the records each person may see; profit for the Owner only) |
 

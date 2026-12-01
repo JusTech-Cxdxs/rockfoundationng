@@ -7,9 +7,10 @@ import { prisma } from '@ejo/database';
 import { looksLikeInjection } from '@ejo/enyo';
 import { getPrincipal, myOrganisationId } from '@/lib/authz/server';
 import { requireUser } from '@/lib/actions/workshop';
+import { listCalendar } from '@/lib/actions/scheduling';
 import { humanizeAction } from '@/lib/humanize-action';
 import { resolveRecords } from '@/lib/record-resolver';
-import { nothing, ok, text, when } from '../tool-helpers';
+import { count, lagosDayStart, lagosWeekStart, nothing, ok, STATUS_WORDS, text, when } from '../tool-helpers';
 import type { StaffTool } from '../types';
 
 export const MAX_FACTS = 50;
@@ -20,6 +21,28 @@ const ASKED_TO_REMEMBER = /\b(remember|note (that|down)|keep in mind|call me|my 
 const ASKED_TO_FORGET = /\b(forget|stop remembering|remove (that|the note|what you remember)|delete (that|the note|what you remember))\b/i;
 
 export const personalTools: StaffTool[] = [
+  {
+    name: 'my_schedule',
+    kind: 'read',
+    status: 'Checking your calendar…',
+    description: 'This person\'s appointments and meetings (Scheduling) for today, tomorrow or this week: their own calendar, calendars they book for as an aide, and meetings they take part in, with times in Lagos, the customer or vehicle each is about, and links.',
+    parameters: {
+      type: 'object',
+      properties: { when: { type: 'string', enum: ['today', 'tomorrow', 'this_week'], description: 'Which day(s) (default today).' } },
+      additionalProperties: false,
+    },
+    run: async (args) => {
+      const w = text(args.when, 12) || 'today';
+      const from = w === 'tomorrow' ? lagosDayStart(1) : w === 'this_week' ? lagosWeekStart() : lagosDayStart(0);
+      const to = w === 'tomorrow' ? lagosDayStart(2) : w === 'this_week' ? new Date(lagosWeekStart().getTime() + 7 * 86_400_000) : lagosDayStart(1);
+      const rows = await listCalendar(from, to);
+      const items = rows.filter((a) => a.status !== 'CANCELLED').slice(0, 25).map((a) => ({
+        title: a.title, number: a.number, starts: when(a.startsAt), ends: when(a.endsAt), status: STATUS_WORDS(a.status), calendarOf: a.owner.fullName,
+        where: a.room?.name ?? a.location ?? null, about: a.customer ? [a.customer.fullName, a.vehicle?.plateNumber].filter(Boolean).join(', ') : null, href: `/schedule/${a.id}`,
+      }));
+      return ok({ period: w.replace('_', ' '), summary: count(items.length, 'appointment'), appointments: items }, [{ label: 'Calendar', href: '/schedule/calendar' }, { label: 'Book an appointment', href: '/schedule/new' }]);
+    },
+  },
   {
     name: 'my_recent_activity',
     kind: 'read',

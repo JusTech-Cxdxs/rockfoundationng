@@ -16,6 +16,9 @@
  *   Support    two new requests from demo customers with the automatic
  *              acknowledgement; yesterday's answered; a week-old one resolved
  *   Broadcast  on Mondays, "This week in the workshop" (never emailed)
+ *   Scheduling on working days, the GMD's stand-up (booked by the
+ *              Administrator) and the Front Desk's afternoon estimate
+ *              walk-through with the first customer in that morning
  *
  * Never money: nothing here writes a payment, an invoice or a refund, and
  * nothing is ever emailed.
@@ -152,6 +155,18 @@ export async function runDemoPulse(organisationId: string, now: Date = new Date(
     ticketPlans.push({ c, t: PULSE_TICKETS[Math.floor(rnd() * PULSE_TICKETS.length)]!, at, number: await numbers.take('SUP', at) });
   }
   const broadcastNumber = day.broadcast ? await numbers.take('BC', now) : null;
+  // Scheduling, on working days: the GMD's stand-up (booked by the Administrator, the GMD's aide) and,
+  // for the first vehicle in this morning, the Front Desk walking its customer through the estimate.
+  const meetingPlans: { number: string; title: string; agenda: string; ownerKey: string; byKey: string; startsAt: Date; endsAt: Date; roomId: string | null; location: string | null; participantKeys: string[]; customerId: string | null; vehicleId: string | null }[] = [];
+  if (day.weekday >= 1 && day.weekday <= 5) {
+    const rooms = new Map((await prisma.meetingRoom.findMany({ where: { branchId: workshop.id, isActive: true }, select: { id: true, name: true } })).map((r) => [r.name, r.id]));
+    meetingPlans.push({ number: await numbers.take('MTG', now), title: 'Daily workshop stand-up', agenda: 'Vehicles in, jobs waiting for parts, what is ready for collection.', ownerKey: staff('gmd'), byKey: staff('admin'), startsAt: lagosAt(day.dayKey, 8, 15), endsAt: lagosAt(day.dayKey, 8, 45), roomId: rooms.get('Boardroom') ?? null, location: rooms.has('Boardroom') ? null : "Host's office", participantKeys: [staff('advisor'), staff('frontdesk')], customerId: null, vehicleId: null });
+    const first = jobPlans[0];
+    if (first) {
+      const who = await prisma.customer.findUnique({ where: { id: first.v.customerId }, select: { fullName: true } });
+      meetingPlans.push({ number: await numbers.take('MTG', now), title: `Estimate walk-through: ${who?.fullName ?? 'customer'}`, agenda: `Talk the customer through the estimate for the ${[first.v.make, first.v.model].filter(Boolean).join(' ') || 'vehicle'} that came in this morning.`, ownerKey: staff('frontdesk'), byKey: staff('frontdesk'), startsAt: lagosAt(day.dayKey, 15, 30), endsAt: lagosAt(day.dayKey, 16, 0), roomId: rooms.get('Customer lounge') ?? null, location: rooms.has('Customer lounge') ? null : 'Workshop reception', participantKeys: [staff('advisor')], customerId: first.v.customerId, vehicleId: first.v.id });
+    }
+  }
   const queue = await prisma.supportQueue.findFirst({ where: { organisationId, isDefault: true }, select: { id: true } }) ?? await prisma.supportQueue.findFirst({ where: { organisationId }, select: { id: true } });
 
   // Earlier pulse records to move on (the ones the pulse itself made, before today).
@@ -245,6 +260,21 @@ export async function runDemoPulse(organisationId: string, now: Date = new Date(
           await tx.supportReply.create({ data: { id: reg('SupportReply', randomUUID()), ticketId: t.id, authorUserId: care, body: PULSE_AGENT_REPLY, kind: 'AGENT', createdAt: at } });
           add('ticketsAnswered');
         }
+      }
+
+      // ── Scheduling: today's appointments (a slot already over is marked held) ──
+      for (const m of meetingPlans) {
+        const held = m.endsAt.getTime() <= now.getTime();
+        const mid = reg('StaffAppointment', randomUUID());
+        const bookedAt = new Date(Math.min(now.getTime(), m.startsAt.getTime()) - 60 * 60_000);
+        await tx.staffAppointment.create({ data: {
+          id: mid, number: m.number, branchId: workshop.id, status: held ? 'COMPLETED' : 'SCHEDULED', title: m.title, agenda: m.agenda, ownerId: by(m.ownerKey), createdById: by(m.byKey),
+          startsAt: m.startsAt, endsAt: m.endsAt, roomId: m.roomId, location: m.location, customerId: m.customerId, vehicleId: m.vehicleId,
+          completedAt: held ? new Date(m.endsAt.getTime() + 10 * 60_000) : null, reminderSentAt: m.startsAt.getTime() <= now.getTime() ? new Date(m.startsAt.getTime() - 60 * 60_000) : null, createdAt: bookedAt,
+          participants: { create: m.participantKeys.map((k) => ({ id: reg('StaffAppointmentParticipant', randomUUID()), userId: by(k) })) },
+        } });
+        audit(by(m.byKey), 'meeting.created', 'StaffAppointment', mid, bookedAt, { number: m.number, title: m.title, startsAt: m.startsAt });
+        add('meetings');
       }
 
       // ── Monday's notice (never emailed) ──

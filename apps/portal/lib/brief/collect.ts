@@ -3,8 +3,8 @@ import 'server-only';
  * Gathers a person's brief from the same lists they see elsewhere, each built
  * by its module with the person's own permissions and reach: decisions and
  * steps (dashboard / Approvals), the person's own requests waiting on others,
- * open jobs, reminders, their support requests, their own unread mail, new
- * activity and announcements. Every item carries the link to act on it.
+ * open jobs, appointments (Scheduling), reminders, their support requests,
+ * their own unread mail, new activity and announcements. Every item carries the link to act on it.
  */
 import { prisma } from '@ejo/database';
 import { allows, myOrganisationId, reachWhere } from '@/lib/authz/server';
@@ -16,6 +16,7 @@ import { approvalArea } from '@/lib/approvals';
 import { ticketReachWhere } from '@/lib/support-rules';
 import { dueLabel } from '@/lib/support/core';
 import { requireUser } from '@/lib/actions/workshop';
+import { listCalendar } from '@/lib/actions/scheduling';
 import { greetingFor, type BriefData, type BriefItem, type BriefSection } from './core';
 import { fenceStaffHelp } from '@/lib/support/reach';
 
@@ -29,11 +30,14 @@ export async function collectBrief(period: { from: Date | null; to: Date; label:
   const me = await prisma.user.findUnique({ where: { id: user.id }, select: { fullName: true } });
   const now = period.to;
   const lagosMidnight = new Date(`${now.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' })}T00:00:00+01:00`);
+  const calFrom = period.from && period.from < lagosMidnight ? period.from : lagosMidnight;
+  const calTo = period.from ? new Date(Math.max(now.getTime(), lagosMidnight.getTime() + DAY)) : new Date(lagosMidnight.getTime() + DAY);
 
   const reminderWindow = { ownerId: user.id, status: 'PENDING' as const, dueAt: { lte: new Date(Math.max(now.getTime(), lagosMidnight.getTime() + DAY)) } };
-  const [actions, jobs, reminders, support, mail, activity, broadcasts, reminderTotal, waiting] = await Promise.all([
+  const [actions, jobs, calendar, reminders, support, mail, activity, broadcasts, reminderTotal, waiting] = await Promise.all([
     safe(getDashboardNotifications() as Promise<{ id: string; title: string; detail: string; url: string; createdAt: Date }[]>, []),
     safe(getMyJobs(), []),
+    safe(listCalendar(calFrom, calTo) as Promise<{ id: string; title: string; startsAt: Date; status: string; room: { name: string } | null; location: string | null }[]>, []),
     safe(prisma.reminder.findMany({ where: reminderWindow, orderBy: { dueAt: 'asc' }, take: 20, select: { id: true, title: true, dueAt: true } }), []),
     supportFor(user.id),
     mailFor(user.id, period.from),
@@ -52,10 +56,13 @@ export async function collectBrief(period: { from: Date | null; to: Date; label:
   const oldest = (a: { createdAt: Date }, b: { createdAt: Date }) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
   const decisions = actions.filter((a) => approvalArea(a) !== null).sort(oldest).map(shape);
   const decisionIds = new Set(actions.filter((a) => approvalArea(a) !== null).map((a) => a.id));
-  const steps = actions.filter((a) => !decisionIds.has(a.id) && !a.id.startsWith('support-')).sort(oldest).map(shape);
+  // Today's appointments are their own section (below), not a step.
+  const steps = actions.filter((a) => !decisionIds.has(a.id) && !a.id.startsWith('support-') && !a.id.startsWith('appt-')).sort(oldest).map(shape);
   sections.push({ key: 'decisions', title: 'Decisions waiting for you', count: decisions.length, overdue: decisions.filter((d) => d.overdue).length, items: decisions.slice(0, 8), href: '/approvals' });
   sections.push({ key: 'steps', title: 'Other steps to take', count: steps.length, overdue: steps.filter((d) => d.overdue).length, items: steps.slice(0, 8), href: '/dashboard' });
   if (support) sections.push(support);
+  const appts = calendar.filter((a) => a.status !== 'CANCELLED' && new Date(a.startsAt) >= calFrom && new Date(a.startsAt) < calTo).sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
+  sections.push({ key: 'appointments', title: period.from && period.from < lagosMidnight ? 'Appointments' : 'Appointments today', count: appts.length, items: appts.slice(0, 8).map((a) => ({ title: a.title, href: `/schedule/${a.id}`, when: lagos(new Date(a.startsAt)), detail: a.room?.name ?? a.location ?? undefined })), href: '/schedule' });
   const overdueReminders = reminders.filter((r) => r.dueAt.getTime() < nowMs);
   sections.push({
     key: 'reminders', title: 'Reminders due', count: reminderTotal, overdue: overdueReminders.length,

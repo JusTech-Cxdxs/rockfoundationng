@@ -45,6 +45,8 @@ export const AREAS: { url: string; needs: PermissionKey[] }[] = [
   { url: '/warranty/claims', needs: ['workshop.warranty.claims', 'workshop.warranty.report'] },
   { url: '/settings/money', needs: ['admin.organisation.manage'] },
   { url: '/settings/quickbooks', needs: ['money.quickbooks.export'] },
+  { url: '/schedule', needs: ['schedule.view', 'schedule.manage'] },
+  { url: '/schedule/rooms', needs: ['schedule.view', 'schedule.manage'] },
   { url: '/security', needs: ['security.view'] },
   { url: '/security/vehicles', needs: ['security.view'] },
   { url: '/notifications/broadcasts/analytics', needs: ['notifications.broadcast.send'] },

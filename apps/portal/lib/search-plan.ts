@@ -32,6 +32,8 @@ export const REFERENCE_TYPES = [
   // Data Exchange: an export of a list to Excel or CSV.
   { prefix: 'EXP', model: 'ExportJob', group: 'Exports', path: (id: string) => `/data-exchange/exports/${id}` },
   { prefix: 'QBX', model: 'QuickBooksExport', group: 'QuickBooks exports', path: (id: string) => `/money/quickbooks/exports/${id}` },
+  // Scheduling: a staff appointment (a meeting, a handover).
+  { prefix: 'MTG', model: 'StaffAppointment', group: 'Appointments', path: (id: string) => `/schedule/${id}` },
 ] as const;
 
 export type RefPrefix = (typeof REFERENCE_TYPES)[number]['prefix'];

@@ -81,6 +81,9 @@ export function recordUrl(entityType: string, id: string): string {
     Reminder: '/reminders',
     MailAccount: '/mail/settings',
     ReminderDelegate: '/reminders',
+    StaffAppointment: `/schedule/${id}`,
+    MeetingRoom: '/schedule/rooms',
+    CalendarDelegate: '/schedule/aides',
   };
   if (recordIsOff(entityType)) return '/audit-logs';
   return map[entityType] ?? '/audit-logs';

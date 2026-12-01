@@ -520,6 +520,21 @@ export const GUIDE: GuideEntry[] = [
     keywords: ['reminder for someone', 'delegate', 'set reminders for me', 'permission'],
     steps: ['Go to Reminders and open "Who may set reminders for me".', 'Choose the colleague and press allow. They can now set reminders for you; you can withdraw it at any time.', 'To set one for a colleague, they must have allowed you first.'],
   },
+  // ── Scheduling ────────────────────────────────────────────────────
+  {
+    id: 'appointment', title: 'Book an appointment or meeting', page: '/schedule/new', needs: ['schedule.view', 'schedule.manage'],
+    keywords: ['appointment', 'meeting', 'book', 'calendar', 'schedule', 'room', 'mtg', 'handover', 'diary'],
+    steps: [
+      'Go to Scheduling and open "Book an appointment".',
+      'Choose whose calendar, the title, date, start time and duration, and a meeting room or a place. Add colleagues taking part and, if it is about one, the customer and their vehicle.',
+      'Press "Book appointment". Everyone taking part is emailed, and reminded about an hour before.',
+    ],
+  },
+  {
+    id: 'aides', title: 'Let a colleague book appointments on my calendar', page: '/schedule/aides', needs: ['schedule.view', 'schedule.manage'],
+    keywords: ['aide', 'assistant', 'delegate', 'book for me', 'secretary', 'pa'],
+    steps: ['Go to Scheduling, then Aides, and use "Add an aide".', 'Choose the colleague and press "Add aide". They can now book, change and cancel appointments on your calendar. Press "Remove" to take it away.'],
+  },
   {
     id: 'mail', title: 'Read and send email from my connected mailbox', page: '/mail', needs: EVERYONE,
     keywords: ['mail', 'email', 'inbox', 'mailbox', 'compose', 'reply'],

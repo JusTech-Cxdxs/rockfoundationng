@@ -29,6 +29,7 @@ export const LOCKABLE = {
   customer: { table: 'customers', column: 'id' },
   part: { table: 'parts', column: 'id' },
   supplier: { table: 'suppliers', column: 'id' },
+  meetingRoom: { table: 'meeting_rooms', column: 'id' },
 } as const;
 export type LockTarget = keyof typeof LOCKABLE;
 
