@@ -9,7 +9,7 @@ import { DEMO_ENABLED, DEMO_OFF } from './edition';
 
 /**
  * D3 — the demo lives every day (lib/demo/pulse.ts) and the platform team's
- * console (IT control room → Demo organisation). The CI seed loaded the demo
+ * console (Settings → Demo organisation). The CI seed loaded the demo
  * today, so today's pulse has nothing to add; a later day adds its working
  * day once, moves the earlier one on, and stops on the switch. Only the
  * platform team sees the console; marking an organisation as a demo and back
@@ -70,9 +70,9 @@ test('today is already in the story (the load claimed it); a later Monday adds i
 
 const consoleCard = (page: Page) => page.getByTestId('demo-console');
 
-test('the console is the platform team’s: the Master Administrator sees the demo organisation and its figures; the IT Administrator and the organisation’s Administrator do not', async ({ page }) => {
+test('the console is the platform team’s: the Master Administrator sees the demo organisation and its figures; the organisation’s Owner does not', async ({ page }) => {
   await signIn(page, MASTER.email, MASTER.password);
-  await gotoSettled(page, '/it');
+  await gotoSettled(page, '/settings');
   await expect(consoleCard(page)).toBeVisible();
   const demo = consoleCard(page).locator(`li[data-org="${ORGANISATION_SLUG}"]`);
   await expect(demo).toContainText('Demo');
@@ -82,11 +82,11 @@ test('the console is the platform team’s: the Master Administrator sees the de
   await expect(demo.getByRole('button', { name: 'Load / refresh the demo now' })).toBeDisabled();
   await expect(demo.getByRole('button', { name: 'Remove the demo records' })).toBeDisabled();
   await as(page, 'owner');
-  await gotoSettled(page, '/it');
-  await expect(page.getByTestId('it-control-room')).toBeVisible();
+  await gotoSettled(page, '/settings');
+  await expect(page.getByRole('heading', { name: 'Settings', level: 1 })).toBeVisible();
   await expect(consoleCard(page)).toHaveCount(0);
   await as(page, 'owner');
-  await gotoSettled(page, '/it');
+  await gotoSettled(page, '/settings');
   await expect(consoleCard(page)).toHaveCount(0);
 });
 
@@ -94,7 +94,7 @@ test('making another organisation the demo takes its short name typed, and back 
   const other = await db().organisation.findUniqueOrThrow({ where: { slug: 'other-org-e2e' }, select: { id: true } });
   const peopleBefore = await db().user.count({ where: { organisationId: other.id, isActive: true } });
   await signIn(page, MASTER.email, MASTER.password);
-  await gotoSettled(page, '/it');
+  await gotoSettled(page, '/settings');
   const row = consoleCard(page).locator('li[data-org="other-org-e2e"]');
   await expect(row).toContainText('Real organisation');
   await row.getByRole('textbox').fill('other-org');

@@ -72,7 +72,6 @@ export async function createDemoOrganisationNow(confirm: string): Promise<Done<{
   let org: Awaited<ReturnType<typeof ensureDemoOrganisation>>;
   try { org = await ensureDemoOrganisation(prisma, slug); } catch (e) { return fail(e instanceof Error ? e.message : 'The demo organisation could not be made.'); }
   await writeAuditLog({ userId, action: org.created ? 'demo.organisation_created' : 'demo.organisation_marked', entityType: 'Organisation', entityId: org.id, organisationId: org.id, metadata: { organisation: org.name, slug: org.slug } });
-  revalidatePath('/it');
   return { ok: true, summary: org.created ? `${org.name} is made and marked as the demo. Load the demo to fill it.` : `${org.name} is the demo organisation.` };
 }
 
@@ -88,7 +87,6 @@ export async function setDemoOrganisation(organisationId: string, isDemo: boolea
   await markDemoOrganisation(prisma, org.id, isDemo);
   const switchedOff = isDemo ? 0 : await disableStrayDemoPeople(prisma);
   await writeAuditLog({ userId, action: isDemo ? 'demo.organisation_marked' : 'demo.organisation_unmarked', entityType: 'Organisation', entityId: org.id, organisationId: org.id, metadata: { organisation: org.name, demoPeopleSwitchedOff: switchedOff } });
-  revalidatePath('/it');
   return { ok: true, summary: isDemo ? `${org.name} is now the demo organisation. Load the demo to fill it.` : `${org.name} is no longer a demo: ${switchedOff} demo sign-ins switched off. Its demo records stay until you remove them.` };
 }
 
