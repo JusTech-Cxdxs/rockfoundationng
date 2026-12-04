@@ -1,6 +1,6 @@
 'use server';
 import { EDITION } from '@ejo/utils/edition';
-import { dateWhere, isDateField, isStageFilter, stageWhere, STAGE_FILTERS } from '@/lib/job-flow';
+import { DESK_APPROVAL_NOTE, dateWhere, isDateField, isStageFilter, stageWhere, STAGE_FILTERS } from '@/lib/job-flow';
 import { checkIn, isWashPackage } from '@/lib/workshop/job-types';
 import { carWashLine, carWashNextStatuses, carWashPrice } from '@/lib/workshop/car-wash';
 import { guaranteeAtCheckout, guaranteeRuns, parsePartWarranty, warrantyTerms, type JobTypeKey } from '@/lib/money/warranty';
@@ -1156,7 +1156,7 @@ export async function createJobCard(input: CreateJobCardInput) {
         supervisorId: input.supervisorId || null,
         mileageAtCheckIn: input.mileageAtCheckIn ?? null,
         // No approval step in the operations-only edition: the job is ready to work on once checked in.
-        ...(opsCheckIn && !quickStart ? { approvalStatus: 'APPROVED' as const, approvedById: user.id, approvedAt: now, approvalNotes: 'Checked in at the desk (no approval step).' } : {}),
+        ...(opsCheckIn && !quickStart ? { approvalStatus: 'APPROVED' as const, approvedById: user.id, approvedAt: now, approvalNotes: DESK_APPROVAL_NOTE } : {}),
         isService,
         jobType: visit.jobType,
         fuelLevel: visit.fuelLevel,

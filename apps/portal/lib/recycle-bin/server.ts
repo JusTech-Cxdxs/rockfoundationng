@@ -18,6 +18,7 @@ import { highestSequence } from '@/lib/recycle-bin/numbers';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { StaleStateError, isUniqueClashOn, numberClashPause } from '@/lib/integrity-core';
 import { lagosYear } from '@/lib/utils/format-date';
+import { DESK_APPROVAL_NOTE } from '@/lib/job-flow';
 import {
   BIN_KIND, binLabel, customerEligibility, isKeptAccount, jobCardEligibility, KEPT_ACCOUNT, orderedSnapshot, parseSnapshot, partEligibility, plainRow, supplierEligibility,
   purgeAfterFrom, restoredReference, retentionDays, vehicleEligibility, staffAccountEligibility,
@@ -84,6 +85,7 @@ async function jobCardFacts(db: Db, id: string) {
       status: true,
       approvalStatus: true,
       approvedById: true,
+      approvalNotes: true,
       assignedTechnicianId: true,
       estimate: { select: { status: true, lineItems: { select: { id: true } } } },
       gateExit: { select: { id: true } },
@@ -102,7 +104,8 @@ async function jobCardFacts(db: Db, id: string) {
     estimateLinesInUse: slipLines,
     gateExit: Boolean(j.gateExit),
     closeRequests: j._count.closeRequests,
-    approvalDecided: j.approvalStatus !== 'PENDING' || Boolean(j.approvedById),
+    // The approval check-in records by itself (operations only) is no supervisor's decision.
+    approvalDecided: j.approvalNotes !== DESK_APPROVAL_NOTE && (j.approvalStatus !== 'PENDING' || Boolean(j.approvedById)),
     technicianAssigned: Boolean(j.assignedTechnicianId),
   });
 }

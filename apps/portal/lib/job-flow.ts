@@ -17,6 +17,9 @@
  * a count always equals the list it opens.
  */
 
+/** Operations only: check-in approves the job itself (no approval step). Not a supervisor's decision. */
+export const DESK_APPROVAL_NOTE = 'Checked in at the desk (no approval step).';
+
 export const FLOW_STEPS = [
   { key: 'check_in', label: 'Check in' },
   { key: 'inspection', label: 'Inspection' },
