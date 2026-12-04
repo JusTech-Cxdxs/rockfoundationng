@@ -8,7 +8,7 @@ import { decide as catalogueDecide, effectiveRoles, hasBranchLens, scopeFor, typ
 import { isOffPermission } from '@/lib/edition';
 import { moduleIsOn } from '@/lib/modules';
 import { AREA_VIEW, moduleInView } from './navigation';
-import { routeAllowed } from './routes';
+import { routeAllowed, ruleFor } from './routes';
 import { EDITION } from '@ejo/utils/edition';
 
 /**
@@ -190,8 +190,12 @@ const logDenied = cache(async (userId: string, key: PermissionKey, where: string
 export async function guardRoute(pattern: string, where: string = pattern): Promise<void> {
   const p = await getPrincipal();
   if (routeAllowed(p, pattern)) return;
-  await logDenied(p.userId, 'workshop.view', where, `Page not open to this role: ${pattern}`);
-  redirect(`/access-denied?page=${encodeURIComponent(where.slice(0, 200))}`);
+  // A page of an area this edition switches off (money, the parts store)
+  // says so — kept in QuickBooks — rather than "your role doesn't include it".
+  const needs = ruleFor(pattern)?.needs ?? [];
+  const off = needs.length > 0 && needs.every((k) => isOffPermission(k));
+  await logDenied(p.userId, 'workshop.view', where, off ? `Switched off in this edition: ${pattern}` : `Page not open to this role: ${pattern}`);
+  redirect(`/access-denied?page=${encodeURIComponent(where.slice(0, 200))}${off ? `&area=${encodeURIComponent(PERMISSIONS[needs[0]!].label)}&off=1` : ''}`);
 }
 
 export async function guardPage(key: PermissionKey, where: string): Promise<void> {
