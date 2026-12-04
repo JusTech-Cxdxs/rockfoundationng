@@ -1,6 +1,7 @@
 import { formatTime, formatWeekdayDate } from '@/lib/utils/format-date';
 import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getSchedulingOverview } from '@/lib/actions/scheduling';
+import { STATS_PERIOD } from '@/lib/scheduling-analytics';
 import { LoadingLink } from '@/components/LoadingLink';
 import { ScheduleNav } from '@/components/ScheduleNav';
 import { RoomGrid } from '@/components/RoomGrid';
@@ -50,10 +51,10 @@ export default async function SchedulingDashboard() {
 
       <div className="ejo-stagger mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
         <Kpi label="Today" value={g.today} hint={pluralize(g.today, 'appointment')} href="/schedule/appointments?show=today" />
-        <Kpi icon="activity" label="In progress now" value={g.inProgress.length} />
-        <Kpi icon="grid" label="This week" value={g.thisWeek} href="/schedule/calendar" />
-        <Kpi icon="arrow-right" label="Next 7 days" value={g.next7Days} href="/schedule/appointments?show=upcoming" />
-        <Kpi icon="handshake" label="With a customer today" value={g.withCustomersToday} href="/schedule/appointments?show=today" />
+        <Kpi icon="activity" label="In progress now" value={g.inProgress.length} href="/schedule/appointments?show=in_progress" />
+        <Kpi icon="grid" label="This week" value={g.thisWeek} href="/schedule/appointments?show=this_week" />
+        <Kpi icon="arrow-right" label="Next 7 days" value={g.next7Days} href="/schedule/appointments?show=next_7_days" />
+        <Kpi icon="handshake" label="With a customer today" value={g.withCustomersToday} href="/schedule/appointments?show=with_customer_today" />
         <Kpi icon="room" label="Rooms free right now" value={o.grid.freeRoomsNow ?? '—'} href="/schedule/availability" />
       </div>
 
@@ -80,11 +81,11 @@ export default async function SchedulingDashboard() {
 
       <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--ejo-text-muted)]">Last 90 days</h2>
       <div className="ejo-stagger mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi icon="list" label="Appointments" value={s.total} />
-        <Kpi icon="check-circle" label="Completed" value={s.completed} hint={`${pct(s.completionRate)} of closed`} href="/schedule/appointments?show=completed" />
-        <Kpi icon="user" label="No-shows" value={s.noShow} hint={`${pct(s.noShowRate)} of closed`} href="/schedule/appointments?show=no_show" />
-        <Kpi icon="close" label="Cancelled" value={s.cancelled} hint={`${pct(s.cancellationRate)} of all`} href="/schedule/appointments?show=cancelled" />
-        <Kpi icon="clock" label="Awaiting outcome" value={s.awaitingOutcome} href="/schedule/appointments?show=awaiting" />
+        <Kpi icon="list" label="Appointments" value={s.total} href={`/schedule/appointments?show=all&period=${STATS_PERIOD}`} />
+        <Kpi icon="check-circle" label="Completed" value={s.completed} hint={`${pct(s.completionRate)} of closed`} href={`/schedule/appointments?show=completed&period=${STATS_PERIOD}`} />
+        <Kpi icon="user" label="No-shows" value={s.noShow} hint={`${pct(s.noShowRate)} of closed`} href={`/schedule/appointments?show=no_show&period=${STATS_PERIOD}`} />
+        <Kpi icon="close" label="Cancelled" value={s.cancelled} hint={`${pct(s.cancellationRate)} of all`} href={`/schedule/appointments?show=cancelled&period=${STATS_PERIOD}`} />
+        <Kpi icon="clock" label="Awaiting outcome" value={s.awaitingOutcome} href={`/schedule/appointments?show=awaiting&period=${STATS_PERIOD}`} />
         <Kpi icon="gauge" label="Average length" value={s.averageMinutes === null ? '—' : pluralize(s.averageMinutes, 'min', 'min')} hint="Completed meetings" />
       </div>
       <div className="grid gap-4 lg:grid-cols-3">

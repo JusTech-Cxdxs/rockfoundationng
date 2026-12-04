@@ -12,7 +12,7 @@ import { billingOf, jobCardTotals, ESTIMATE_TOTALS_SELECT, JOB_CARD_BILLING_SELE
 import { prepareCustomerAccessWhatsApp, sendCustomerAccessEmail, withdrawCustomerSetPasswordLinks, type CustomerWhatsAppResult } from '@/lib/customer-access';
 import { withoutMoney } from '@/lib/money-off';
 import {
-  applyCrmFilters, hasPortalAccess, joinedThisMonth, visitedWithin90Days, cleanEmail, cleanName, cleanOptional, cleanPhone, cleanPrimaryAddress, customerMoney, diffChanges, isOpenJob, lagosMonthStart,
+  applyCrmFilters, hasPortalAccess, joinedThisMonth, visitedWithin90Days, cleanEmail, cleanName, cleanOptional, cleanPhone, cleanPrimaryAddress, customerMoney, diffChanges, isOpenJob,
   lagosYearStart, monthlySpend, normaliseTags, paginate, profileGaps, sortCrmRows, type CrmJob, type CrmRow,
 } from '@/lib/crm';
 

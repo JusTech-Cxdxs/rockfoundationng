@@ -12,7 +12,7 @@ import { authorize, branchOwnedByMyOrganisation, getPrincipal, orgWhere, refuse 
 import { decide, ROLE_GRANTS } from '@/lib/authz/catalogue';
 import { sendLoggedEmail, type Recipient } from '@/lib/logged-email';
 import { sendDueMeetingReminders } from '@/lib/staff-appointment-reminders';
-import { computeSchedulingAnalytics } from '@/lib/scheduling-analytics';
+import { appointmentTests, computeSchedulingAnalytics, STATS_PERIOD, statsWindow } from '@/lib/scheduling-analytics';
 import { lagosYear } from '@/lib/utils/format-date';
 
 /**
@@ -414,41 +414,52 @@ export async function getSchedulingOverview(gridDate?: string) {
   return { ...b, grid, access };
 }
 
-const REGISTER_SHOW = ['upcoming', 'today', 'awaiting', 'completed', 'no_show', 'cancelled', 'all'] as const;
+// The last four are not tabs: they are what the Scheduling figures open (lib/scheduling-analytics appointmentTests).
+const REGISTER_SHOW = ['upcoming', 'today', 'awaiting', 'completed', 'no_show', 'cancelled', 'all', 'in_progress', 'this_week', 'next_7_days', 'with_customer_today'] as const;
 export type RegisterShow = (typeof REGISTER_SHOW)[number];
 
-/** The appointments register: searchable, with a count for every tab. */
-export async function listAppointments(q?: string, show?: string) {
+/**
+ * The appointments register: searchable, with a count for every tab.
+ * `period: '90d'` keeps appointments that started in the 90 days up to now,
+ * the window of the Scheduling page's "Last 90 days" figures.
+ */
+export async function listAppointments(q?: string, show?: string, period?: string) {
   const access = await getSchedulingAccess();
   const t = q?.trim().slice(0, 100);
   const now = new Date();
-  const dayStart = new Date(`${now.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' })}T00:00:00+01:00`);
-  const dayEnd = new Date(dayStart.getTime() + 86400000);
+  const ninety = period === STATS_PERIOD ? statsWindow(now) : null;
   const ci = (v: string) => ({ contains: v, mode: 'insensitive' as const });
   const rows = await prisma.staffAppointment.findMany({
     where: {
       ...(await branchOwnedByMyOrganisation()),
       OR: [{ ownerId: { in: access.owners.map((o) => o.id) } }, { participants: { some: { userId: access.userId } } }, ...(access.isAdmin ? [{}] : [])],
+      ...(ninety ? { startsAt: { gte: ninety.from, lte: ninety.to } } : {}),
       ...(t ? { AND: [{ OR: [{ number: ci(t) }, { title: ci(t) }, { location: ci(t) }, { owner: { fullName: ci(t) } }, { room: { name: ci(t) } }, { customer: { fullName: ci(t) } }, { vehicle: { plateNumber: ci(t) } }] }] } : {}),
     },
     orderBy: { startsAt: 'desc' },
-    take: 500,
+    take: ninety ? 5000 : 500,
     select: APPT_ROW,
   });
-  const is = {
-    upcoming: (a: (typeof rows)[number]) => a.status === 'SCHEDULED' && +a.endsAt > +now,
-    today: (a: (typeof rows)[number]) => a.status !== 'CANCELLED' && +a.startsAt >= +dayStart && +a.startsAt < +dayEnd,
-    awaiting: (a: (typeof rows)[number]) => a.status === 'SCHEDULED' && +a.endsAt <= +now,
-    completed: (a: (typeof rows)[number]) => a.status === 'COMPLETED',
-    no_show: (a: (typeof rows)[number]) => a.status === 'NO_SHOW',
-    cancelled: (a: (typeof rows)[number]) => a.status === 'CANCELLED',
+  const test = appointmentTests(now);
+  type Row = (typeof rows)[number];
+  const is: Record<RegisterShow, (a: Row) => boolean> = {
+    upcoming: test.upcoming,
+    today: test.today,
+    awaiting: test.awaiting,
+    completed: (a) => a.status === 'COMPLETED',
+    no_show: (a) => a.status === 'NO_SHOW',
+    cancelled: (a) => a.status === 'CANCELLED',
     all: () => true,
-  } as const;
+    in_progress: test.inProgress,
+    this_week: test.thisWeek,
+    next_7_days: test.next7,
+    with_customer_today: (a) => test.today(a) && Boolean(a.customer),
+  };
   const tab: RegisterShow = (REGISTER_SHOW as readonly string[]).includes(show ?? '') ? (show as RegisterShow) : 'upcoming';
   const counts = Object.fromEntries(REGISTER_SHOW.map((k) => [k, rows.filter(is[k]).length])) as Record<RegisterShow, number>;
   const list = rows.filter(is[tab]);
-  if (tab === 'upcoming' || tab === 'today') list.sort((x, y) => +x.startsAt - +y.startsAt);
-  return { tab, counts, rows: list };
+  if (tab === 'upcoming' || tab === 'today' || tab === 'in_progress' || tab === 'this_week' || tab === 'next_7_days' || tab === 'with_customer_today') list.sort((x, y) => +x.startsAt - +y.startsAt);
+  return { tab, counts, rows: list, period: ninety ? STATS_PERIOD : null };
 }
 
 // Cached per request.

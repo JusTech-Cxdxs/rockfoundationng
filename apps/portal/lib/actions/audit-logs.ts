@@ -161,7 +161,7 @@ export async function getAuditLogPage(f: { kind?: string; q?: string; userId?: s
   for (const r of out) r.changes = (r.changes as Raw[]).map((c) => ({ field: c.field.replace(/ id$/i, ''), before: c.key ? readable(c.rawBefore, c.key) : c.before, after: c.key ? readable(c.rawAfter, c.key) : c.after }));
   for (const r of out) if (r.detail?.startsWith('Changed: ')) r.detail = r.detail.replace(/ id(,|$)/g, '$1');
   const refLinks = await resolveReferenceNumbers(out.flatMap((r) => [r.title, r.detail]));
-  return { kind, rows: out, refLinks, nextCursor: rows.length > PAGE ? page[page.length - 1]!.id : null };
+  return { kind, event, within, rows: out, refLinks, nextCursor: rows.length > PAGE ? page[page.length - 1]!.id : null };
 }
 
 export async function listAuditUsers() {

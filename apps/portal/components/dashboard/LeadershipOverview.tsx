@@ -2,11 +2,12 @@ import { getLeadershipPulse } from '@/lib/actions/leadership';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { getMasterAnalytics } from '@/lib/actions/master-analytics';
 import { LoadingLink } from '@/components/LoadingLink';
+import { getPrincipal } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { AskEnyoButton } from '@/components/enyo/AskEnyoButton';
 import { Icon, SectionCard, StatTile, StatusChip } from '@/components/ui';
 import { formatDateTime } from '@/lib/utils/format-date';
 import { pluralize } from '@/lib/utils/pluralize';
-import { moduleIsOn } from '@/lib/modules';
 import { EDITION } from '@ejo/utils/edition';
 
 const naira = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `₦${Math.round(n).toLocaleString('en-NG')}`);
@@ -19,7 +20,7 @@ const age = (h: number | null) => (h === null ? '' : h < 1 ? 'under an hour' : h
  * it. For directors and managers (analytics.business.view), within their reach.
  */
 export async function LeadershipOverview() {
-  const [p, a] = await Promise.all([getLeadershipPulse(), getMasterAnalytics('this_month').catch(() => null)]);
+  const [p, a, principal] = await Promise.all([getLeadershipPulse(), getMasterAnalytics('this_month').catch(() => null), getPrincipal()]);
   const waiting = p.waiting.filter((w) => w.count > 0).sort((x, y) => (y.oldestHours ?? 0) - (x.oldestHours ?? 0));
   const totalWaiting = waiting.reduce((n, w) => n + w.count, 0);
   const stale = waiting.filter((w) => (w.oldestHours ?? 0) >= 48);
@@ -54,16 +55,21 @@ export async function LeadershipOverview() {
         <SectionCard icon="garage" title="In the workshop now" description={`Median turnaround ${p.workshop.turnaroundHours !== null ? age(p.workshop.turnaroundHours) : '—'} from check-in to check-out (last 30 days, ${pluralize(p.workshop.checkedOut30d, 'vehicle')})`}>
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             {[
-              { label: 'Job Cards in', value: p.workshop.jobCardsIn, href: '/workshop/custody' },
-              { label: 'Ready to collect', value: p.workshop.ready, href: '/workshop/custody' },
-              // The parts requests list is the Store's: without it, the jobs themselves.
-              { label: 'Waiting for parts', value: p.workshop.awaitingParts, href: moduleIsOn('inventory') ? '/workshop/parts-requests' : '/workshop/custody' },
-              { label: 'Waiting for the customer', value: p.workshop.awaitingCustomer, href: '/workshop/custody' },
-            ].map((t) => (
-              <LoadingLink key={t.label} href={t.href} className="rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] p-3 hover:border-[var(--ejo-primary)]/50">
+              // Each opens the list it counts (lib/actions/leadership.ts counts with the same filters).
+              { label: 'Job Cards in', value: p.workshop.jobCardsIn, href: '/workshop/job-cards?stage=open' },
+              { label: 'Ready to collect', value: p.workshop.ready, href: '/workshop/job-cards?stage=ready' },
+              { label: 'Parts needed', value: p.workshop.awaitingParts, href: '/workshop/job-cards?stage=parts' },
+              { label: 'Waiting for the customer', value: p.workshop.awaitingCustomer, href: '/workshop/custody?filter=awaiting' },
+            ].map((t) => routeAllowed(principal, t.href) ? (
+              <LoadingLink key={t.label} href={t.href} data-tile="link" className="ejo-lift rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-3 hover:border-[var(--ejo-primary)]/50">
                 <span className="block text-2xl font-semibold tabular-nums text-[var(--ejo-text)]">{t.value}</span>
                 <span className="block text-xs text-[var(--ejo-text-muted)]">{t.label}</span>
               </LoadingLink>
+            ) : (
+              <div key={t.label} data-tile="figure" className="rounded-[var(--ejo-radius-md)] border border-transparent bg-[var(--ejo-bg)] p-3">
+                <span className="block text-2xl font-semibold tabular-nums text-[var(--ejo-text)]">{t.value}</span>
+                <span className="block text-xs text-[var(--ejo-text-muted)]">{t.label}</span>
+              </div>
             ))}
           </div>
         </SectionCard>

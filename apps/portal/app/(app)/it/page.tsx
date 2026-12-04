@@ -1,4 +1,5 @@
-import { guardPage, guardRoute } from '@/lib/authz/server';
+import { getPrincipal, guardPage, guardRoute } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { getItControlRoom } from '@/lib/actions/it';
 import { LoadingLink } from '@/components/LoadingLink';
@@ -49,7 +50,9 @@ function SignInBars({ days }: { days: { label: string; ok: number; failed: numbe
 export default async function ItControlRoomPage() {
   await guardRoute('/it');
   await guardPage('it.control_room.view', '/it');
-  const it = await getItControlRoom();
+  const [it, principal] = await Promise.all([getItControlRoom(), getPrincipal()]);
+  // Each figure opens the list it counts (same window, same event), when the viewer may open that page.
+  const open = (href: string) => (routeAllowed(principal, href) ? href : undefined);
   const p = it.pulse;
   const health = [
     { ok: p.schema.state === 'current', label: p.schema.state === 'current' ? `Database up to date (${p.schema.expected})` : p.schema.state === 'behind' ? `Database behind: needs ${p.schema.expected}` : 'Database version not checked', href: '/settings#health' },
@@ -73,16 +76,16 @@ export default async function ItControlRoomPage() {
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <StatTile icon="activity" label="Health checks passing" value={`${healthy}/${health.length}`} tone={healthy === health.length ? 'brand' : 'warning'} href="/settings#health" />
-        <StatTile icon="users" label="Active accounts" value={p.people.active} hint={`${p.people.switchedOff} switched off`} href="/users" />
+        <StatTile icon="activity" label="Health checks passing" value={`${healthy}/${health.length}`} tone={healthy === health.length ? 'brand' : 'warning'} href="/it#health-checks" />
+        <StatTile icon="users" label="Active accounts" value={p.people.active} hint={`${p.people.switchedOff} switched off`} href={open('/users?show=active')} />
         <StatTile icon="key" label="Signed in now" value={it.signIns.sessionsActive} hint="Sessions not yet expired" />
-        <StatTile icon="lock" label="Failed sign-ins (24 h)" value={p.people.failed24h} tone={p.people.accountsUnderAttack ? 'error' : p.people.failed24h ? 'warning' : 'brand'} href="/audit-logs" />
-        <StatTile icon="alert" label="Errors (7 days)" value={p.errors.last7d} hint={`${p.errors.last24h} today`} tone={p.errors.last24h ? 'warning' : 'brand'} href="/audit-logs/errors" />
-        <StatTile icon="shield" label="Refused access (24 h)" value={p.access.deniedAttempts24h} hint={`${pluralize(p.access.roleChanges7d + p.access.permissionChanges7d, 'access change')} in 7 days`} href="/audit-logs" />
+        <StatTile icon="lock" label="Failed sign-ins (24 h)" value={p.people.failed24h} tone={p.people.accountsUnderAttack ? 'error' : p.people.failed24h ? 'warning' : 'brand'} href={open('/audit-logs?event=sign_in_failed&within=24h')} />
+        <StatTile icon="alert" label="Errors (7 days)" value={p.errors.last7d} hint={`${p.errors.last24h} today`} tone={p.errors.last24h ? 'warning' : 'brand'} href={open('/audit-logs/errors?within=7d')} />
+        <StatTile icon="shield" label="Refused access (24 h)" value={p.access.deniedAttempts24h} hint={`${pluralize(p.access.roleChanges7d + p.access.permissionChanges7d, 'access change')} in 7 days`} href={open('/audit-logs?event=access_denied&within=24h')} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <SectionCard icon="activity" title="Health checks">
+        <SectionCard id="health-checks" icon="activity" title="Health checks" className="scroll-mt-6">
           <ul className="space-y-2">
             {health.map((h) => (
               <li key={h.label}><LoadingLink href={h.href} className="flex items-center gap-2.5 text-sm text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]"><span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${h.ok ? 'bg-[var(--ejo-success)]' : 'bg-[var(--ejo-warning)]'}`} />{h.label}</LoadingLink></li>

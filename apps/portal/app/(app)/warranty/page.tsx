@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { guardPage, guardRoute } from '@/lib/authz/server';
+import { getPrincipal, guardPage, guardRoute } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { PageHeader, SectionCard, StatTile, EmptyState, ResponsiveTable } from '@/components/ui';
 import { getWarrantyReport } from '@/lib/actions/warranty';
 import { naira } from '@/lib/money/rules';
@@ -22,7 +23,12 @@ export default async function WarrantyReportPage({ searchParams }: { searchParam
   await guardPage('workshop.warranty.report', '/warranty');
   const sp = await searchParams;
   const days = PERIODS.find((d) => String(d) === sp.days) ?? 90;
-  const r = await getWarrantyReport(days);
+  const [r, principal] = await Promise.all([getWarrantyReport(days), getPrincipal()]);
+  // The counts open the Job Cards list for the same Lagos days, for those who may open it.
+  const jobs = (qs: string) => {
+    const href = `/workshop/job-cards?${qs}&from=${r.fromDay}&to=${r.toDay}`;
+    return routeAllowed(principal, href) ? href : undefined;
+  };
   return (
     <div className="p-4 sm:p-8">
       <PageHeader icon="shield-check" title="Warranty" description={financeOn() ? `Comebacks while the workshop’s guarantee runs, what warranty work cost, and claims to suppliers: ${formatDateOnly(r.from)} to ${formatDateOnly(r.to)}.` : `Comebacks while the workshop’s guarantee runs: ${formatDateOnly(r.from)} to ${formatDateOnly(r.to)}.`} />
@@ -31,8 +37,8 @@ export default async function WarrantyReportPage({ searchParams }: { searchParam
         {PERIODS.map((d) => <Link key={d} href={`/warranty?days=${d}`} aria-current={d === days ? 'page' : undefined} className={`rounded-full px-3.5 py-1.5 font-medium ${d === days ? 'bg-[var(--ejo-primary)] text-white' : 'text-[var(--ejo-text-muted)]'}`}>{d === 365 ? '12 months' : `${d} days`}</Link>)}
       </nav>
       <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-6" data-testid="warranty-tiles">
-        <StatTile icon="check-circle" label="Jobs checked out" value={r.finished} />
-        <StatTile icon="history" label="Comebacks" value={r.comebacks} tone={r.comebacks > 0 ? 'warning' : 'brand'} />
+        <StatTile icon="check-circle" label="Jobs checked out" value={r.finished} href={jobs('date=collected')} />
+        <StatTile icon="history" label="Comebacks" value={r.comebacks} tone={r.comebacks > 0 ? 'warning' : 'brand'} href={jobs('comebacks=1&date=checked_in')} />
         <StatTile icon="trend-up" label="Comeback rate" value={pct(r.rate)} emphasis />
         {financeOn() ? <StatTile icon="money" label="Warranty work" value={naira(r.warrantyCost)} hint={`${r.warrantyJobs} ${r.warrantyJobs === 1 ? 'job' : 'jobs'}, not charged`} /> : null}
         {financeOn() ? <StatTile icon="handshake" label="Goodwill" value={naira(r.goodwillCost)} /> : null}

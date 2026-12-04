@@ -9,6 +9,7 @@ import { prisma, Prisma } from '@ejo/database';
 import { getWorkshopBranchId, writeAuditLog } from '@/lib/workshop-core';
 import { EDITION } from '@ejo/utils/edition';
 import { backfillEmployeeIds, missingEmployeeIdWhere } from '@/lib/staff-ids';
+import { listedStaffWhere, staffStatusWhere } from '@/lib/staff-scope';
 import { ADMIN_ROLE_SLUGS, isGmd, activeChangeRefusal, showsDeleteButton, cleanCompanyEmail, deleteRefusal, lastHolderRefusal, STAFF_GONE, confirmEmailMatches, ERASED_PROFILE_FIELDS, ERASED_SUMMARY, ERASED_USER_FIELDS, erasedEmail, isErasedEmail, PERMANENT_DELETE_DENIED, permanentDeleteRefusal, deleteConfirmValue, hasLogin, noLoginEmail, type StaffActor, type StaffTarget } from '@/lib/staff-rules';
 import { cleanEmployeeId } from '@/lib/employee-id';
 import { moveStaffToBinKept, RETENTION_DAYS } from '@/lib/recycle-bin/server';
@@ -66,9 +67,10 @@ export async function listUsersForAdmin(q?: string, filters: UserFilters = {}): 
   const term = q?.trim().slice(0, 80);
   // Everyone this administrator manages (the platform team is invisible to organisations).
   // People in the Recycle bin are not listed (they are restored from the bin).
-  const scope = { deletedAt: null, ...(organisationId ? { organisationId } : {}), ...(branchOnly ? { branchId: branchOnly } : {}), ...(p.isSuperAdmin ? {} : { NOT: { roles: { some: { role: { isSuperAdmin: true } } } } }) };
+  const scope = { ...listedStaffWhere(organisationId, p.isSuperAdmin), ...(branchOnly ? { branchId: branchOnly } : {}) };
   // "noid": the people counted under "Without employee ID" (the same rule), so the count opens exactly them.
-  const status = filters.status === 'active' ? { isActive: true } : filters.status === 'off' ? { isActive: false } : filters.status === 'noid' ? { AND: [missingEmployeeIdWhere()] } : {};
+  // "never": active accounts never signed in (the IT figure, lib/staff-scope).
+  const status = filters.status === 'noid' ? { AND: [missingEmployeeIdWhere()] } : staffStatusWhere(filters.status) ?? {};
   // A branch asked for, or the branch lens (headquarters looking at one branch).
   const wanted = filters.branchId || p.lensBranchId || '';
   const branch = wanted && !branchOnly ? { branchId: wanted.slice(0, 40) } : {};

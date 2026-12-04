@@ -8,8 +8,9 @@ import { CopyButton } from '@/components/CopyButton';
 import { AskEnyoButton } from '@/components/enyo/AskEnyoButton';
 import { PageTitle } from '@/components/ui';
 import { Icon } from '@/components/ui/Icon';
+import { ROLLING_WINDOWS, rollingWindow } from '@/lib/audit-filters';
 
-type SP = { ref?: string; app?: string; kind?: string; route?: string; from?: string; to?: string; cursor?: string };
+type SP = { ref?: string; app?: string; kind?: string; route?: string; from?: string; to?: string; cursor?: string; within?: string };
 
 const KIND_CHIP: Record<string, string> = {
   connection: 'bg-[var(--ejo-info)]/12 text-[var(--ejo-info)]',
@@ -70,9 +71,10 @@ export default async function ErrorLogPage({ searchParams }: { searchParams: Pro
   await guardPage('audit.view', '/audit-logs/errors');
   const sp = await searchParams;
   const { rows, nextCursor, ref } = await getErrorLogPage(sp);
+  const within = rollingWindow(sp.within);
   const keep = (extra: Partial<SP>) => {
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ ref: sp.ref, app: sp.app, kind: sp.kind, route: sp.route, from: sp.from, to: sp.to, ...extra })) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries({ ref: sp.ref, app: sp.app, kind: sp.kind, route: sp.route, from: sp.from, to: sp.to, within: within ?? undefined, ...extra })) if (v) p.set(k, v);
     const s = p.toString();
     return `/audit-logs/errors${s ? `?${s}` : ''}`;
   };
@@ -88,6 +90,7 @@ export default async function ErrorLogPage({ searchParams }: { searchParams: Pro
       <form className="mb-4 grid gap-2 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-3 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(5,minmax(0,1fr))_auto] lg:items-end">
         <div className="sm:col-span-2 lg:col-span-1">
           <label htmlFor="ref" className={label}>Reference</label>
+          {within ? <input type="hidden" name="within" value={within} /> : null}
           <input id="ref" name="ref" defaultValue={sp.ref ?? ''} inputMode="numeric" autoComplete="off" placeholder="e.g. 3553129217" className={`${input} font-mono`} />
         </div>
         <div>
@@ -117,6 +120,12 @@ export default async function ErrorLogPage({ searchParams }: { searchParams: Pro
         </div>
       </form>
 
+      {within ? (
+        <p className="mb-3 flex flex-wrap items-center gap-2 text-sm" data-testid="error-window-filter">
+          <span className="rounded-full bg-[var(--ejo-primary)]/10 px-3 py-1 font-medium text-[var(--ejo-primary)]">Errors in {ROLLING_WINDOWS[within].label}</span>
+          <LoadingLink href={keep({ within: undefined, cursor: undefined })} className="text-[var(--ejo-primary)] hover:underline">Clear</LoadingLink>
+        </p>
+      ) : null}
       {sp.ref && !ref ? <p role="alert" className="mb-3 text-sm text-[var(--ejo-error)]">That does not look like a reference. Enter the number exactly as shown on the error screen.</p> : null}
       {ref && rows.length === 0 ? (
         <div role="status" className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6 text-sm text-[var(--ejo-text-muted)]">

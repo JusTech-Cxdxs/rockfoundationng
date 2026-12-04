@@ -140,5 +140,7 @@ test('history is read-only and recoverable: undo voids, a reload restores, nothi
 });
 
 test('new customers are new to the business: the old system’s date when known', () => {
-  assert.match(read('lib/actions/crm.ts'), /newThisMonth: all\.filter\(\(r\) => \+\(r\.customerSince \?\? r\.createdAt\) >= \+monthStart\)/);
+  // The KPI and the ?joined=this_month list share one predicate, so the figure equals the list it opens.
+  assert.match(read('lib/actions/crm.ts'), /newThisMonth: all\.filter\(\(r\) => joinedThisMonth\(r, now\)\)/);
+  assert.match(read('lib/crm.ts'), /joinedThisMonth = [^\n]*=> \+\(r\.customerSince \?\? r\.createdAt\) >= \+lagosMonthStart\(now\)/);
 });

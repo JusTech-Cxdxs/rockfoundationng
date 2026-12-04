@@ -1,4 +1,6 @@
 import { getItPulse } from '@/lib/actions/leadership';
+import { getPrincipal } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { LoadingLink } from '@/components/LoadingLink';
 import { Icon, SectionCard, StatTile } from '@/components/ui';
 import { formatDateTime, formatRelative } from '@/lib/utils/format-date';
@@ -11,7 +13,9 @@ import { pluralize } from '@/lib/utils/pluralize';
  * administrators (audit.view and admin.users.manage), their organisation.
  */
 export async function ItOverview() {
-  const p = await getItPulse();
+  const [p, principal] = await Promise.all([getItPulse(), getPrincipal()]);
+  // Each figure opens the list it counts (same window, same event, same people), when the viewer may open that page.
+  const open = (href: string) => (routeAllowed(principal, href) ? href : undefined);
   const health = [
     { ok: p.schema.state === 'current', label: p.schema.state === 'current' ? `Database up to date (${p.schema.expected})` : p.schema.state === 'behind' ? `Database behind: needs ${p.schema.expected}` : 'Database version not checked', href: '/settings#health' },
     { ok: p.jobs.late === 0, label: p.jobs.late ? `${pluralize(p.jobs.late, 'scheduled job')} not on time` : `All ${p.jobs.total} scheduled jobs on time`, href: '/settings#health' },
@@ -33,12 +37,12 @@ export async function ItOverview() {
       </div>
 
       <div className="ejo-stagger grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <StatTile icon="users" label="Active accounts" value={p.people.active} hint={`${p.people.switchedOff} switched off`} href="/users" />
-        <StatTile icon="user-plus" label="Never signed in" value={p.people.neverSignedIn} hint="Resend their welcome" tone={p.people.neverSignedIn ? 'warning' : 'brand'} href="/users" />
-        <StatTile icon="key" label="Sign-ins (24 h)" value={p.people.signedIn24h} href="/audit-logs" />
-        <StatTile icon="lock" label="Failed sign-ins (24 h)" value={p.people.failed24h} hint={p.people.accountsUnderAttack ? `${pluralize(p.people.accountsUnderAttack, 'account')} with 5 or more` : 'No account targeted'} tone={p.people.accountsUnderAttack ? 'error' : p.people.failed24h ? 'warning' : 'brand'} emphasis={p.people.accountsUnderAttack > 0} href="/audit-logs" />
-        <StatTile icon="alert" label="Errors (24 h)" value={p.errors.last24h} hint={`${p.errors.last7d} in 7 days`} tone={p.errors.last24h ? 'warning' : 'brand'} href="/audit-logs/errors" />
-        <StatTile icon="shield" label="Refused access (24 h)" value={p.access.deniedAttempts24h} hint={`${pluralize(p.access.roleChanges7d, 'role change')}, ${pluralize(p.access.permissionChanges7d, 'permission change')} in 7 days`} href="/audit-logs" />
+        <StatTile icon="users" label="Active accounts" value={p.people.active} hint={`${p.people.switchedOff} switched off`} href={open('/users?show=active')} />
+        <StatTile icon="user-plus" label="Never signed in" value={p.people.neverSignedIn} hint="Resend their welcome" tone={p.people.neverSignedIn ? 'warning' : 'brand'} href={open('/users?show=never')} />
+        <StatTile icon="key" label="Sign-ins (24 h)" value={p.people.signedIn24h} href={open('/audit-logs?event=signed_in&within=24h')} />
+        <StatTile icon="lock" label="Failed sign-ins (24 h)" value={p.people.failed24h} hint={p.people.accountsUnderAttack ? `${pluralize(p.people.accountsUnderAttack, 'account')} with 5 or more` : 'No account targeted'} tone={p.people.accountsUnderAttack ? 'error' : p.people.failed24h ? 'warning' : 'brand'} emphasis={p.people.accountsUnderAttack > 0} href={open('/audit-logs?event=sign_in_failed&within=24h')} />
+        <StatTile icon="alert" label="Errors (24 h)" value={p.errors.last24h} hint={`${p.errors.last7d} in 7 days`} tone={p.errors.last24h ? 'warning' : 'brand'} href={open('/audit-logs/errors?within=24h')} />
+        <StatTile icon="shield" label="Refused access (24 h)" value={p.access.deniedAttempts24h} hint={`${pluralize(p.access.roleChanges7d, 'role change')}, ${pluralize(p.access.permissionChanges7d, 'permission change')} in 7 days`} href={open('/audit-logs?event=access_denied&within=24h')} />
       </div>
 
       <div className="grid gap-4 xl:grid-cols-2">

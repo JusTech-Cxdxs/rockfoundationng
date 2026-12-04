@@ -15,6 +15,7 @@ import { sendEmail } from '@/lib/email';
 import { renderStaffNoticeEmail } from '@/lib/email-templates/staff-notice';
 import { billingOf, jobCardTotals, ESTIMATE_TOTALS_SELECT, JOB_CARD_BILLING_SELECT } from '@/lib/estimate-billing';
 import { lagosYear } from '@/lib/utils/format-date';
+import { lagosDayStart, lagosYmdOf } from '@/lib/job-flow';
 import { PLATFORM } from '@/lib/brand';
 import { whatsAppToStaff } from '@/lib/whatsapp/send';
 
@@ -158,17 +159,24 @@ export async function confirmVehicleExit(jobCardId: string, collectedBy: string,
 
 // ── Dashboard ─────────────────────────────────────────────────────────
 
+/** One Lagos day (YYYY-MM-DD) as an exitedAt range; null for anything else. Shared by "Left today" and the gate passes list's ?day=. */
+function exitDayRange(ymd: string | undefined): { gte: Date; lt: Date } | null {
+  const start = lagosDayStart(ymd);
+  return start ? { gte: start, lt: new Date(start.getTime() + 86_400_000) } : null;
+}
+
 export async function getSecurityDashboard() {
   await requireUser();
   const reach = await reachWhere('security.view');
-  const startOfDay = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' }) + 'T00:00:00+01:00');
+  // Today as a Lagos day: "Left today" counts with the same range the gate passes list filters by (?day=).
+  const today = lagosYmdOf(new Date());
   const [vehicles, workshopVehicles, exitsToday, recentExits] = await Promise.all([
     listVehiclesClearedToLeave(),
     // Workshop vehicles physically inside: work not yet released. Same
     // "still inside" as the main dashboard and custody pages (lib/custody.ts):
     // a cancelled job whose vehicle has not been collected is still here.
     prisma.jobCard.count({ where: { ...reach, ...jobCardInside() } }),
-    prisma.vehicleGateExit.count({ where: { ...reach, exitedAt: { gte: startOfDay } } }),
+    prisma.vehicleGateExit.count({ where: { ...reach, exitedAt: exitDayRange(today)! } }),
     prisma.vehicleGateExit.findMany({
       where: reach,
       orderBy: { exitedAt: 'desc' },
@@ -184,6 +192,7 @@ export async function getSecurityDashboard() {
       awaitingExit: vehicles.length,
       vehiclesInside: workshopVehicles + vehicles.length,
       exitsToday,
+      today,
     },
   };
 }
@@ -284,12 +293,13 @@ export async function getClearedVehicle(id: string) {
 }
 
 /** Vehicle exit history, newest first, searchable. */
-export async function listVehicleExits(q?: string) {
+export async function listVehicleExits(q?: string, opts: { day?: string } = {}) {
   await requireUser();
   const reach = await reachWhere('security.view');
   const t = q?.trim();
+  const day = exitDayRange(opts.day);
   return prisma.vehicleGateExit.findMany({
-    where: { ...reach, ...(t ? { OR: [{ exitNumber: { contains: t, mode: 'insensitive' } }, { driverName: { contains: t, mode: 'insensitive' } }, { vehicle: { plateNumber: { contains: t, mode: 'insensitive' } } }, { jobCard: { jobNumber: { contains: t, mode: 'insensitive' } } }] } : {}) },
+    where: { ...reach, ...(day ? { exitedAt: day } : {}), ...(t ? { OR: [{ exitNumber: { contains: t, mode: 'insensitive' } }, { driverName: { contains: t, mode: 'insensitive' } }, { vehicle: { plateNumber: { contains: t, mode: 'insensitive' } } }, { jobCard: { jobNumber: { contains: t, mode: 'insensitive' } } }] } : {}) },
     orderBy: { exitedAt: 'desc' },
     take: 300,
     select: {
