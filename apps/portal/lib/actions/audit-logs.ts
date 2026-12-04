@@ -10,6 +10,7 @@ import { securityActionLabel, securityActionDetail } from '@/lib/security-labels
 import { recordUrl, describeApiEntry, areaOf, AREA_LABEL } from '@/lib/notification-rules';
 import { resolveRecords, resolveReferenceNumbers, REFERENCE_PATTERN } from '@/lib/record-resolver';
 import { EDITION } from '@ejo/utils/edition';
+import { AUDIT_EVENTS, auditEvent, rollingSince, rollingWindow } from '@/lib/audit-filters';
 
 /** The full audit trail — catalogue permission audit.view (Administrators;
  * Platform Administrator always; plus any grant added on the Roles page). */
@@ -28,13 +29,17 @@ const words = (model: string) => model.replace(/([a-z])([A-Z])/g, '$1 $2').repla
 
 /** One page (50) of the audit trail, newest first, cursor-paged so it stays
  * fast however large the trail grows. Append-only: nothing here changes it. */
-export async function getAuditLogPage(f: { kind?: string; q?: string; userId?: string; from?: string; to?: string; cursor?: string }) {
+export async function getAuditLogPage(f: { kind?: string; q?: string; userId?: string; from?: string; to?: string; cursor?: string; event?: string; within?: string }) {
   if (!(await canSeeAuditLogs())) throw new Error('The audit trail is for the Platform Administrator and Administrators.');
   const kind = (['business', 'data', 'api', 'system'].includes(f.kind ?? '') ? f.kind : 'all') as AuditKind;
   const q = f.q?.trim();
+  // ?event= and ?within= come from the IT figures (lib/audit-filters), which count with the same values.
+  const event = auditEvent(f.event);
+  const within = rollingWindow(f.within);
   const createdAt: { gte?: Date; lt?: Date } = {};
   if (f.from && /^\d{4}-\d{2}-\d{2}$/.test(f.from)) createdAt.gte = new Date(`${f.from}T00:00:00+01:00`);
   if (f.to && /^\d{4}-\d{2}-\d{2}$/.test(f.to)) createdAt.lt = new Date(new Date(`${f.to}T00:00:00+01:00`).getTime() + 86400000);
+  if (within) { const since = rollingSince(within); if (!createdAt.gte || createdAt.gte < since) createdAt.gte = since; }
   // A reference number (JC-2026-000013, VX-…, GRN-…) finds that record's
   // whole history: resolve the number to the record, then search its id.
   let refId: string | null = null;
@@ -63,6 +68,7 @@ export async function getAuditLogPage(f: { kind?: string; q?: string; userId?: s
         // Personal screen state (read markers, mute) is not business history.
         { entityType: { notIn: ['db:NotificationRead', 'db:NotificationPreference', 'db:CustomerNotificationRead'] } },
         integrityFence,
+        event ? { action: AUDIT_EVENTS[event].action } : {},
       ],
       ...(f.userId ? { userId: f.userId } : await lensPeopleWhere()),
       ...(createdAt.gte || createdAt.lt ? { createdAt } : {}),
