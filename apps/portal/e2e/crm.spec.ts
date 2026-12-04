@@ -215,12 +215,14 @@ test.describe('Ada, a long-standing customer', () => {
     await expect(page.getByText('Note added').first()).toBeVisible();
   });
 
-  test('a supervisor sees customers but cannot edit; a technician cannot open the CRM', async ({ page }) => {
+  test('a supervisor and a technician (their own work only) cannot open the CRM or a customer', async ({ page }) => {
     test.skip(!adaUrl, 'needs Ada\'s page from the first step');
     await signIn(page, who('workshop-supervisor').email, E2E_PASSWORD);
     await page.goto(adaUrl);
-    await expect(page.getByRole('heading', { name: 'Ada Customer' })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Edit details' })).toHaveCount(0);
+    await expect(page).toHaveURL(/access-denied/);
+    await expect(page.getByText('Plot 3, Adeola Odeku')).toHaveCount(0);
+    await page.goto('/crm');
+    await expect(page).toHaveURL(/access-denied/);
     await signOut(page);
     await signIn(page, who('technician').email, E2E_PASSWORD);
     await page.goto('/crm');
