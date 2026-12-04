@@ -89,7 +89,8 @@ test('[engine] asks a question, streams the answer, keeps it in history, takes a
   await sheet(page).getByRole('button', { name: 'New chat' }).click();
   await expect(sheet(page).getByText(`Hello from the mock model, ${tag}.`)).toHaveCount(0);
   await sheet(page).getByRole('button', { name: 'Past chats' }).click();
-  await list.getByRole('listitem').first().getByRole('button').first().click();
+  // This chat (its title carries the tag): another test may have a newer chat at the top.
+  await list.getByRole('listitem').filter({ hasText: tag }).first().getByRole('button').first().click();
   await expect(sheet(page).getByText(`Hello from the mock model, ${tag}.`)).toBeVisible({ timeout: 15_000 });
 });
 
