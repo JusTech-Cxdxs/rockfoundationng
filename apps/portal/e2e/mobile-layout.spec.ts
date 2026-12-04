@@ -3,7 +3,7 @@ import { CUSTOMER, SUPERMANAGER } from './people';
 import { as, open, expectHealthy, noSidewaysScroll } from './helpers';
 import { db, freshVehicle } from './db';
 import { addLine, assignTechnician, card, jcForm, notifyCustomer, openJobCard, recordPayment, submitEstimate, supervisorApproves, technicianAccepts, revealSideForm } from './workflows';
-import { FINANCE_ON, FINANCE_OFF } from './edition';
+import { FINANCE_ON, FINANCE_OFF, STORE_ON } from './edition';
 
 /**
  * Phone layout regressions the owner reported, on a small Android phone
@@ -168,8 +168,9 @@ test('busy pages do not scroll sideways on a phone', async ({ page }) => {
   const customer = await db().customer.findUniqueOrThrow({ where: { email: CUSTOMER.email }, select: { id: true } });
   const visits: { who: string; urls: string[] }[] = [
     { who: 'front-desk', urls: ['/reminders', '/mail', '/workshop/job-cards', '/workshop/customers', '/workshop/vehicles', '/crm', `/crm/customers/${customer.id}`, `/crm/customers/${customer.id}?tab=jobs`, '/notifications'] },
-    { who: 'owner', urls: ['/workshop/refunds', '/workshop/parts-requests', '/analytics'] },
-    { who: 'store-keeper', urls: ['/inventory/parts', '/inventory/goods-receipts'] },
+    // Refunds and business analytics are Money's, and parts requests and the store are the parts store's: refused while they are off.
+    { who: 'owner', urls: [...(FINANCE_ON ? ['/workshop/refunds'] : []), ...(STORE_ON ? ['/workshop/parts-requests'] : []), ...(FINANCE_ON ? ['/analytics'] : ['/workshop/ready-to-invoice'])] },
+    ...(STORE_ON ? [{ who: 'store-keeper', urls: ['/inventory/parts', '/inventory/goods-receipts'] }] : []),
     { who: 'owner', urls: ['/settings', '/settings/enyo', '/enyo/learning', '/users', '/roles', '/structure', '/audit-logs'] },
   ];
   if (S.url) visits[0]!.urls.unshift(S.url);

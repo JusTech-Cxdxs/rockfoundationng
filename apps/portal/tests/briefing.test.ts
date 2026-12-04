@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { financeInEdition } from '@ejo/utils/edition';
 import { briefingSystemPrompt, isBriefingRequest, isGreetingOnly, packToText, renderBriefing, staffBusyText, staffGreeting, type BriefingPack } from '../lib/enyo/briefing-core';
 
 test('a briefing request is the whole picture, not one record or a how-to', () => {
@@ -72,7 +73,7 @@ const pack: BriefingPack = {
   ],
 };
 
-test('the hand-written briefing carries the figures, links and the profit verdict, and never the coaching keys', () => {
+test('the hand-written briefing carries the figures, links and the profit verdict, and never the coaching keys', { skip: !financeInEdition() && 'Money is off in this edition (see the next test)' }, () => {
   const text = renderBriefing(pack, 'Tunde Bello');
   assert.match(text, /Here is your briefing, Tunde/);
   assert.match(text, /\[JC-2026-000007 — estimate\]\(\/workshop\/job-cards\/abc\)/);
@@ -93,6 +94,21 @@ test('the hand-written briefing carries the figures, links and the profit verdic
   assert.doesNotMatch(text, /never shown|readAloudTip|definitions/);
   assert.match(text, /\[Dashboard\]\(\/dashboard\)/);
   assert.match(text, /writing model was busy/);
+});
+
+test('with Money off, the hand-written briefing and its prompt carry no amount and no ₦', { skip: financeInEdition() && 'Money is on in this edition' }, () => {
+  const withCounts: BriefingPack = { ...pack, sections: [...pack.sections, { key: 'integrity', title: 'Integrity watch', data: { counts: { new: 0, reviewing: 2, high: 1, total: 0, totalValue: 45_000 }, openValue: 120_000, alerts: [{ title: 'Discount after approval', amount: 9_000, href: '/integrity/2' }] } }] };
+  const text = renderBriefing(withCounts, 'Tunde Bello');
+  assert.doesNotMatch(text, /₦|NGN|naira/i);
+  assert.doesNotMatch(text, /12,450,000|3,900,001|45,000|120,000|9,000/);
+  assert.doesNotMatch(text, /\*\*Money:|gross profit|takings|collected/);
+  // The counts that are not money stay.
+  assert.match(text, /Integrity watch[\s\S]*Counts: new 0, reviewing 2, high 1\./);
+  assert.match(text, /Workshop now:\*\* 9 job cards/);
+  assert.match(text, /Ota Workshop — Healthy: opened 30, finished 28, in workshop 11/);
+  const prompt = briefingSystemPrompt({ assistantName: 'Enyo', organisationName: 'Example Motors', personName: 'Tunde', roleDescription: 'Owner', now: 'Friday 4 December 2026', branch: null });
+  assert.doesNotMatch(prompt, /₦|revenue|takings|gross profit|what customers owe/);
+  assert.match(prompt, /never write an amount/);
 });
 
 test('the pack for the model drops coaching keys and stays within its budget', () => {

@@ -3,6 +3,8 @@
  * gathered figures are shown to the model, and how they are written up by
  * hand when the model cannot help. No database, no network.
  */
+import { financeInEdition } from '@ejo/utils/edition';
+
 export type Section = {
   key: 'day' | 'pending' | 'business' | 'stock' | 'support' | 'integrity' | 'leads';
   title: string;
@@ -65,7 +67,12 @@ export function packToText(pack: BriefingPack): string {
 
 // ── Writing it up by hand ────────────────────────────────────────────────────
 
-const naira = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? `₦${Math.round(n).toLocaleString('en-NG')}` : null);
+// With Money off (operations-only edition) no amount is written, whatever the figures hold.
+const naira = (n: unknown) => (financeInEdition() && typeof n === 'number' && Number.isFinite(n) ? `₦${Math.round(n).toLocaleString('en-NG')}` : null);
+const MONEY_KEY = /(naira|value|amount|cost|price|total|paid|owed|owing|spend|takings|revenue|profit|margin|balance|deposit|refund|invoice|estimate)/i;
+/** An amount figure under this key: written in naira, or left out altogether while Money is off. */
+const isMoneyKey = (k: string) => MONEY_KEY.test(k);
+const shownKey = (k: string, v: unknown) => !(typeof v === 'number' && isMoneyKey(k) && !financeInEdition());
 const pct = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? `${n > 0 ? '+' : ''}${Math.round(n)}%` : null);
 const num = (n: unknown) => (typeof n === 'number' && Number.isFinite(n) ? n.toLocaleString('en-NG') : null);
 const str = (v: unknown, max = 140) => (typeof v === 'string' ? (v.length > max ? `${v.slice(0, max - 1)}…` : v) : null);
@@ -104,7 +111,7 @@ function business(data: unknown): string[] {
   const lines: string[] = [];
   if (d.period || d.scope) lines.push(`${str(d.period) ?? ''}${d.scope ? ` · ${str(d.scope, 120)}` : ''}`.trim());
   const m = obj(d.money);
-  if (Object.keys(m).length) {
+  if (financeInEdition() && Object.keys(m).length) {
     const profit = naira(m.grossProfit);
     const margin = typeof m.grossMarginPercent === 'number' ? `${Math.round(m.grossMarginPercent)}%` : null;
     lines.push(`**Money:** sales ${naira(m.sales) ?? '—'}${pct(m.salesChangePercent) ? ` (${pct(m.salesChangePercent)} on last month)` : ''}; takings ${naira(m.takings) ?? '—'}; gross profit ${profit ?? '—'}${margin ? ` (${margin} margin)` : ''}${typeof m.grossProfit === 'number' ? (m.grossProfit > 0 ? ' — in profit on the work done' : m.grossProfit < 0 ? ' — below cost this month' : '') : ''}.`);
@@ -119,7 +126,7 @@ function business(data: unknown): string[] {
     lines.push('**Branches:**');
     for (const b of branches.slice(0, 8)) {
       const x = obj(b);
-      lines.push(`- ${str(x.name, 50)} — ${str(x.health, 30) ?? ''}: opened ${num(x.jobsOpened) ?? '—'}, finished ${num(x.jobsFinished) ?? '—'}, collected ${naira(x.collectedNaira) ?? '—'}, in workshop ${num(x.inWorkshopNow) ?? '—'}${arr(x.why).length ? ` (${arr(x.why).slice(0, 2).map((w) => str(w, 60)).join('; ')})` : ''}`);
+      lines.push(`- ${str(x.name, 50)} — ${str(x.health, 30) ?? ''}: opened ${num(x.jobsOpened) ?? '—'}, finished ${num(x.jobsFinished) ?? '—'}, ${financeInEdition() ? `collected ${naira(x.collectedNaira) ?? '—'}, ` : ''}in workshop ${num(x.inWorkshopNow) ?? '—'}${arr(x.why).length ? ` (${arr(x.why).slice(0, 2).map((w) => str(w, 60)).join('; ')})` : ''}`);
     }
   }
   const w = obj(d.workshopNow);
@@ -153,7 +160,7 @@ function stock(data: unknown): string[] {
     lines.push(`- ${link(str(x.name, 60) ?? 'Part', x.href ?? x.link)}${x.partNumber ? ` (${str(x.partNumber, 30)})` : ''} — on hand ${num(x.onHand) ?? '?'}, reorder at ${num(x.reorderPoint) ?? '?'}`);
   }
   const pa = obj(d.pricingAlerts);
-  if (Object.keys(pa).length) lines.push(`Pricing alerts: sold below cost ${num(pa.soldBelowCost) ?? 0}, below target margin ${num(pa.belowTargetMargin) ?? 0}, above target ${num(pa.aboveTarget) ?? 0}${typeof pa.lossIfStockSoldAtTodaysPrice === 'number' ? `, loss if stock sold at today's price ${naira(pa.lossIfStockSoldAtTodaysPrice)}` : ''} · ${link('Pricing', pa.href ?? '/inventory/pricing')}.`);
+  if (Object.keys(pa).length) lines.push(`Pricing alerts: sold below cost ${num(pa.soldBelowCost) ?? 0}, below target margin ${num(pa.belowTargetMargin) ?? 0}, above target ${num(pa.aboveTarget) ?? 0}${typeof pa.lossIfStockSoldAtTodaysPrice === 'number' && financeInEdition() ? `, loss if stock sold at today's price ${naira(pa.lossIfStockSoldAtTodaysPrice)}` : ''} · ${link('Pricing', pa.href ?? '/inventory/pricing')}.`);
   return lines;
 }
 
@@ -163,7 +170,7 @@ function generic(data: unknown): string[] {
   const d = obj(data);
   const lines: string[] = [];
   for (const [k, v] of Object.entries(d)) {
-    if (DROP.has(k) || v === null || v === undefined) continue;
+    if (DROP.has(k) || v === null || v === undefined || !shownKey(k, v)) continue;
     const label = k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
     if (Array.isArray(v)) {
       if (!v.length) continue;
@@ -172,14 +179,14 @@ function generic(data: unknown): string[] {
         const i = obj(it);
         if (!Object.keys(i).length) { lines.push(`- ${str(it, 120) ?? num(it) ?? ''}`); continue; }
         const title = str(i.number ?? i.name ?? i.title ?? i.what ?? i.label ?? i.part ?? i.page, 70) ?? 'Item';
-        const rest = Object.entries(i).filter(([kk, vv]) => !['number', 'name', 'title', 'what', 'label', 'href', 'link', 'url', 'part', 'page'].includes(kk) && (typeof vv === 'string' || typeof vv === 'number')).slice(0, 4).map(([kk, vv]) => `${kk.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()} ${typeof vv === 'number' ? (/(naira|value|amount|cost|price|total)/i.test(kk) ? naira(vv) : num(vv)) : str(vv, 50)}`).join(', ');
+        const rest = Object.entries(i).filter(([kk, vv]) => !['number', 'name', 'title', 'what', 'label', 'href', 'link', 'url', 'part', 'page'].includes(kk) && (typeof vv === 'string' || typeof vv === 'number') && shownKey(kk, vv)).slice(0, 4).map(([kk, vv]) => `${kk.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()} ${typeof vv === 'number' ? (isMoneyKey(kk) ? naira(vv) : num(vv)) : str(vv, 50)}`).join(', ');
         lines.push(`- ${link(title, i.href ?? i.link ?? i.url)}${rest ? ` — ${rest}` : ''}`);
       }
     } else if (typeof v === 'object') {
-      const inner = Object.entries(obj(v)).filter(([kk, vv]) => !HIDE.has(kk) && (typeof vv === 'string' || typeof vv === 'number')).slice(0, 8).map(([kk, vv]) => `${kk.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()} ${typeof vv === 'number' ? (/(naira|value|amount|cost|price|total)/i.test(kk) ? naira(vv) : num(vv)) : str(vv, 60)}`).join(', ');
+      const inner = Object.entries(obj(v)).filter(([kk, vv]) => !HIDE.has(kk) && (typeof vv === 'string' || typeof vv === 'number') && shownKey(kk, vv)).slice(0, 8).map(([kk, vv]) => `${kk.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase()} ${typeof vv === 'number' ? (isMoneyKey(kk) ? naira(vv) : num(vv)) : str(vv, 60)}`).join(', ');
       if (inner) lines.push(`${label[0]!.toUpperCase()}${label.slice(1)}: ${inner}.`);
     } else if ((typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') && !HIDE.has(k)) {
-      lines.push(`${label[0]!.toUpperCase()}${label.slice(1)}: ${typeof v === 'number' ? (/(naira|value|amount|cost|price|total)/i.test(k) ? naira(v) : num(v)) : String(v).slice(0, 160)}.`);
+      lines.push(`${label[0]!.toUpperCase()}${label.slice(1)}: ${typeof v === 'number' ? (isMoneyKey(k) ? naira(v) : num(v)) : String(v).slice(0, 160)}.`);
     }
   }
   return lines;
@@ -204,9 +211,11 @@ export function renderBriefing(pack: BriefingPack, personName: string): string {
 export function briefingSystemPrompt(o: { assistantName: string; organisationName: string; personName: string; roleDescription: string; now: string; branch: string | null }): string {
   return [
     `You are ${o.assistantName}, the assistant inside ${o.organisationName}'s enterprise platform. It is ${o.now}. You are briefing ${o.personName} (${o.roleDescription}).`,
-    'Write the briefing from the figures given below and nothing else. Every number comes from those figures; never invent, estimate or round beyond the nearest thousand naira. Sections missing from the figures are not for this person\'s role: do not mention them or apologise for them.',
-    'Shape: one-line verdict first (how the day and the month stand). Then, only where there are figures: what waits on them (link each record number as given, e.g. [JC-2026-000412](/workshop/job-cards/…)), what they sent that waits on others (say with whom), the business (revenue, takings, gross profit and whether that is a profit, change on last month, biggest customers, what customers owe), the workshop now, decisions waiting, the team, customer care, stock, and enquiries from the customer portal. End with the two or three things to do first.',
-    'Money is in naira (₦). Use short headings and bullet points; a table only when comparing several rows of figures. Links exactly as given (paths starting with /). Be direct and warm, never padded. No preamble such as "Here is your briefing".',
+    'Write the briefing from the figures given below and nothing else. Every number comes from those figures; never invent or estimate. Sections missing from the figures are not for this person\'s role: do not mention them or apologise for them.',
+    financeInEdition()
+      ? 'Shape: one-line verdict first (how the day and the month stand). Then, only where there are figures: what waits on them (link each record number as given, e.g. [JC-2026-000412](/workshop/job-cards/…)), what they sent that waits on others (say with whom), the business (revenue, takings, gross profit and whether that is a profit, change on last month, biggest customers, what customers owe), the workshop now, decisions waiting, the team, customer care, stock, and enquiries from the customer portal. End with the two or three things to do first.'
+      : 'Shape: one-line verdict first (how the day stands). Then, only where there are figures: what waits on them (link each record number as given, e.g. [JC-2026-000412](/workshop/job-cards/…)), what they sent that waits on others (say with whom), the workshop now (jobs opened, finished, waiting), decisions waiting, the team, customer care, and enquiries from the customer portal. End with the two or three things to do first.',
+    financeInEdition() ? 'Money is in naira (₦). Use short headings and bullet points; a table only when comparing several rows of figures. Links exactly as given (paths starting with /). Be direct and warm, never padded. No preamble such as "Here is your briefing".' : 'This edition carries no money: never write an amount, a price, a payment or a balance, and never offer to (estimates, invoices and payments are kept in QuickBooks). Use short headings and bullet points; a table only when comparing several rows of figures. Links exactly as given (paths starting with /). Be direct and warm, never padded. No preamble such as "Here is your briefing".',
     ...(o.branch ? [`The person asked about the ${o.branch} branch: lead with that branch.`] : []),
   ].join('\n');
 }

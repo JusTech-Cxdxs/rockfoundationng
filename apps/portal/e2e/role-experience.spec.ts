@@ -25,6 +25,8 @@ const DASHBOARDS: { role: string; tiles: string[]; jobs?: boolean; approvals?: b
 const OFF_TILES = [...(FINANCE_ON ? [] : ['Payments I recorded this month']), ...(STORE_ON ? [] : ['My parts requests open', 'Parts requests for the Store', 'Parts at or below reorder point'])];
 for (const d of DASHBOARDS) {
   if (!FINANCE_ON && d.role === 'accounts') d.tiles.push('Ready to invoice');
+  // The Store Keeper's decisions are the store's (goods received, stock counts): none while it is off.
+  if (!STORE_ON && d.role === 'store-keeper') d.approvals = false;
   test(`dashboard: ${d.role} sees their own numbers`, async ({ page }) => {
     await as(page, d.role);
     await open(page, '/dashboard');

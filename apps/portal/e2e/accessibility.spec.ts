@@ -3,6 +3,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { as, visitHealthy } from './helpers';
 import { customerSignedIn, portal, websiteUp } from './customer';
 import { PORTAL_CUSTOMER } from './people';
+import { FINANCE_ON, STORE_ON } from './edition';
 
 /**
  * Accessibility (docs/ACCESSIBILITY.md): axe's WCAG 2.0, 2.1 and 2.2 A/AA
@@ -35,10 +36,14 @@ const STAFF: [string, string[]][] = [
   ['security', ['/security']],
 ];
 
+/** Pages of an area this edition switches off are refused (operations-only.spec.ts checks that); Accounts' everyday pages are then the Job Cards and Ready to invoice. */
+const offHere = (url: string) => (!FINANCE_ON && (url.startsWith('/money') || url === '/analytics')) || (!STORE_ON && url.startsWith('/inventory'));
+if (!FINANCE_ON) STAFF.find(([r]) => r === 'accounts')![1].push('/workshop/job-cards', '/workshop/ready-to-invoice');
+
 for (const [role, urls] of STAFF) {
   test(`${role}: no accessibility violations on their main pages`, async ({ page }) => {
     await as(page, role);
-    for (const url of urls) {
+    for (const url of urls.filter((u) => !offHere(u))) {
       await visitHealthy(page, url);
       await noViolations(page, url);
     }
