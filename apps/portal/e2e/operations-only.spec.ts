@@ -70,7 +70,8 @@ for (const role of ROLES) {
     // Nothing in the menu leads there.
     await page.goto('/dashboard');
     const nav = page.locator('nav').first();
-    for (const href of ['/money', '/inventory', '/analytics', '/workshop/refunds', '/workshop/parts-requests']) {
+    // Workshop Analytics (no money) is the Owner / GMD's: only theirs in the menu.
+    for (const href of ['/money', '/inventory', ...(role === 'owner' ? [] : ['/analytics']), '/workshop/refunds', '/workshop/parts-requests']) {
       await expect(nav.locator(`a[href^="${href}"]`), `${role}: menu link ${href}`).toHaveCount(0);
     }
   });
