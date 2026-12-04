@@ -3,7 +3,7 @@ import { financeOn } from '@/lib/modules';
 import { websiteBaseUrl } from '@/lib/portal-url';
 import { logFailure } from '@/lib/log';
 
-import { authorize, seeJobCard, jobCardReach } from '@/lib/authz/server';
+import { authorize, seeJobCard, jobCardReach, requireModuleOn } from '@/lib/authz/server';
 
 import { prisma } from '@ejo/database';
 import { lockExisting } from '@/lib/integrity';
@@ -86,6 +86,7 @@ async function seeTarget(target: RefundTarget, where: string): Promise<void> {
 }
 
 export async function getRefundPosition(target: RefundTarget): Promise<RefundPosition> {
+  await requireModuleOn('money', 'getRefundPosition');
   await requireUser();
   await seeTarget(target, 'getRefundPosition');
   const t = await loadTarget(target);
@@ -108,6 +109,7 @@ export async function listRefunds(target: RefundTarget) {
 
 /** One refund with everything its receipt needs. */
 export async function getRefund(id: string) {
+  await requireModuleOn('money', 'getRefund');
   await requireUser();
   const owner = await prisma.refund.findUnique({ where: { id }, select: { jobCardId: true } });
   if (!owner?.jobCardId) return null;
@@ -317,6 +319,7 @@ export async function recordRefund(input: RecordRefundInput): Promise<{ id: stri
 /** Every refund in the workshop — the Refunds register. Newest first,
  * searchable by RF-number, Job Card number or customer. */
 export async function listAllRefunds(search?: string) {
+  await requireModuleOn('money', 'listAllRefunds');
   await requireUser();
   const q = search?.trim();
   // The register shows only refunds on Job Cards within reach.

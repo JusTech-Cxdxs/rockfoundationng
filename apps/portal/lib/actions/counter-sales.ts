@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma, type Prisma } from '@ejo/database';
-import { allows, authorize, branchWithinReach, canSeeRecord, myOrganisationId, orgWhere, NOT_AVAILABLE } from '@/lib/authz/server';
+import { allows, authorize, branchWithinReach, canSeeRecord, myOrganisationId, orgWhere, NOT_AVAILABLE, requireModuleOn } from '@/lib/authz/server';
 import type { PermissionKey } from '@/lib/authz/catalogue';
 import { requireUser } from './workshop';
 import { getStoreBranchId } from './store';
@@ -156,6 +156,7 @@ export type CounterSaleRow = { id: string; number: string; buyerName: string; cu
 
 /** The branch's counter sales, newest first, with an optional search by number, buyer or part. */
 export async function listCounterSales(search?: string): Promise<CounterSaleRow[]> {
+  await requireModuleOn('inventory', 'listCounterSales');
   await requireUser();
   const key = await viewKey();
   const branchId = await branchWithinReach(key, await getStoreBranchId());
@@ -171,6 +172,7 @@ export async function listCounterSales(search?: string): Promise<CounterSaleRow[
 
 /** One counter sale, as the receipt shows it. Null when it is not this person's to see. */
 export async function getCounterSale(id: string) {
+  await requireModuleOn('inventory', 'getCounterSale');
   await requireUser();
   if (!isId(id)) return null;
   const organisationId = await myOrganisationId();

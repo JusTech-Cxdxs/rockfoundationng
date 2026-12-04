@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { prisma, Prisma } from '@ejo/database';
-import { authorize, myOrganisationId } from '@/lib/authz/server';
+import { authorize, myOrganisationId, requireModuleOn } from '@/lib/authz/server';
 import { requireUser } from './workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { parseOwnerApprovalAbove } from '@/lib/money/rules';
@@ -47,6 +47,7 @@ export async function getMoneySettings(): Promise<MoneySettings | null> {
 
 /** "The Owner approves every estimate" on/off, and the amount above which the Owner always approves. */
 export async function saveEstimateApprovalForm(f: FormData): Promise<void> {
+  await requireModuleOn('money', 'saveEstimateApprovalForm');
   await authorize('admin.organisation.manage', undefined, 'saveEstimateApproval', 'Only the Owner can change these settings.');
   const { userId, organisationId } = await myOrg('saveEstimateApproval');
   const above = parseOwnerApprovalAbove(f.get('ownerApprovalAbove'));
@@ -61,6 +62,7 @@ export async function saveEstimateApprovalForm(f: FormData): Promise<void> {
 
 /** The car wash price list. */
 export async function saveCarWashPricesForm(f: FormData): Promise<void> {
+  await requireModuleOn('money', 'saveCarWashPricesForm');
   await authorize('admin.organisation.manage', undefined, 'saveCarWashPrices', 'Only the Owner can change these settings.');
   const { userId, organisationId } = await myOrg('saveCarWashPrices');
   const prices = parseCarWashPriceForm((k) => f.get(k));

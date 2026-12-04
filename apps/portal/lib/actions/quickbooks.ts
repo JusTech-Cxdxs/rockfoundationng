@@ -3,7 +3,7 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { prisma, Prisma } from '@ejo/database';
-import { allows, authorize, myOrganisationId, reachWhere } from '@/lib/authz/server';
+import { allows, authorize, myOrganisationId, reachWhere, requireModuleOn } from '@/lib/authz/server';
 import { STORE_COST_PERMISSIONS } from '@/lib/authz/catalogue';
 import { requireUser } from './workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
@@ -79,6 +79,7 @@ export type QuickBooksPage = {
 
 /** The export page: the range chosen (this month by default), what it would carry, and the history. */
 export async function getQuickBooksPage(params: Record<string, string | string[] | undefined>): Promise<QuickBooksPage> {
+  await requireModuleOn('money', 'getQuickBooksPage');
   const scope = await qbScope('getQuickBooksPage');
   const one = (k: string) => { const v = params[k]; return Array.isArray(v) ? v[0] : v; };
   const all = (k: string) => { const v = params[k]; return v === undefined ? [] : Array.isArray(v) ? v : [v]; };
@@ -112,6 +113,7 @@ const backTo = (q: string) => `/money/quickbooks?${q}`;
 
 /** "Create the export": the files are made, checked to balance, kept, and the records they carry remembered. */
 export async function createQuickBooksExportForm(f: FormData): Promise<void> {
+  await requireModuleOn('money', 'createQuickBooksExportForm');
   const scope = await qbScope('createQuickBooksExport');
   const req = readRequest((k) => f.get(k), (k) => f.getAll(k));
   if (typeof req === 'string') redirect(backTo('error=' + encodeURIComponent(req)));
@@ -157,6 +159,7 @@ export type QuickBooksExportDetail = {
 
 /** One export: what it carried and its files (names and sizes; the text only through the download route). */
 export async function getQuickBooksExport(id: string): Promise<QuickBooksExportDetail | null> {
+  await requireModuleOn('money', 'getQuickBooksExport');
   const scope = await qbScope('getQuickBooksExport');
   if (typeof id !== 'string' || !/^[a-z0-9]{20,40}$/.test(id)) return null;
   const row = await prisma.quickBooksExport.findFirst({ where: { id, organisationId: scope.organisationId } });
@@ -175,6 +178,7 @@ export async function getQuickBooksExport(id: string): Promise<QuickBooksExportD
 
 /** The text of one file of an export, for the download route; recorded in the audit log. */
 export async function readQuickBooksExportFile(id: string, name: string): Promise<{ name: string; text: string } | null> {
+  await requireModuleOn('money', 'readQuickBooksExportFile');
   const scope = await qbScope('readQuickBooksExportFile');
   if (typeof id !== 'string' || !/^[a-z0-9]{20,40}$/.test(id)) return null;
   const row = await prisma.quickBooksExport.findFirst({ where: { id, organisationId: scope.organisationId }, select: { id: true, number: true, files: true, sensitive: true } });
@@ -191,6 +195,7 @@ export async function readQuickBooksExportFile(id: string, name: string): Promis
 export type QuickBooksSettingsPage = { settings: QuickBooksSettings; isOwner: boolean; qbo: QuickBooksPage['qbo'] & { missing: string[]; realmConnectedAt: Date | null } };
 
 export async function getQuickBooksSettingsPage(): Promise<QuickBooksSettingsPage> {
+  await requireModuleOn('money', 'getQuickBooksSettingsPage');
   const scope = await qbScope('getQuickBooksSettingsPage');
   const [settings, conn, isOwner] = await Promise.all([
     settingsOf(scope.organisationId),
@@ -206,6 +211,7 @@ export async function getQuickBooksSettingsPage(): Promise<QuickBooksSettingsPag
 
 /** The account and item names, the date order and the walk-in customer. Audited with before and after. */
 export async function saveQuickBooksSettingsForm(f: FormData): Promise<void> {
+  await requireModuleOn('money', 'saveQuickBooksSettingsForm');
   await authorize(KEY, undefined, 'saveQuickBooksSettings', 'Only the Owner and Accounts set the QuickBooks names.');
   const scope = await qbScope('saveQuickBooksSettings');
   const parsed = parseQuickBooksForm((k) => f.get(k));
@@ -219,6 +225,7 @@ export async function saveQuickBooksSettingsForm(f: FormData): Promise<void> {
 
 /** The Owner ends the QuickBooks Online connection. */
 export async function disconnectQuickBooksOnlineForm(): Promise<void> {
+  await requireModuleOn('money', 'disconnectQuickBooksOnlineForm');
   const scope = await qbScope('disconnectQuickBooksOnline');
   await authorize('admin.organisation.manage', undefined, 'disconnectQuickBooksOnline', 'Only the Owner connects or disconnects QuickBooks Online.');
   const ended = await disconnect(scope.organisationId);
@@ -229,6 +236,7 @@ export async function disconnectQuickBooksOnlineForm(): Promise<void> {
 
 /** "Send to QuickBooks Online": the range's invoices, counter sales, payments and credit notes not sent yet. */
 export async function sendToQuickBooksOnlineForm(f: FormData): Promise<void> {
+  await requireModuleOn('money', 'sendToQuickBooksOnlineForm');
   const scope = await qbScope('sendToQuickBooksOnline');
   const range = parseRange(f.get('from'), f.get('to'));
   if (typeof range === 'string') redirect(backTo('error=' + encodeURIComponent(range)));

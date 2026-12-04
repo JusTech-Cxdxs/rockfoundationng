@@ -2,7 +2,7 @@
 import { portalBaseUrl, websiteBaseUrl } from '@/lib/portal-url';
 import { logFailure } from '@/lib/log';
 
-import { authorize, authorizeOnJobCard, branchWithinReach, seeBranchAnyOf, seeJobCard, refuse } from '@/lib/authz/server';
+import { authorize, authorizeOnJobCard, branchWithinReach, seeBranchAnyOf, seeJobCard, refuse, requireModuleOn } from '@/lib/authz/server';
 
 /**
  * Sourcing for a Job Card once work has started: Store parts go on a Parts
@@ -369,6 +369,7 @@ export async function listPartRequestSlips(branchId: string, search?: string) {
  * and not covered by an active request. Part, quantity, unit and price all
  * come from the match. */
 export async function getRequestablePartRequestLines(jobCardId: string) {
+  await requireModuleOn('inventory', 'getRequestablePartRequestLines');
   await requireUser();
   return requestablePartRequestLines(prisma, jobCardId);
 }

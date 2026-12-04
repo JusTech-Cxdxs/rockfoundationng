@@ -1,3 +1,4 @@
+import { financeOn } from '@/lib/modules';
 import { guardPage } from '@/lib/authz/server';
 import { prisma } from '@ejo/database';
 import { getOrganisation } from '@/lib/actions/organisation';
@@ -195,7 +196,8 @@ export default async function OrganisationPage({ searchParams }: { searchParams:
         </div>
       )}
 
-      {organisation ? <BillingAndTax organisation={organisation} isEditing={isEditingBilling} /> : null}
+      {/* Operations-only edition: VAT, deposits and discounts are QuickBooks' (lib/modules.ts). */}
+      {organisation && financeOn() ? <BillingAndTax organisation={organisation} isEditing={isEditingBilling} /> : null}
       {organisation ? <WhereCustomersPay organisationId={organisation.id} /> : null}
     </div>
   );

@@ -128,3 +128,29 @@ test('the money read actions hand back nothing while Money is off', () => {
   ];
   for (const [file, re] of checks) assert.match(read(file), re, file);
 });
+
+test('money and stock server actions whose own checks are not edition-aware refuse first (requireModuleOn)', () => {
+  const guarded: Record<string, string[]> = {
+    'lib/actions/invoices.ts': ['issueInvoice', 'emailInvoice', 'getInvoice', 'getReceipt'],
+    'lib/actions/refunds.ts': ['getRefundPosition', 'getRefund', 'listAllRefunds'],
+    'lib/actions/customer-approval.ts': ['recordCustomerApprovalByPhone', 'sendEstimateApprovalLink', 'prepareEstimateWhatsApp', 'sendEstimateOnWhatsAppNow'],
+    'lib/actions/whatsapp.ts': ['makeWhatsAppMessage', 'sendWhatsAppNow'],
+    'lib/actions/quickbooks.ts': ['getQuickBooksPage', 'createQuickBooksExportForm', 'readQuickBooksExportFile', 'saveQuickBooksSettingsForm', 'sendToQuickBooksOnlineForm'],
+    'lib/actions/money-settings.ts': ['saveEstimateApprovalForm', 'saveCarWashPricesForm'],
+    'lib/actions/organisation.ts': ['updateBillingSettings'],
+    'lib/actions/documents.ts': ['getDocumentBranches', 'findDocuments'],
+    'lib/actions/counter-sales.ts': ['listCounterSales', 'getCounterSale'],
+    'lib/actions/store.ts': ['getPart', 'listGoodsReceipts', 'getGoodsReceipt', 'listPricingAlerts', 'getLastKnownUnitCostForPart'],
+  };
+  for (const [file, fns] of Object.entries(guarded)) {
+    const src = read(file);
+    for (const fn of fns) {
+      const at = src.indexOf(`export async function ${fn}(`);
+      assert.ok(at >= 0, `${file}: ${fn}`);
+      assert.match(src.slice(at, at + 700), new RegExp(`await requireModuleOn\\('(money|inventory)', '${fn}'\\)`), `${file}: ${fn} refuses first`);
+    }
+  }
+  // The integrity checks about money are neither run nor shown.
+  assert.match(read('lib/integrity/scan.ts'), /if \(!finance && isMoneyFinding\(f\)\) continue;/);
+  assert.match(read('lib/actions/integrity.ts'), /financeOn\(\) \? \{\} : \{ NOT: \[\{ rule: \{ in: \[\.\.\.MONEY_RULES\] \} \}/);
+});

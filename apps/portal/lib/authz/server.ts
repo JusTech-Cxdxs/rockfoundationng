@@ -214,6 +214,18 @@ export async function guardModule(module: 'money' | 'inventory', where: string):
   redirect(`/access-denied?area=${encodeURIComponent(area)}&off=1`);
 }
 
+/**
+ * Server actions of a module this edition switches off (Money, the parts
+ * store) whose own checks are not tied to one of its permissions: refused
+ * for everyone, so calling the action directly does nothing either.
+ */
+export async function requireModuleOn(module: 'money' | 'inventory', where: string): Promise<void> {
+  if (moduleIsOn(module)) return;
+  const p = await getPrincipal().catch(() => null);
+  if (p) await logDenied(p.userId, module === 'money' ? 'money.statement.view' : 'store.view', where, 'Switched off in this edition');
+  throw new Error(module === 'money' ? 'Money is not used in this edition: estimates, invoices and payments are kept in QuickBooks.' : 'The parts store is not used in this edition: stock is kept in QuickBooks.');
+}
+
 /** Pages open to people with ANY of several permissions (e.g. Deliveries:
  * the gate or the Store). Refuses on the server like guardPage. */
 export async function guardAnyPage(keys: PermissionKey[], where: string): Promise<void> {

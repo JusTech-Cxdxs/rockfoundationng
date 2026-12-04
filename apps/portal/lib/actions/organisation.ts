@@ -3,7 +3,7 @@
 import { prisma } from '@ejo/database';
 import { requireUser } from './workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
-import { authorize, getPrincipal } from '@/lib/authz/server';
+import { authorize, getPrincipal, requireModuleOn } from '@/lib/authz/server';
 
 // Not exported: a 'use server' file may only export async functions and
 // types (exporting a class breaks the build). Callers catch it as Error.
@@ -89,6 +89,7 @@ export type UpdateBillingSettingsInput = {
  * (individual customers only). Same people as the organisation's
  * details, for their own organisation only; every change is audited. */
 export async function updateBillingSettings(organisationId: string, input: UpdateBillingSettingsInput): Promise<void> {
+  await requireModuleOn('money', 'updateBillingSettings');
   const user = await requireUser();
   await authorize('admin.organisation.manage', undefined, 'organisation.billing', 'You do not have permission to change billing and tax settings.');
   const [me, principal] = await Promise.all([prisma.user.findUnique({ where: { id: user.id }, select: { organisationId: true } }), getPrincipal()]);

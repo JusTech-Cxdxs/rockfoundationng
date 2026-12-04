@@ -3,6 +3,8 @@
 import { prisma, type Prisma } from '@ejo/database';
 import { authorize, allows, myOrganisationId, NOT_AVAILABLE } from '@/lib/authz/server';
 import { requireUser } from './workshop';
+import { financeOn } from '@/lib/modules';
+import { MONEY_RULES } from '@/lib/integrity/core';
 import { withinLimit } from '@/lib/rate-limit';
 import { recordUrl } from '@/lib/notification-rules';
 import { scanOrganisation, type ScanResult } from '@/lib/integrity/scan';
@@ -34,6 +36,8 @@ async function integrityReviewer(where: string): Promise<{ id: string; organisat
 const visible = (r: { id: string; organisationId: string }): Prisma.IntegrityAlertWhereInput => ({
   organisationId: r.organisationId,
   OR: [{ subjectUserId: null }, { subjectUserId: { not: r.id } }],
+  // Operations-only edition: the money checks' alerts name amounts; they are not shown while Money is off.
+  ...(financeOn() ? {} : { NOT: [{ rule: { in: [...MONEY_RULES] } }, { fingerprint: { startsWith: 'own:payment:' } }, { fingerprint: { startsWith: 'own:refund:' } }] }),
 });
 
 export type AlertRow = {

@@ -10,7 +10,7 @@ import { computeVehicleIntelligence } from '@/lib/vehicle-intelligence';
 import { VehicleIntelligenceCard } from '@/components/VehicleIntelligenceCard';
 import { VehiclePartsFitted, type PartFittedRow } from '@/components/VehiclePartsFitted';
 import { humanizeAction } from '@/lib/humanize-action';
-import { moduleIsOn } from '@/lib/modules';
+import { financeOn, moduleIsOn } from '@/lib/modules';
 import { bookServiceHref, OPEN_SERVICE_JOB_CARD } from '@/lib/service-entry';
 import { getVehicle, getLastEditInfo, getVehicleAuditTrail } from '@/lib/actions/workshop';
 import { getRecycleBinOffer } from '@/lib/actions/recycle-bin';
@@ -84,6 +84,9 @@ function reminderSender(
 function coveredOf(billTo: string | null | undefined): string | null {
   return billTo && billTo !== 'CUSTOMER' ? BILL_TO_LABEL[billTo as BillTo] ?? billTo : null;
 }
+
+/** Operations-only edition: amounts are kept in QuickBooks (lib/modules.ts). */
+const FINANCE_ON = financeOn();
 
 export default async function VehiclePage({
   params,
@@ -622,11 +625,14 @@ export default async function VehiclePage({
                       <dt className="text-xs text-[var(--ejo-text-muted)]">Total Visits</dt>
                       <dd className="mt-1 text-2xl font-bold text-[var(--ejo-text)]">{analytics.totalVisits}</dd>
                     </div>
+                    {FINANCE_ON ? (
                     <div>
-                      <dt className="text-xs text-[var(--ejo-text-muted)]">Total Approved Value</dt>
-                      <dd className="mt-1 text-2xl font-bold text-[var(--ejo-text)]">{naira(analytics.totalSpend)}</dd>
-                    </div>
+                        <dt className="text-xs text-[var(--ejo-text-muted)]">Total Approved Value</dt>
+                        <dd className="mt-1 text-2xl font-bold text-[var(--ejo-text)]">{naira(analytics.totalSpend)}</dd>
+                      </div>
+                    ) : null}
                   </dl>
+                  {FINANCE_ON ? (<>
                   <dl className="mt-4 grid grid-cols-2 gap-4 text-xs">
                     <div>
                       <dt className="text-[var(--ejo-text-muted)]">Paid</dt>
@@ -639,6 +645,7 @@ export default async function VehiclePage({
                   <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">
                     Approved = estimates with the Owner&apos;s final approval. Paid = payments recorded.
                   </p>
+                  </>) : null}
                 </>
               );
             })()}

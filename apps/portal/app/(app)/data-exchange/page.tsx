@@ -1,3 +1,4 @@
+import { moduleIsOn } from '@/lib/modules';
 import Link from 'next/link';
 import { allows, guardAnyPage } from '@/lib/authz/server';
 import { listImportJobs } from '@/lib/actions/data-exchange';
@@ -35,7 +36,8 @@ const EXPORTS: { kind: string; label: string }[] = [
 export default async function DataExchangePage({ searchParams }: { searchParams: Promise<{ before?: string }> }) {
   await guardAnyPage(['dataexchange.import.run', 'dataexchange.import.approve'], '/data-exchange');
   const canExport = await allows('dataexchange.export.run');
-  const canDocuments = await allows('dataexchange.export.sensitive');
+  // Estimates in bulk are money documents: not in the operations-only edition.
+  const canDocuments = moduleIsOn('money') && (await allows('dataexchange.export.sensitive'));
   const { before } = await searchParams;
   const { jobs, canRun, staging, space } = await listImportJobs({ take: 30, before });
   return (

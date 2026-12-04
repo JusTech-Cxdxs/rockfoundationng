@@ -1,3 +1,4 @@
+import { moduleIsOn } from '@/lib/modules';
 import { prisma } from '@ejo/database';
 import { allows, getPrincipal, myOrganisationId } from '@/lib/authz/server';
 import { lagosToday } from '@/lib/data-exchange/dates';
@@ -22,6 +23,8 @@ const refuse = (status: number, message: string) => new Response(message, { stat
 export async function GET(req: Request): Promise<Response> {
   let p;
   try { p = await getPrincipal(); } catch { return refuse(401, 'Sign in first.'); }
+  // Operations-only edition: estimates are kept in QuickBooks.
+  if (!moduleIsOn('money')) return refuse(404, 'Not found.');
   if (!(await allows('dataexchange.export.sensitive'))) return refuse(403, 'Customer documents are for the people who may export contact details and payments.');
   const q = new URL(req.url).searchParams;
   const kind = q.get('kind');

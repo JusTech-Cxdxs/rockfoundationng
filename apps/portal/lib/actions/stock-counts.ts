@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { prisma, type Prisma } from '@ejo/database';
-import { allows, authorize, branchWithinReach, canSeeRecord, myOrganisationId, NOT_AVAILABLE } from '@/lib/authz/server';
+import { allows, authorize, branchWithinReach, canSeeRecord, myOrganisationId, NOT_AVAILABLE, requireModuleOn } from '@/lib/authz/server';
 import type { PermissionKey } from '@/lib/authz/catalogue';
 import { requireUser } from './workshop';
 import { getStoreBranchId } from './store';
@@ -168,6 +168,7 @@ export async function decideStockCount(id: string, decision: 'APPROVE' | 'REJECT
 export type StockCountRow = { id: string; number: string; status: string; countedAt: Date; countedBy: string; parts: number; differences: number };
 
 export async function listStockCounts(): Promise<StockCountRow[]> {
+  await requireModuleOn('inventory', 'listStockCounts');
   await requireUser();
   const branchId = await branchWithinReach(await viewKey(), await getStoreBranchId());
   const rows = await prisma.stockCount.findMany({

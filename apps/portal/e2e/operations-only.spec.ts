@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { as, open, uniq } from './helpers';
-import { PORTAL_CUSTOMER } from './people';
+import { PORTAL_CUSTOMER, who } from './people';
 import { openJobCard, supervisorApproves, assignTechnician, technicianAccepts, nextStep, expectStatus, jobNumber } from './workflows';
 import { websiteUp, customerSignedIn, portal } from './customer';
 import { FINANCE_ON, STORE_ON } from './edition';
@@ -181,4 +181,64 @@ test('the customer portal shows progress, never an amount', async ({ page, reque
   await page.goto(portal('/dashboard/payments'));
   await expect(page).toHaveURL(/\/customer-portal\/dashboard$/);
   await expect(page.getByRole('link', { name: 'Payments' })).toHaveCount(0);
+});
+
+test('old money records stay in the database and never show (hide, do not destroy)', async ({ page, request }) => {
+  test.setTimeout(300_000);
+  // A Job Card with an estimate, an invoice and a payment from before the switch (a fixture:
+  // the app can no longer write them), for a customer of the portal.
+  const plate = (await freshVehicle('OLD', { customerEmail: PORTAL_CUSTOMER.email, make: 'Kia', model: 'Sorento' })).plate;
+  await as(page, 'front-desk');
+  const url = await openJobCard(page, { plate, customer: PORTAL_CUSTOMER.name, complaint: 'Old money check' });
+  const id = url.split('/').pop()!;
+  const number = await jobNumber(page);
+  const prisma = db();
+  const jc = await prisma.jobCard.findUniqueOrThrow({ where: { id }, select: { branchId: true, customerId: true, branch: { select: { businessUnit: { select: { organisationId: true } } } } } });
+  const owner = await prisma.user.findUniqueOrThrow({ where: { email: who('owner').email }, select: { id: true } });
+  const tag = uniq().replace(/[^A-Za-z0-9]/g, '').slice(-6).toUpperCase();
+  const estimate = await prisma.estimate.create({ data: { jobCardId: id, createdById: owner.id, status: 'MANAGER_APPROVED' } });
+  await prisma.estimateLineItem.create({ data: { estimateId: estimate.id, type: 'LABOUR', description: 'Old labour line', quantity: 1, unitPrice: 123456.78, amount: 123456.78, enteredById: owner.id } });
+  const invoice = await prisma.invoice.create({ data: {
+    invoiceNumber: `INV-OLD-${tag}`, organisationId: jc.branch.businessUnit.organisationId, branchId: jc.branchId, jobCardId: id, customerId: jc.customerId,
+    subtotal: 123456.78, lineDiscounts: 0, discountAmount: 0, vatRate: 7.5, vatAmount: 9259.26, total: 132716.04, amountPaidAtIssue: 0, lines: [], issuedById: owner.id,
+  } });
+  const payment = await prisma.payment.create({ data: { jobCardId: id, amount: 50000, method: 'BANK_TRANSFER', recordedById: owner.id, receiptNumber: `RCT-OLD-${tag}` } });
+  const FIGURES = /123,456|132,716|50,000|9,259|INV-OLD-|RCT-OLD-/;
+
+  for (const role of ['owner', 'front-desk', 'workshop-supervisor', 'accounts'] as const) {
+    await as(page, role);
+    await open(page, url);
+    const main = (await page.locator('main').first().textContent()) ?? '';
+    expect(main, `${role}: the Job Card`).not.toMatch(AMOUNT);
+    expect(main, `${role}: the Job Card`).not.toMatch(FIGURES);
+    // The printable Job Card carries no amount either.
+    await page.goto(`/print/job-cards/${id}`);
+    expect((await page.locator('body').textContent()) ?? '', `${role}: the printout`).not.toMatch(FIGURES);
+    // Search finds the Job Card, never the invoice or the receipt.
+    await page.goto(`/search?q=${encodeURIComponent(`INV-OLD-${tag}`)}`);
+    expect((await page.locator('main').first().textContent()) ?? '', `${role}: search`).not.toMatch(/INV-OLD-|132,716/);
+    for (const u of [`/print/invoices/${invoice.id}`, `/print/receipts/${payment.id}`, `/print/job-cards/${id}/estimate`]) await expectDenied(page, u, role);
+  }
+  // The customer's own page in Customers: no spend, no balance, no payments.
+  await as(page, 'front-desk');
+  await page.goto(`/crm/customers/${jc.customerId}`);
+  expect((await page.locator('main').first().textContent()) ?? '').not.toMatch(FIGURES);
+
+  // The customer portal: the job's progress, never the amount or the invoice.
+  if (await websiteUp(request)) {
+    await page.context().clearCookies();
+    await customerSignedIn(page, PORTAL_CUSTOMER);
+    await page.goto(portal(`/dashboard/services/jc/${id}`));
+    await expect(page.getByText(number).first()).toBeVisible();
+    const body = (await page.locator('body').textContent()) ?? '';
+    expect(body).not.toMatch(AMOUNT);
+    expect(body).not.toMatch(FIGURES);
+    const inv = await page.goto(portal(`/dashboard/services/jc/${id}/invoice`));
+    expect(inv?.status()).toBe(404);
+  }
+
+  // Nothing was deleted.
+  expect(await prisma.invoice.count({ where: { id: invoice.id } })).toBe(1);
+  expect(await prisma.payment.count({ where: { id: payment.id } })).toBe(1);
+  expect(await prisma.estimateLineItem.count({ where: { estimateId: estimate.id } })).toBe(1);
 });

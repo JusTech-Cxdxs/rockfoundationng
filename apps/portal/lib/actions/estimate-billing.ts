@@ -5,7 +5,7 @@ import { claimed, lockExisting } from '@/lib/integrity';
 import { prisma } from '@ejo/database';
 import { requireUser } from './workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
-import { allows, authorizeOnJobCard, seeJobCard } from '@/lib/authz/server';
+import { allows, authorizeOnJobCard, seeJobCard, requireModuleOn } from '@/lib/authz/server';
 import { BILL_TO_LABEL, billingOf, billingSplit, jobCardTotals, JOB_CARD_BILLING_SELECT, type BillTo } from '@/lib/estimate-billing';
 
 class BillingError extends Error {}
@@ -68,6 +68,7 @@ export async function getJobCardBilling(jobCardId: string) {
  * cancelled. Audited on the Job Card.
  */
 export async function setEstimateLineBillTo(lineId: string, billTo: BillTo, note: string): Promise<void> {
+  await requireModuleOn('money', 'setEstimateLineBillTo');
   const user = await requireUser();
   if (!BILL_TOS.includes(billTo)) throw new BillingError('Choose who pays for this line.');
   const why = note.trim();

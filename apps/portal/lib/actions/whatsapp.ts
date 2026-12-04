@@ -1,7 +1,7 @@
 'use server';
 
 import { prisma } from '@ejo/database';
-import { allows, authorize, seeJobCard } from '@/lib/authz/server';
+import { allows, authorize, seeJobCard, requireModuleOn } from '@/lib/authz/server';
 import { writeAuditLog, workshopContactFor } from '@/lib/workshop-core';
 import { issueDocumentLink } from '@/lib/document-links';
 import { isDocumentKind, type DocumentKind } from '@/lib/document-links-core';
@@ -137,6 +137,7 @@ async function receiptWhatsApp(paymentId: string): Promise<string> {
 
 /** The drafted message for one document, as a wa.me address. */
 export async function makeWhatsAppMessage(input: { kind: DocumentKind; id: string }): Promise<WhatsAppPrepared> {
+  await requireModuleOn('money', 'makeWhatsAppMessage'); // estimates, invoices and receipts: kept in QuickBooks in the operations-only edition
   try {
     await requireUser(); // signed in first: nothing is looked up for a stranger
     const id = typeof input?.id === 'string' ? input.id.trim() : '';
@@ -180,6 +181,7 @@ export type WhatsAppSentNow = { ok: true; note: string } | { ok: false; message:
  * 'whatsapp.failed') with the kind and number only.
  */
 export async function sendWhatsAppNow(input: { kind: DocumentKind; id: string }): Promise<WhatsAppSentNow> {
+  await requireModuleOn('money', 'sendWhatsAppNow'); // estimates, invoices and receipts: kept in QuickBooks in the operations-only edition
   try {
     await requireUser(); // signed in first: nothing is looked up for a stranger
     const id = typeof input?.id === 'string' ? input.id.trim() : '';

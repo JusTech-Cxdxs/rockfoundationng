@@ -21,7 +21,8 @@ export default async function ExportsPage() {
   await guardPage('dataexchange.export.run', '/data-exchange/exports');
   const [{ rows, everyone }, schedules] = await Promise.all([listExports({ take: 200 }), listMyExportSchedules()]);
   const now = Date.now();
-  const canDocuments = await allows('dataexchange.export.sensitive');
+  // Estimates in bulk are money documents: not in the operations-only edition.
+  const canDocuments = moduleIsOn('money') && (await allows('dataexchange.export.sensitive'));
   return (
     <div className="w-full space-y-6 p-4 sm:p-8">
       <PageHeader
