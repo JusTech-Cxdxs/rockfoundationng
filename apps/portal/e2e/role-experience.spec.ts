@@ -14,8 +14,8 @@ const main = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 const DASHBOARDS: { role: string; tiles: string[]; jobs?: boolean; approvals?: boolean }[] = [
   { role: 'owner', tiles: ['Jobs in the workshop', 'Closed this month'], jobs: true, approvals: true },
   { role: 'front-desk', tiles: ['Ready for collection', 'Opened by me this month', 'Payments I recorded this month'] },
-  { role: 'workshop-supervisor', tiles: ['Jobs I supervise', 'My jobs in progress'], jobs: true, approvals: true },
-  { role: 'technician', tiles: ['My jobs in progress', 'Completed this month', 'Average time per job', 'My parts requests open'], jobs: true },
+  { role: 'workshop-supervisor', tiles: ['Jobs I supervise', 'My jobs in the workshop'], jobs: true, approvals: true },
+  { role: 'technician', tiles: ['My jobs in the workshop', 'Completed this month', 'Average time per job', 'My parts requests open'], jobs: true },
   { role: 'store-keeper', tiles: ['Parts requests for the Store', 'Parts at or below reorder point'], approvals: true },
   { role: 'accounts', tiles: ['Payments I recorded this month'] },
   { role: 'security', tiles: ['Vehicles ready to leave'] },
