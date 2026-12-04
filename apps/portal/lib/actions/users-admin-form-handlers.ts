@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { friendlyError } from '@/lib/errors';
-import { assignRole, removeRole, createStaffMember, setStaffActive, signOutEverywhere, resendWelcomeEmail, assignMissingEmployeeIds, deleteStaffToRecycleBin, updateStaffRecord } from './users-admin';
+import { assignRole, removeRole, createStaffMember, giveStaffLogin, setStaffActive, signOutEverywhere, resendWelcomeEmail, assignMissingEmployeeIds, deleteStaffToRecycleBin, updateStaffRecord } from './users-admin';
 
 /** A form on a staff member's own page sends `from` = their id: the answer comes back to that page. */
 function staffPage(formData: FormData): string | null {
@@ -34,16 +34,18 @@ export async function createStaffMemberFormAction(formData: FormData): Promise<v
   const v = (k: string) => String(formData.get(k) ?? '').trim();
   let error = '';
   let sent = true;
+  let login = true;
   let employeeId = '';
   try {
-    const r = await createStaffMember({ fullName: v('fullName'), email: v('email'), companyEmail: v('companyEmail') || undefined, phone: v('phone') || undefined, branchId: v('branchId'), departmentId: v('departmentId') || undefined, roleId: v('roleId') || undefined });
-    sent = r.emailSent;
+    const r = await createStaffMember({ fullName: v('fullName'), giveLogin: v('giveLogin') === 'yes', email: v('email'), companyEmail: v('companyEmail') || undefined, phone: v('phone') || undefined, branchId: v('branchId'), departmentId: v('departmentId') || undefined, roleId: v('roleId') || undefined });
+    sent = r.emailSent || !r.login;
     employeeId = r.employeeId;
+    login = r.login;
   } catch (err) {
     error = friendlyError(err, 'Could not add the person.', 'users-admin-form-handlers');
   }
   if (error) back(formData, error);
-  redirect(`/users?q=${encodeURIComponent(v('email'))}&status=${sent ? 'added' : 'added_no_email'}&id=${encodeURIComponent(employeeId)}`);
+  redirect(`/users?q=${encodeURIComponent(employeeId)}&status=${!login ? 'added_no_login' : sent ? 'added' : 'added_no_email'}&id=${encodeURIComponent(employeeId)}`);
 }
 
 export async function setStaffActiveFormAction(formData: FormData): Promise<void> {
@@ -81,17 +83,20 @@ export type AddStaffState = { error: string | null; values: Record<string, strin
 /** The Add-staff form keeps what was typed when something is wrong (useActionState). */
 export async function addStaffMemberAction(_prev: AddStaffState, formData: FormData): Promise<AddStaffState> {
   const v = (k: string) => String(formData.get(k) ?? '').trim();
-  const values = { fullName: v('fullName'), email: v('email'), companyEmail: v('companyEmail'), phone: v('phone'), branchId: v('branchId'), departmentId: v('departmentId'), roleId: v('roleId') };
+  const values = { fullName: v('fullName'), giveLogin: v('giveLogin'), email: v('email'), companyEmail: v('companyEmail'), phone: v('phone'), branchId: v('branchId'), departmentId: v('departmentId'), roleId: v('roleId') };
   let sent = true;
+  let login = true;
   let employeeId = '';
   try {
-    const r = await createStaffMember({ fullName: values.fullName, email: values.email, companyEmail: values.companyEmail || undefined, phone: values.phone || undefined, branchId: v('branchId'), departmentId: v('departmentId') || undefined, roleId: v('roleId') || undefined });
+    const r = await createStaffMember({ fullName: values.fullName, giveLogin: values.giveLogin === 'yes', email: values.email, companyEmail: values.companyEmail || undefined, phone: values.phone || undefined, branchId: v('branchId'), departmentId: v('departmentId') || undefined, roleId: v('roleId') || undefined });
     sent = r.emailSent;
+    login = r.login;
     employeeId = r.employeeId;
   } catch (err) {
     return { error: friendlyError(err, 'Could not add the person.', 'users-admin-form-handlers'), values };
   }
-  redirect(`/users?q=${encodeURIComponent(values.email.toLowerCase())}&status=${sent ? 'added' : 'added_no_email'}&id=${encodeURIComponent(employeeId)}`);
+  // Found on the list by their employee ID (every new person has one).
+  redirect(`/users?q=${encodeURIComponent(employeeId || values.fullName)}&status=${!login ? 'added_no_login' : sent ? 'added' : 'added_no_email'}&id=${encodeURIComponent(employeeId)}`);
 }
 
 /** Platform administrator only: the person goes to the Recycle bin (never removed from the database). */
@@ -111,9 +116,18 @@ export async function deleteStaffFormAction(formData: FormData): Promise<void> {
 export async function updateStaffRecordFormAction(formData: FormData): Promise<void> {
   let error = '';
   try {
-    await updateStaffRecord(String(formData.get('userId') ?? ''), { employeeId: String(formData.get('employeeId') ?? ''), companyEmail: String(formData.get('companyEmail') ?? '') });
+    const opt = (k: string) => (formData.has(k) ? String(formData.get(k) ?? '') : undefined);
+    await updateStaffRecord(String(formData.get('userId') ?? ''), { employeeId: String(formData.get('employeeId') ?? ''), companyEmail: String(formData.get('companyEmail') ?? ''), fullName: opt('fullName'), phone: opt('phone'), departmentId: opt('departmentId') });
   } catch (err) {
     error = friendlyError(err, 'Could not save the staff record.', 'users-admin-form-handlers');
   }
   back(formData, error, 'record_saved');
+}
+
+/** "Give this person a login": their work email, and the welcome email with a set-password link. */
+export async function giveStaffLoginFormAction(formData: FormData): Promise<void> {
+  let error = '';
+  let sent = false;
+  try { sent = (await giveStaffLogin(String(formData.get('userId') ?? ''), String(formData.get('email') ?? ''))).emailSent; } catch (err) { error = friendlyError(err, 'Could not give the login.', 'users-admin-form-handlers'); }
+  back(formData, error, sent ? 'login_given' : 'login_given_no_email');
 }

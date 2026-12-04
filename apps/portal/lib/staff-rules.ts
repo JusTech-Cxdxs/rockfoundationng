@@ -171,3 +171,36 @@ export const ERASED_SUMMARY = [
   'password, sessions and sign-in links',
   'connected mailbox and Enyo notes about them',
 ] as const;
+
+// ── Staff records without a login ─────────────────────────────────────
+//
+// Every staff member has a staff record (name, role, department, phone,
+// employee ID) whether or not they sign in. A person without a login keeps a
+// placeholder sign-in address on the reserved ".invalid" domain: nothing is
+// ever sent to it, nobody can sign in with it, and it is never shown.
+// "Give this person a login" replaces it with their real email.
+
+/** The placeholder sign-in address of a staff member without a login. */
+export function noLoginEmail(token: string): string {
+  return `nologin-${token.toLowerCase().replace(/[^a-z0-9]/g, '')}@staff.invalid`;
+}
+/** Any address on the reserved ".invalid" domain: no login, or deleted permanently. */
+export function isPlaceholderEmail(email: string | null | undefined): boolean {
+  return typeof email === 'string' && /^[^@\s]+@[^@\s]+\.invalid$/i.test(email.trim());
+}
+/** Whether this person can sign in (and so be emailed). */
+export function hasLogin(email: string | null | undefined): boolean {
+  return typeof email === 'string' && email.trim().length > 0 && !isPlaceholderEmail(email);
+}
+/** What is shown instead of a placeholder address. */
+export const NO_LOGIN_LABEL = 'No login';
+
+/**
+ * What an administrator types to confirm deleting a person: their email when
+ * they have a login, otherwise their employee ID (or, with none, their name).
+ */
+export function deleteConfirmValue(u: { email: string; employeeId?: string | null; fullName: string }): { value: string; what: string } {
+  if (hasLogin(u.email)) return { value: u.email, what: 'email' };
+  if (u.employeeId) return { value: u.employeeId, what: 'employee ID' };
+  return { value: u.fullName, what: 'full name' };
+}

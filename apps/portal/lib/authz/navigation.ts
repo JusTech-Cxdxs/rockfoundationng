@@ -84,8 +84,8 @@ export function navigationFor(p: Principal, view: BranchView = {}): NavItem[] {
   else if (can('dataexchange.export.run')) out.push({ key: 'exports', name: 'Exports', href: '/data-exchange/exports', status: 'LIVE' });
   // Operations-only edition: Accounts' list of finished Job Cards to invoice in QuickBooks.
   if (can('workshop.quickbooks_ref.manage')) out.push({ key: 'ready-to-invoice', name: 'Ready to invoice', href: '/workshop/ready-to-invoice', status: 'LIVE' });
-  // The IT control room: those who read the audit trail across the organisation (the Owner, the Chairman, the Administrator).
-  if (p.isSuperAdmin || scopeFor(p, 'audit.view') === 'ALL') out.push({ key: 'it', name: 'IT control room', href: '/it', status: 'LIVE' });
+  // The IT control room: the Owner / GMD only (and the platform team).
+  if (p.isSuperAdmin || scopeFor(p, 'it.control_room.view') === 'ALL') out.push({ key: 'it', name: 'IT control room', href: '/it', status: 'LIVE' });
   // The integrity watch: reviewers only.
   if (can('integrity.review')) out.push({ key: 'integrity', name: 'Integrity watch', href: '/integrity', status: 'LIVE' });
   return out;

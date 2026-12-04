@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
 import { htmlToText } from './email-templates/layout';
-import { isErasedEmail } from './staff-rules';
+import { isPlaceholderEmail } from './staff-rules';
 
 /**
  * The one outbound-email helper. SMTP settings come from the environment
@@ -50,10 +50,11 @@ export class NoEmailAddressError extends Error {
  */
 export async function sendEmail(to: string | null | undefined, subject: string, html: string, attachments?: EmailAttachment[], options: SendEmailOptions = {}) {
   if (!to || !to.trim()) throw new NoEmailAddressError();
-  // A person deleted permanently keeps a placeholder address that can never receive mail: nothing is sent to it.
+  // Staff without a login, and people deleted permanently, keep a placeholder
+  // address that can never receive mail (lib/staff-rules.ts): nothing is sent to it.
   const parts = to.split(/[,;]/).map((x) => x.trim());
-  if (parts.some((x) => isErasedEmail(x))) {
-    to = parts.filter((x) => x && !isErasedEmail(x)).join(', ');
+  if (parts.some((x) => isPlaceholderEmail(x))) {
+    to = parts.filter((x) => x && !isPlaceholderEmail(x)).join(', ');
     if (!to) throw new NoEmailAddressError();
   }
   // The observer copy is for staff workflow mail only: never sign-in links or

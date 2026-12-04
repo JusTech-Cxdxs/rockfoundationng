@@ -12,6 +12,13 @@ export const EDITION = {
   money: false,
   /** The parts store: stock, prices, suppliers, goods received, stock counts, counter sales. */
   inventory: false,
+  /**
+   * Simple departments: a new workshop gets Workshop, Front Office and
+   * Accounts (each staff record is in one) and every Job Card is filed under
+   * the Workshop. Off: the specialist workshop departments (Mechanical,
+   * Electrical and diagnostics, Body and spraying, Car wash) as before.
+   */
+  simpleDepartments: true,
 } as const;
 
 /**

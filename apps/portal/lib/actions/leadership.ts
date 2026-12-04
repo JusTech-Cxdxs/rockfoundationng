@@ -177,8 +177,8 @@ export async function getItPulse(): Promise<ItPulse> {
 export async function overviewsFor(): Promise<{ leadership: boolean; it: boolean }> {
   const p = await getPrincipal();
   // Headquarters only: a branch manager keeps the branch dashboard (no branch-comparison panels).
-  const orgWide = (k: 'analytics.business.view' | 'audit.view') => p.isSuperAdmin || scopeFor(p, k) === 'ALL';
-  const [audit, users] = await Promise.all([allows('audit.view'), allows('admin.users.manage')]);
+  const orgWide = (k: 'analytics.business.view' | 'it.control_room.view') => p.isSuperAdmin || scopeFor(p, k) === 'ALL';
+  const [audit, users] = await Promise.all([allows('it.control_room.view'), allows('admin.users.manage')]);
   // Revenue, collections and profit are switched off with Money in this edition (lib/edition.ts).
-  return { leadership: !isOffPermission('analytics.business.view') && orgWide('analytics.business.view'), it: audit && users && orgWide('audit.view') };
+  return { leadership: !isOffPermission('analytics.business.view') && orgWide('analytics.business.view'), it: audit && users && orgWide('it.control_room.view') };
 }

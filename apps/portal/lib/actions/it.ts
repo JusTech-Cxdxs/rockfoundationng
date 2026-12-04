@@ -37,10 +37,10 @@ const ACTION_LABEL: Record<string, string> = {
 };
 
 export async function getItControlRoom(): Promise<ItControlRoom> {
-  await authorize('audit.view', undefined, 'getItControlRoom', 'The IT control room is for IT and administrators.');
+  await authorize('it.control_room.view', undefined, 'getItControlRoom', 'The IT control room is for the Owner / GMD.');
   const me = await getPrincipal();
-  // Organisation-wide IT only (a branch-level audit grant does not open it).
-  if (!me.isSuperAdmin && scopeFor(me, 'audit.view') !== 'ALL') await refuse('audit.view', 'getItControlRoom', 'The IT control room is for organisation-wide IT and administrators.');
+  // Organisation-wide only (a branch-level grant does not open it).
+  if (!me.isSuperAdmin && scopeFor(me, 'it.control_room.view') !== 'ALL') await refuse('it.control_room.view', 'getItControlRoom', 'The IT control room is for the Owner / GMD.');
   const [org, p, people, pulse] = await Promise.all([myOrganisationId(), getPrincipal(), lensPeopleWhere(), getItPulse()]);
   const o = org ?? '__none__';
   const now = Date.now();

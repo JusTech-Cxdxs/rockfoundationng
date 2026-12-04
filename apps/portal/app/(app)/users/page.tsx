@@ -9,6 +9,7 @@ import { Avatar } from '@/components/Avatar';
 import { redirect } from 'next/navigation';
 import { PageTitle } from '@/components/ui';
 import { ExportAction } from '@/components/ExportAction';
+import { deleteConfirmValue, hasLogin, NO_LOGIN_LABEL } from '@/lib/staff-rules';
 
 const chip = 'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium';
 const field = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]';
@@ -59,6 +60,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const notice: Notice | null = error ? { kind: 'error', title: 'That didn’t work', text: error }
     : status === 'saved' ? { kind: 'success', title: 'Saved', text: 'The person has been emailed their updated access.' }
     : status === 'added' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: 'Their welcome email is on its way: employee ID, role, branch, what they can do, the rules, and a link to set their own password (valid 72 hours).' }
+    : status === 'added_no_login' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: 'They are on the staff list without a login: they can be named on job cards but cannot sign in and are not emailed. Give them a login from their page when they need one.' }
     : status === 'added_no_email' ? { kind: 'warning', title: `Staff member added${id ? ` — employee ID ${id}` : ''}, but the welcome email was not sent`, text: 'The mail server refused it — see Settings → Email delivery for the reason. Use “Send the welcome email again” on their card once mail is working.' }
     : status === 'deleted' ? { kind: 'success', title: 'Staff member deleted', text: 'They are in the Recycle bin and cannot sign in. Every record that names them stays as it was; restore them from the Recycle bin if this was a mistake. The deletion is on the audit trail.' }
     : status === 'record_saved' ? { kind: 'success', title: 'Staff record saved', text: 'The change is on the audit trail.' }
@@ -144,7 +146,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 <Avatar name={u.fullName} size={48} active={u.isActive} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-[var(--ejo-text)]"><a href={`/users/${u.id}`} className="hover:underline">{u.fullName}</a>{u.id === me ? <span className="ml-1 text-[11px] font-normal text-[var(--ejo-text-muted)]">(you)</span> : null}</p>
-                  <p className="truncate text-xs text-[var(--ejo-text-muted)]">{u.email}</p>
+                  {hasLogin(u.email) ? <p className="truncate text-xs text-[var(--ejo-text-muted)]">{u.email}</p> : <p className="text-xs"><span className={`${chip} bg-[var(--ejo-bg)] text-[var(--ejo-text-muted)]`} data-testid="no-login">{NO_LOGIN_LABEL}</span></p>}
                   {u.companyEmail && u.companyEmail !== u.email ? <p className="truncate text-xs text-[var(--ejo-text-muted)]" title="Company email">Company: {u.companyEmail}</p> : null}
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     {u.employeeId ? <span className={`${chip} bg-[var(--ejo-bg)] font-mono text-[var(--ejo-text)]`} title="Employee ID">{u.employeeId}</span> : <span className={`${chip} bg-[var(--ejo-warning)]/15 text-[var(--ejo-warning)]`}>No employee ID</span>}
@@ -157,7 +159,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               <div className="mt-3 border-t border-[var(--ejo-border)] pt-3">
                 <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--ejo-text-muted)]">Roles</p>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {u.roles.length === 0 ? <span className="text-xs text-[var(--ejo-text-muted)]">No role yet: they can sign in, but see nothing of the business.</span> : null}
+                  {u.roles.length === 0 ? <span className="text-xs text-[var(--ejo-text-muted)]">{hasLogin(u.email) ? 'No role yet: they can sign in, but see nothing of the business.' : 'No role yet.'}</span> : null}
                   {u.roles.map((r) => (
                     u.id === me || (r.isPlatform && !isPlatformTeam) ? (
                       <span key={r.id} className={`${chip} ${r.isPlatform ? 'bg-[var(--ejo-primary)] text-white' : 'bg-[var(--ejo-bg)] text-[var(--ejo-text)]'}`}>{r.isPlatform ? `Platform team — ${r.name}` : r.name}</span>
@@ -183,7 +185,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 <details className="mt-auto pt-3">
                   <summary className="cursor-pointer text-[11px] font-medium text-[var(--ejo-text-muted)] hover:text-[var(--ejo-text)]">More actions…</summary>
                   <div className="mt-2 space-y-2">
-                    {u.isActive ? (
+                    {u.isActive && !hasLogin(u.email) ? <a href={`/users/${u.id}#give-login`} className={`${ghost} inline-block`}>Give this person a login</a> : null}
+                    {u.isActive && hasLogin(u.email) ? (
                       <form action={resendWelcomeFormAction}>
                         <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="q" value={q ?? ''} />
                         <SubmitButton label="Send the welcome email again" pendingLabel="Sending…" className={ghost} />
@@ -204,10 +207,10 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                     {isPlatformTeam && !u.isActive && !u.roles.some((r) => r.isPlatform) ? (
                       <form action={deleteStaffFormAction} className="mt-1 space-y-1.5 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)]/30 p-2">
                         <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="q" value={q ?? ''} />
-                        <p className="text-[11px] text-[var(--ejo-text-muted)]">Delete: they go to the Recycle bin and are hidden from Staff. Their records keep their name, and they can be restored from the bin. Type their email to confirm.</p>
+                        <p className="text-[11px] text-[var(--ejo-text-muted)]">Delete: they go to the Recycle bin and are hidden from Staff. Their records keep their name, and they can be restored from the bin. Type their {deleteConfirmValue(u).what} to confirm.</p>
                         <input name="reason" required minLength={5} maxLength={300} aria-label={`Why ${u.fullName} is being deleted`} placeholder="Reason (e.g. test account, added by mistake)" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs" />
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <input name="confirmEmail" type="email" required autoComplete="off" aria-label={`Type ${u.email} to confirm deleting ${u.fullName}`} placeholder={u.email} className="min-w-0 flex-1 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs" />
+                          <input name="confirmEmail" type="text" required autoComplete="off" spellCheck={false} aria-label={`Type ${deleteConfirmValue(u).value} to confirm deleting ${u.fullName}`} placeholder={deleteConfirmValue(u).value} className="min-w-0 flex-1 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs" />
                           <SubmitButton label="Delete" pendingLabel="Deleting…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-error)] px-2 py-1 text-xs font-semibold text-white" />
                         </div>
                       </form>

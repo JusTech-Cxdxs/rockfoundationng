@@ -32,6 +32,7 @@ export const PERMISSIONS = {
   'admin.roles.manage': { module: 'Administration', label: 'Manage roles and switch the optional roles on or off' },
   'admin.settings.manage': { module: 'Administration', label: 'Manage settings, branding, messages and modules' },
   'audit.view': { module: 'Administration', label: 'View the full audit trail' },
+  'it.control_room.view': { module: 'Administration', label: 'Open the IT control room: sign-ins, errors, email delivery and access across the business (Owner / GMD)' },
   'admin.recycle_bin.manage': { module: 'Administration', label: 'Open the Recycle bin, restore records deleted by mistake, and delete such records' },
   'enyo.manage': { module: 'Administration', label: 'Manage Enyo (AI): switch features on or off and approve what it learns' },
   'dataexchange.import.run': { module: 'Data Exchange', label: 'Bring records in from Excel, CSV or QuickBooks files: upload a file, match its columns and check it (loading it needs a second person’s approval)' },
@@ -129,9 +130,11 @@ export const ROLE_GRANTS: Record<string, Partial<Record<PermissionKey, Scope>>> 
   // The Chairman: the whole business, read-only — dashboards, analytics,
   // money, the workshop, the store with its cost prices and profit, the
   // warranty report and the audit trail. Approves and changes nothing.
+  // Analytics and the IT control room are the Owner / GMD's (who can give
+  // analytics to someone else on their Staff page).
   chairman: {
     'workshop.view': A, 'workshop.job_card.view': A, 'crm.view': A, 'store.view': A, 'store.cost.view': A, 'security.view': A,
-    'workshop.appointment.view': A, 'analytics.business.view': A, 'analytics.inventory.view': A,
+    'workshop.appointment.view': A,
     'money.statement.view': A, 'money.takings.view': A, 'money.fleet_report.view': A, 'workshop.warranty.report': A, 'audit.view': A,
     'schedule.view': A, 'workshop.parts_needed.view': A,
   },

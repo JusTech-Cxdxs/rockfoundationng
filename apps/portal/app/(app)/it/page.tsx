@@ -46,7 +46,7 @@ function SignInBars({ days }: { days: { label: string; ok: number; failed: numbe
  * scheduled job. Read-only; each section opens the page where it is managed.
  */
 export default async function ItControlRoomPage() {
-  await guardPage('audit.view', '/it');
+  await guardPage('it.control_room.view', '/it');
   const it = await getItControlRoom();
   const p = it.pulse;
   const health = [

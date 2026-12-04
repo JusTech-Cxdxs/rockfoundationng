@@ -68,8 +68,9 @@ test('team performance: counts, speed against the standard, rework, rating', () 
 });
 
 test('Enyo’s briefings are guarded: the business figures for the Owner, the error log for those who read the audit trail; the IT control room for those who read it across the business; no Headquarters', () => {
-  for (const r of ['owner', 'chairman', 'administrator']) assert.ok(navigationFor(who([r])).some((i) => i.key === 'it'), `${r}: the IT control room`);
-  for (const r of ['front-desk', 'technician', 'accounts', 'store-keeper', 'security']) assert.ok(!navigationFor(who([r])).some((i) => i.key === 'it'), `${r}: no IT control room`);
+  // The Owner / GMD only.
+  assert.ok(navigationFor(who(['owner'])).some((i) => i.key === 'it'), 'owner: the IT control room');
+  for (const r of ['chairman', 'administrator', 'front-desk', 'technician', 'accounts', 'store-keeper', 'security']) assert.ok(!navigationFor(who([r])).some((i) => i.key === 'it'), `${r}: no IT control room`);
   for (const r of ['owner', 'front-desk', 'technician']) assert.ok(!navigationFor(who([r])).some((i) => i.key === 'headquarters'), `${r}: no headquarters`);
   const tools = read('lib/enyo/tools/leadership.ts');
   assert.match(tools, /name: 'branch_briefing'/);

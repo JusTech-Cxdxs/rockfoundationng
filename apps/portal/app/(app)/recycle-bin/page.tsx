@@ -64,8 +64,8 @@ function DeletePermanently({ r, state, startOpen }: { r: RecycleBinRow; state: s
           <input id={`perm-reason-${r.id}`} name="reason" required minLength={5} maxLength={300} placeholder="e.g. left the company, asked for their details to be removed" className={field} />
         </div>
         <div>
-          <label htmlFor={`perm-email-${r.id}`} className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">To confirm, type their email: <span className="break-all font-mono text-[var(--ejo-text)]">{email}</span></label>
-          <input id={`perm-email-${r.id}`} name="confirmEmail" type="email" required autoComplete="off" spellCheck={false} placeholder={email} className={field} />
+          <label htmlFor={`perm-email-${r.id}`} className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">To confirm, type their {r.confirmWhat}: <span className="break-all font-mono text-[var(--ejo-text)]">{email}</span></label>
+          <input id={`perm-email-${r.id}`} name="confirmEmail" type="text" required autoComplete="off" spellCheck={false} placeholder={email} className={field} />
         </div>
         <SubmitButton label="Delete permanently" pendingLabel="Deleting…" className="w-full rounded-[var(--ejo-radius-md)] bg-[var(--ejo-error)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 sm:w-auto" />
       </form>

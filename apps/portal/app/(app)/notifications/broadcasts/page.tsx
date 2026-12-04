@@ -25,6 +25,8 @@ export default async function BroadcastsPage({ searchParams }: { searchParams: P
         description="News, announcements, alerts, maintenance notices and greetings — on dashboards, the scrolling bar, notifications and email."
         actions={<>
           <HeaderAction href="/notifications/broadcasts/analytics" icon="chart" variant="secondary">Analytics</HeaderAction>
+          {allowed ? <HeaderAction href="/notifications/broadcasts/new?for=department" icon="sitemap" variant="secondary">Message a department</HeaderAction> : null}
+          {allowed ? <HeaderAction href="/notifications/broadcasts/new?for=staff" icon="megaphone" variant="secondary">Message all staff</HeaderAction> : null}
           {allowed ? <HeaderAction href="/notifications/broadcasts/new">+ New broadcast</HeaderAction> : null}
         </>}
       />

@@ -239,13 +239,14 @@ test('Tenant fence: no scope, not even ALL, reaches another organisation', () =>
   yes(who([], { isSuperAdmin: true, orgBranchIds: mine }), 'workshop.job_card.view', { branchId: 'org-2-branch' });
 });
 
-test('the Chairman sees the whole business, costs and profit included, and can change or approve nothing', () => {
+test('the Chairman sees the whole business and costs, can change or approve nothing, and has no analytics (the Owner / GMD gives it)', () => {
   const g = ROLE_GRANTS.chairman!;
   for (const [k, scope] of Object.entries(g)) {
     assert.equal(scope, 'ALL', k);
     assert.match(k, /\.view$|^analytics\.|^audit\.view$|\.report$/, `${k} is read-only`);
   }
-  assert.ok(g['store.cost.view'] && g['analytics.business.view'] && g['audit.view']);
+  assert.ok(g['store.cost.view'] && g['audit.view']);
+  assert.ok(!g['analytics.business.view'] && !g['it.control_room.view'], 'analytics and the IT control room are the Owner / GMD\'s');
   const chair = who(['chairman']);
   for (const k of APPROVAL_PERMISSIONS) assert.equal(decide(chair, k).allowed, false, `the Chairman never decides ${k}`);
   for (const k of ['workshop.payment.record', 'admin.users.manage', 'admin.settings.manage', 'workshop.job_card.create', 'money.quickbooks.export'] as const) assert.equal(decide(chair, k).allowed, false, k);

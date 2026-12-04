@@ -218,7 +218,7 @@ test('delete permanently: the sign-in email becomes a placeholder that can never
   assert.equal('fullName' in ERASED_USER_FIELDS, false);
   assert.equal('employeeId' in ERASED_USER_FIELDS, false);
   // Mail to a placeholder address is never attempted.
-  assert.match(read('lib/email.ts'), /isErasedEmail\(x\)/);
+  assert.match(read('lib/email.ts'), /isPlaceholderEmail\(x\)/);
 });
 
 test('server: delete permanently refuses everyone but the platform administrator before looking anything up', () => {
@@ -228,7 +228,8 @@ test('server: delete permanently refuses everyone but the platform administrator
   assert.ok(denied > 0, 'refused (and logged as a denial)');
   assert.ok(denied < fn.indexOf('recycleBinItem.findUnique'), 'before the bin entry is read');
   assert.match(fn, /permanentDeleteRefusal\(p, \{ \.\.\.staffTarget\(user\), erased: isErasedEmail\(user\.email\) \}, binState\(item\)\)/);
-  assert.match(fn, /confirmEmailMatches\(confirmEmail, user\.email\)/);
+  assert.match(fn, /const confirm = deleteConfirmValue\(user\)/);
+  assert.match(fn, /confirmEmailMatches\(confirmEmail, confirm\.value\)/);
   // Erased: the account's details, every sign-in record, the employee contact details and documents.
   assert.match(fn, /ERASED_USER_FIELDS, email: erasedEmail\(user\.id\)/);
   assert.match(fn, /tx\.session\.deleteMany\(\{ where: \{ userId: user\.id \} \}\)/);
@@ -257,4 +258,38 @@ test('server: the clean-up and "Remove for good" skip staff kept in the bin; the
   assert.match(page, /const permanent = isPlatform && r\.keptAccount && live/);
   assert.match(page, /This cannot be undone\./);
   assert.match(page, /isPlatform && !r\.keptAccount \? \(\s*<form action=\{purgeSelectedFormAction\}/);
+});
+
+test('staff without a login: a placeholder address that can never receive mail, shown as "No login"', async () => {
+  const { noLoginEmail, isPlaceholderEmail, hasLogin, NO_LOGIN_LABEL } = await import('../lib/staff-rules');
+  const e = noLoginEmail('A1B2c3!');
+  assert.equal(e, 'nologin-a1b2c3@staff.invalid');
+  assert.equal(isPlaceholderEmail(e), true);
+  assert.equal(isPlaceholderEmail(erasedEmail('u1')), true);
+  assert.equal(isPlaceholderEmail('ada@example.com'), false);
+  assert.equal(hasLogin(e), false);
+  assert.equal(hasLogin(''), false);
+  assert.equal(hasLogin('ada@example.com'), true);
+  assert.equal(NO_LOGIN_LABEL, 'No login');
+});
+
+test('delete confirmation: the email when they have a login, else the employee ID, else the full name', async () => {
+  const { deleteConfirmValue, noLoginEmail } = await import('../lib/staff-rules');
+  assert.deepEqual(deleteConfirmValue({ email: 'ada@example.com', employeeId: 'RFA-1', fullName: 'Ada Obi' }), { value: 'ada@example.com', what: 'email' });
+  assert.equal(deleteConfirmValue({ email: noLoginEmail('x'), employeeId: 'RFA-1', fullName: 'Ada Obi' }).value, 'RFA-1');
+  assert.equal(deleteConfirmValue({ email: noLoginEmail('x'), employeeId: null, fullName: 'Ada Obi' }).value, 'Ada Obi');
+});
+
+test('server: adding staff without a login creates no password and sends no email; a login can be given later', () => {
+  const src = read('lib/actions/users-admin.ts');
+  const create = src.slice(src.indexOf('export async function createStaffMember('), src.indexOf('export async function giveStaffLogin('));
+  assert.match(create, /noLoginEmail\(/);
+  assert.match(create, /if \(giveLogin\)/);
+  const give = src.slice(src.indexOf('export async function giveStaffLogin('));
+  assert.match(give, /authorize\('admin\.users\.manage'/);
+  assert.match(give, /already has a login/i);
+  assert.match(give, /updateMany\(\{ where: \{ id: user\.id, email: user\.email \}/);
+  assert.match(give, /'user\.login_given'/);
+  const resend = src.slice(src.indexOf('export async function resendWelcomeEmail('));
+  assert.match(resend.slice(0, 1500), /hasLogin\(/);
 });
