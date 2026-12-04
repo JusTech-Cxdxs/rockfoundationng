@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { as, expectHealthy, open } from './helpers';
+import { FINANCE_ON, STORE_ON } from './edition';
 
 /**
  * Each role sees its own job (docs/ROLES_AND_ACCESS.md): every dashboard
@@ -20,13 +21,17 @@ const DASHBOARDS: { role: string; tiles: string[]; jobs?: boolean; approvals?: b
   { role: 'security', tiles: ['Vehicles ready to leave'] },
 ];
 
+/** Tiles of an area this edition switches off (money, the parts store) are not shown; Accounts and the Owner see Ready to invoice instead. */
+const OFF_TILES = [...(FINANCE_ON ? [] : ['Payments I recorded this month']), ...(STORE_ON ? [] : ['My parts requests open', 'Parts requests for the Store', 'Parts at or below reorder point'])];
 for (const d of DASHBOARDS) {
+  if (!FINANCE_ON && d.role === 'accounts') d.tiles.push('Ready to invoice');
   test(`dashboard: ${d.role} sees their own numbers`, async ({ page }) => {
     await as(page, d.role);
     await open(page, '/dashboard');
     const numbers = page.locator('[aria-label="My numbers"]');
     await expect(numbers).toBeVisible();
-    for (const t of d.tiles) await expect(numbers.getByText(t, { exact: true }), t).toBeVisible();
+    for (const t of d.tiles.filter((x) => !OFF_TILES.includes(x))) await expect(numbers.getByText(t, { exact: true }), t).toBeVisible();
+    for (const t of OFF_TILES) await expect(numbers.getByText(t, { exact: true }), t).toHaveCount(0);
     await expect(page.locator('#my-jobs')).toHaveCount(d.jobs ? 1 : 0);
     if (d.approvals) await expect(page.getByRole('link', { name: /Open Approvals/ })).toBeVisible();
     else await expect(page.getByRole('link', { name: /Open Approvals/ })).toHaveCount(0);
@@ -77,7 +82,7 @@ test('Front Desk works the Support centre but never its set-up', async ({ page }
 
 test('the Owner sees the whole business and every setting', async ({ page }) => {
   await as(page, 'owner');
-  for (const url of ['/dashboard', '/analytics', '/approvals', '/users', '/roles', '/settings', '/organisation', '/audit-logs', '/recycle-bin', '/integrity', '/inventory/pricing']) {
+  for (const url of ['/dashboard', ...(FINANCE_ON ? ['/analytics'] : ['/workshop/ready-to-invoice']), '/approvals', '/users', '/roles', '/settings', '/organisation', '/audit-logs', '/recycle-bin', '/integrity', ...(STORE_ON ? ['/inventory/pricing'] : [])]) {
     await open(page, url);
     await expect(page, url).not.toHaveURL(/\/access-denied/);
     await expectHealthy(page, url);

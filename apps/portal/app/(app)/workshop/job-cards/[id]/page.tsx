@@ -914,11 +914,11 @@ export default async function JobCardDetailPage({
                 <input type="hidden" name="jobCardId" value={jobCard.id} />
                 <div>
                   <label htmlFor="qb-estimate-no" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">QuickBooks estimate no.</label>
-                  <input id="qb-estimate-no" name="quickbooksEstimateNo" maxLength={40} defaultValue={quickbooks.quickbooksEstimateNo ?? ''} placeholder="e.g. 1042" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
+                  <input id="qb-estimate-no" data-testid="qb-estimate-no" name="quickbooksEstimateNo" maxLength={40} defaultValue={quickbooks.quickbooksEstimateNo ?? ''} placeholder="e.g. 1042" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
                 </div>
                 <div>
                   <label htmlFor="qb-invoice-no" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">QuickBooks invoice no.</label>
-                  <input id="qb-invoice-no" name="quickbooksInvoiceNo" maxLength={40} defaultValue={quickbooks.quickbooksInvoiceNo ?? ''} placeholder="e.g. 2057" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
+                  <input id="qb-invoice-no" data-testid="qb-invoice-no" name="quickbooksInvoiceNo" maxLength={40} defaultValue={quickbooks.quickbooksInvoiceNo ?? ''} placeholder="e.g. 2057" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
                 </div>
                 <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
                   <SubmitButton label="Save QuickBooks numbers" pendingLabel="Saving…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-medium text-white" />
@@ -961,15 +961,15 @@ export default async function JobCardDetailPage({
                   <input type="hidden" name="jobCardId" value={jobCard.id} />
                   <div>
                     <label htmlFor="part-need-name" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Part</label>
-                    <input id="part-need-name" name="name" required minLength={2} maxLength={120} placeholder="e.g. Front brake pads" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
+                    <input id="part-need-name" data-testid="part-need-name" name="name" required minLength={2} maxLength={120} placeholder="e.g. Front brake pads" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
                   </div>
                   <div>
                     <label htmlFor="part-need-qty" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Quantity</label>
-                    <input id="part-need-qty" name="quantity" type="number" min="0.01" step="0.01" max="9999" defaultValue="1" required className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
+                    <input id="part-need-qty" data-testid="part-need-qty" name="quantity" type="number" min="0.01" step="0.01" max="9999" defaultValue="1" required className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
                   </div>
                   <div>
                     <label htmlFor="part-need-note" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Note (optional)</label>
-                    <input id="part-need-note" name="note" maxLength={300} placeholder="e.g. genuine Toyota" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
+                    <input id="part-need-note" data-testid="part-need-note" name="note" maxLength={300} placeholder="e.g. genuine Toyota" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
                   </div>
                   <SubmitButton label="Add part" pendingLabel="Adding…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-medium text-white" />
                 </form>
@@ -1756,19 +1756,23 @@ export default async function JobCardDetailPage({
             {/* Automatic stages — nothing to click; say what moves them on. */}
             {jobCard.status === 'CHECKED_IN' ? (
               <p className="mt-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-xs text-[var(--ejo-text)]">
-                Next: write the estimate → the supervisor checks it (the Owner approves it too when needed) → send it to the customer. The status then moves on by itself.
+                {FINANCE_ON
+                  ? 'Next: write the estimate → the supervisor checks it (the Owner approves it too when needed) → send it to the customer. The status then moves on by itself.'
+                  : 'Next: list the parts this job needs below, then press Start the work. The estimate is written in QuickBooks.'}
               </p>
             ) : null}
             {jobCard.status === 'AWAITING_CUSTOMER_APPROVAL' ? (
               <p className="mt-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-xs text-[var(--ejo-text)]">
-                {minimumDeposit > 0
+                {!FINANCE_ON
+                  ? 'Waiting on the customer. Once they agree, press Start the work.'
+                  : minimumDeposit > 0
                   ? `Moves to In Progress by itself once the customer approves and the ${depositPct}% deposit (${formatNaira(minimumDeposit)}) is recorded under Payments.`
                   : 'Moves to In Progress by itself as soon as the customer approves — by link, in the portal, by phone, or by paying at the counter.'}
               </p>
             ) : null}
             {jobCard.status === 'READY_FOR_COLLECTION' && !pendingCloseRequest ? (
               <p className="mt-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-xs text-[var(--ejo-text)]">
-                {isPaidInFull
+                {isPaidInFull || !FINANCE_ON
                   ? 'Next: request the close below — the Owner approves it, then the vehicle can be checked out.'
                   : credit?.onCredit
                     ? `On credit: ${formatNaira(outstanding)} goes on the invoice${credit.paymentTermsDays ? ` (due in ${credit.paymentTermsDays} days)` : ''}. Request the close below.${credit.withinLimit ? '' : ' It takes the organisation over its credit limit, so only the Owner can close it.'}`

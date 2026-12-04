@@ -6,6 +6,12 @@ import { freshVehicle, resetCustomerAccount } from './db';
 import {
   addLine, jcForm, jobCardReadyForEstimate, jobNumber, managerApprovesEstimate, notifyCustomer, recordPayment, submitEstimate, supervisorApprovesEstimate,
 } from './workflows';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
+
+/** A page only a signed-in customer opens: payments, or (operations-only, no money) their services. */
+const PROTECTED = FINANCE_ON
+  ? { path: '/dashboard/payments', url: /\/customer-portal\/dashboard\/payments/, heading: 'Payments & balances', redirect: '%2Fcustomer-portal%2Fdashboard%2Fpayments' }
+  : { path: '/dashboard/services', url: /\/customer-portal\/dashboard\/services/, heading: 'Every visit, every step', redirect: '%2Fcustomer-portal%2Fdashboard%2Fservices' };
 
 /**
  * The customer portal (apps/website, :3002 in CI), as customers use it:
@@ -25,8 +31,8 @@ test.beforeAll(async ({ request }) => {
 
 test.describe('signing in', () => {
   test('a protected page asks for sign-in; a wrong password is refused; the right one returns to that page', async ({ page }) => {
-    await page.goto(portal('/dashboard/payments'));
-    await expect(page).toHaveURL(/\/customer-portal\?redirect=%2Fcustomer-portal%2Fdashboard%2Fpayments/);
+    await page.goto(portal(PROTECTED.path));
+    await expect(page).toHaveURL(new RegExp(`/customer-portal\\?redirect=${PROTECTED.redirect}`));
     await expect(page.getByRole('heading', { level: 1, name: 'Welcome back' })).toBeVisible();
     await expect(page.getByTestId('customer-sign-in-form').getByRole('link', { name: 'Forgot password?' })).toBeVisible();
 
@@ -35,8 +41,8 @@ test.describe('signing in', () => {
     await expect(page).toHaveURL(/\/customer-portal\?redirect=/);
 
     await submitSignIn(page, PORTAL_CUSTOMER.email, PORTAL_CUSTOMER.password);
-    await afterSignIn(page, /\/customer-portal\/dashboard\/payments/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Payments & balances' })).toBeVisible();
+    await afterSignIn(page, PROTECTED.url);
+    await expect(page.getByRole('heading', { level: 1, name: PROTECTED.heading })).toBeVisible();
   });
 
   test('the overview greets the customer by first name and shows only their own vehicles', async ({ page }) => {
@@ -147,6 +153,8 @@ test.describe('passwords', () => {
 
 test.describe('a Job Card, followed by its customer', () => {
   test.describe.configure({ mode: 'serial' });
+  // The estimate and payment steps; the operations-only customer portal is checked in operations-only.spec.ts.
+  test.skip(!FINANCE_ON, FINANCE_OFF);
   const LINE = `Portal labour ${uniq()}`;
   const S = { plate: '', url: '', id: '', number: '' };
 

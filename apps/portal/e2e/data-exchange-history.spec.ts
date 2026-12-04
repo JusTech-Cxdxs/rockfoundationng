@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { as, uniq, open } from './helpers';
 import { db } from './db';
 import { who } from './people';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
 
 /**
  * Data Exchange: history from the old system feeding EJO's own pages. A
@@ -11,6 +12,8 @@ import { who } from './people';
  * them (nothing deleted; a reload restores them).
  */
 test.describe.configure({ mode: 'serial' });
+// Invoice history, spend and amounts on old job cards: Money's. Without Money the job card history import reads no amount (tests/operations-only.test.ts).
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 const T = uniq().replace(/[^A-Z0-9]/g, '').slice(-6);
 const custNo = `77${T.replace(/\D/g, '7').padEnd(5, '7').slice(0, 5)}`;

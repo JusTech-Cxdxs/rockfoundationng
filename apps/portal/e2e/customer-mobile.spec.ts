@@ -6,6 +6,7 @@ import { freshVehicle } from './db';
 import {
   addLine, jobCardReadyForEstimate, jobNumber, managerApprovesEstimate, notifyCustomer, submitEstimate, supervisorApprovesEstimate,
 } from './workflows';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
 
 /**
  * The customer portal on a small phone (360 × 780, a Redmi 13C): the header
@@ -57,6 +58,7 @@ test('phone: the header shows the full brand, and the main pages fit the screen'
 
 test.describe('a Job Card estimate on a phone', () => {
   test.describe.configure({ mode: 'serial' });
+  test.skip(!FINANCE_ON, FINANCE_OFF);
   const S = { url: '', id: '', number: '' };
 
   test('staff send an estimate with a long line', async ({ page }) => {

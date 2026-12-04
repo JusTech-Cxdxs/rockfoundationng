@@ -145,5 +145,5 @@ test('read-only Store viewers are not offered the Store’s forms', async ({ pag
   // Goods receipts carry delivery costs: refused outright for the workshop floor (docs/ROLES_AND_ACCESS.md).
   await page.goto('/inventory/goods-receipts/new');
   await expect(page).toHaveURL(/\/access-denied/);
-  await expect(page.getByRole('heading', { name: /don.t have access/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Access denied$|don.t have access/ })).toBeVisible();
 });

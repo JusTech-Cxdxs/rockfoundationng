@@ -4,6 +4,7 @@ import { unzipSync, strFromU8 } from 'fflate';
 import { as, uniq, open } from './helpers';
 import { db } from './db';
 import { who } from './people';
+import { STORE_ON, STORE_OFF } from './edition';
 
 /**
  * Exports: any list to Excel or CSV, exactly as it is filtered, for the
@@ -86,6 +87,7 @@ test('CSV of lists whose reader checks who is signed in, block by block (Custome
   await open(page, `/crm?q=${encodeURIComponent(CUSTOMER)}`);
   const customers = csvRows((await exportFromButton(page, 'CSV')).file.toString('utf8'));
   expect(customers.filter((l) => !l.startsWith('"#') && l.includes(CUSTOMER))).toHaveLength(1);
+  if (!STORE_ON) return; // the parts list is the Store's
   await as(page, 'store-keeper');
   await open(page, `/inventory/parts?q=${encodeURIComponent(`EXP-${T}-`)}`);
   const parts = csvRows((await exportFromButton(page, 'CSV')).file.toString('utf8'));
@@ -94,6 +96,7 @@ test('CSV of lists whose reader checks who is signed in, block by block (Custome
 });
 
 test('a long list comes in parts: each a complete file, carrying on exactly where the last stopped', async ({ page }) => {
+  test.skip(!STORE_ON, STORE_OFF); // a list of the Store's suppliers
   await as(page, 'store-keeper');
   await open(page, `/inventory/suppliers?q=${encodeURIComponent(SUPPLIER)}`);
   const first = await exportFromButton(page, 'CSV');

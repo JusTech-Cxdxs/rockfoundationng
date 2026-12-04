@@ -3,6 +3,7 @@ import { who } from './people';
 import { as, open, expectNoUrlError, latestMail, waitOutcome } from './helpers';
 import { freshVehicle } from './db';
 import { addLine, assignTechnician, card, jcForm, jobNumber, openJobCard, submitEstimate, supervisorApprovesEstimate } from './workflows';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
 
 /**
  * The "no" paths of a Job Card: a supervisor turns it down (with a reason)
@@ -88,6 +89,7 @@ test('a technician turns the assignment down; it is reassigned and accepted', as
 });
 
 test('the Owner sends the estimate back for changes; the supervisor fixes and re-approves', async ({ page }) => {
+  test.skip(!FINANCE_ON, FINANCE_OFF);
   await as(page, 'workshop-supervisor');
   await open(page, S.url);
   await addLine(page, { type: 'LABOUR', description: 'Wheel alignment', price: 12000 });

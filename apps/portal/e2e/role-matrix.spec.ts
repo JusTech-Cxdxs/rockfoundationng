@@ -74,7 +74,7 @@ for (const acct of ACCOUNTS) {
       if (forbidden[0]) {
         await gotoSettled(page, forbidden[0].url);
         await expect(page, forbidden[0].url).toHaveURL(/\/access-denied/);
-        await expect(page.getByRole('heading', { name: /don.t have access/ })).toBeVisible();
+        await expect(page.getByRole('heading', { name: /^Access denied$|don.t have access/ })).toBeVisible();
       }
       // Every one of them over HTTP with the same session (fast): the server
       // answers with the redirect to Access denied and never the page.

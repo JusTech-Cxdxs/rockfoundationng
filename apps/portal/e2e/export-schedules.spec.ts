@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { as, open } from './helpers';
 import { db } from './db';
 import { who } from './people';
+import { STORE_ON } from './edition';
 
 /**
  * A4c3 — scheduled exports, end to end: the Store Keeper repeats an export
@@ -18,12 +19,12 @@ const STAMP = String(Date.now()).slice(-8);
 const today = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
 const yesterday = new Date(Date.now() + 3_600_000 - 86_400_000).toISOString().slice(0, 10);
 const ids = { owner: '', org: '', exportId: '', schedule: '', orphan: '' };
-const params = { q: `No supplier is called ${STAMP}` };
-/** Whose export is repeated, and of which list. */
-const OWNER = 'store-keeper';
-const KIND = { key: 'suppliers', label: 'Suppliers' };
+/** Whose export is repeated, and of which list: the Store Keeper's suppliers, or (store switched off) Front Desk's imports. */
+const OWNER = STORE_ON ? 'store-keeper' : 'front-desk';
+const KIND = STORE_ON ? { key: 'suppliers', label: 'Suppliers' } : { key: 'imports', label: 'Imports' };
+const params = { q: `Nothing is called ${STAMP}` };
 
-test(`the Store Keeper repeats an export of theirs every Monday`, async ({ page }) => {
+test(`${OWNER} repeats an export of theirs every Monday`, async ({ page }) => {
   const u = await db().user.findUniqueOrThrow({ where: { email: who(OWNER).email }, select: { id: true, organisationId: true } });
   ids.owner = u.id; ids.org = u.organisationId!;
   ids.exportId = (await db().exportJob.create({ data: { organisationId: ids.org, number: `EXP-E2E-${STAMP}`, kind: KIND.key, format: 'csv', params, summary: `Search: ${params.q}`, createdById: u.id, expiresAt: new Date(Date.now() + 86_400_000) }, select: { id: true } })).id;

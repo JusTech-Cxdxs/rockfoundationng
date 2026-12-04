@@ -1,6 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { E2E_PASSWORD, MASTER, who } from './people';
 import { as, open, signIn } from './helpers';
+import { FINANCE_ON, STORE_ON, STORE_OFF } from './edition';
 
 /**
  * What each of the seven roles is shown in the menu, and that typing an
@@ -17,6 +18,15 @@ const CASES: { role: string; sees: string[]; hidden: string[]; refused: string[]
   { role: 'security', sees: ['Gate'], hidden: ['Workshop', 'Customers', 'Parts store', 'Staff', 'Business Analytics'], refused: ['/workshop', '/crm', '/inventory', '/users'] },
 ];
 
+// Menu entries of an area this edition switches off are never shown (and their addresses are refused for everyone).
+const OFF_LINKS = [...(STORE_ON ? [] : ['Parts store']), ...(FINANCE_ON ? [] : ['Business Analytics'])];
+for (const c of CASES) {
+  c.sees = c.sees.filter((x) => !OFF_LINKS.includes(x));
+  c.hidden = [...new Set([...c.hidden, ...OFF_LINKS])];
+  // Operations-only Accounts: the Job Cards and Ready to invoice, not the customers.
+  if (!FINANCE_ON && c.role === 'accounts') { c.sees = c.sees.filter((x) => x !== 'Customers'); c.hidden.push('Customers'); }
+}
+
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
 
 for (const c of CASES) {
@@ -27,12 +37,13 @@ for (const c of CASES) {
     for (const url of c.refused) {
       await page.goto(url);
       await expect(page, url).toHaveURL(/\/access-denied/);
-      await expect(page.getByRole('heading', { name: /don.t have access/ })).toBeVisible();
+      await expect(page.getByRole('heading', { name: /^Access denied$|don.t have access/ })).toBeVisible();
     }
   });
 }
 
 test('only the Owner sees cost prices: the Store Keeper is refused the pricing page', async ({ page }) => {
+  test.skip(!STORE_ON, STORE_OFF);
   await as(page, 'store-keeper');
   await page.goto('/inventory/pricing');
   await expect(page).toHaveURL(/\/access-denied/);

@@ -48,6 +48,10 @@ While they are off:
     by the job's technician or supervisor.
   - *QuickBooks estimate no.* and *QuickBooks invoice no.*: entered and
     seen only by Accounts and the Owner.
+- **Imports carry no amount.** The open job cards and job card history
+  files are still loaded, but their amount columns (labour, parts, totals,
+  deposits) are not offered, read or loaded, so no estimate or payment is
+  created from a file.
 - **Ready to invoice** (Workshop → Ready to invoice): Accounts' list of
   finished Job Cards with no QuickBooks invoice number yet. Job Card number,
   customer, vehicle and date finished; never an amount.

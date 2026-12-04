@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { as, open } from './helpers';
 import { db, freshVehicle } from './db';
 import { CUSTOMER, ORGANISATION_SLUG } from './people';
+import { STORE_ON, STORE_OFF } from './edition';
 
 /**
  * Who sees what, end to end in the browser:
@@ -51,6 +52,8 @@ test.describe('a technician sees only their own jobs', () => {
 
 test.describe('the Store Keeper switched off: Front Desk covers the store', () => {
   test.describe.configure({ mode: 'serial' });
+  // The store itself is switched off in this edition: there is nothing for anyone to cover.
+  test.skip(!STORE_ON, STORE_OFF);
   const card = (page: Page) => page.getByTestId('optional-role-store-keeper');
 
   test('switched off: Front Desk records counter sales and stock counts; the Store Keeper gets nothing from the role', async ({ page }) => {

@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { as, open } from './helpers';
 import { db } from './db';
 import { WORKSHOP_BRANCH } from './people';
+import { FINANCE_ON, STORE_ON } from './edition';
 
 /**
  * P9 — the cut-over checklist: every branch with how far it has come; a
@@ -15,7 +16,10 @@ import { WORKSHOP_BRANCH } from './people';
 test.describe.configure({ mode: 'serial' });
 
 // The workshop's steps in this edition: the Store's three only while it is on.
-const STEPS = ['staff', 'customers', 'vehicles', 'suppliers', 'parts', 'stock', 'invoices', 'jobs', 'openJobs'];
+// The steps of this edition: the Store's and Money's files only when they are switched on.
+const STEPS = ['staff', 'customers', 'vehicles', ...(STORE_ON ? ['suppliers', 'parts', 'stock'] : []), ...(FINANCE_ON ? ['invoices'] : []), 'jobs', 'openJobs'];
+// The step this test marks "not needed": invoice history, or (operations-only) job card history.
+const STEP = FINANCE_ON ? { entity: 'invoices', plural: 'invoices', label: 'Invoice history' } : { entity: 'jobs', plural: 'past job cards', label: 'Job card history' };
 
 test('the Administrator: the workshop’s checklist in order, a step marked not needed with its reason and needed again, the sign-off waiting', async ({ page }) => {
   const workshop = await db().branch.findFirstOrThrow({ where: { name: WORKSHOP_BRANCH }, select: { id: true } });
@@ -29,19 +33,19 @@ test('the Administrator: the workshop’s checklist in order, a step marked not 
   await expect(page.getByTestId('cutover-step')).toHaveCount(STEPS.length);
   expect(await page.getByTestId('cutover-step').evaluateAll((els) => els.map((e) => e.getAttribute('data-entity')))).toEqual(STEPS);
 
-  const invoices = page.locator('[data-testid="cutover-step"][data-entity="invoices"]');
+  const invoices = page.locator(`[data-testid="cutover-step"][data-entity="${STEP.entity}"]`);
   const before = await invoices.getAttribute('data-state');
-  test.skip(before === 'DONE' || before === 'AWAITING_FINANCE' || before === 'AWAITING_APPROVAL' || before === 'IN_PROGRESS', 'invoice history is loaded or under way on this database');
+  test.skip(before === 'DONE' || before === 'AWAITING_FINANCE' || before === 'AWAITING_APPROVAL' || before === 'IN_PROGRESS', `${STEP.label} is loaded or under way on this database`);
   if (before === 'NOT_NEEDED') { await invoices.getByRole('button', { name: 'Needed after all' }).click(); await expect(invoices).not.toHaveAttribute('data-state', 'NOT_NEEDED'); }
   await invoices.getByRole('button', { name: 'Not needed here' }).click();
-  await invoices.getByLabel(/Why does this branch have no invoices/).fill('n/a');
+  await invoices.getByLabel(new RegExp(`Why does this branch have no ${STEP.plural}`)).fill('n/a');
   await invoices.getByRole('button', { name: 'Mark as not needed' }).click();
   await expect(invoices.getByRole('alert')).toContainText('Say why this branch has none');
-  await invoices.getByLabel(/Why does this branch have no invoices/).fill('No invoices from before EJO');
+  await invoices.getByLabel(new RegExp(`Why does this branch have no ${STEP.plural}`)).fill(`No ${STEP.plural} from before EJO`);
   await invoices.getByRole('button', { name: 'Mark as not needed' }).click();
   await expect(invoices).toHaveAttribute('data-state', 'NOT_NEEDED');
-  await expect(invoices).toContainText('Not needed: “No invoices from before EJO”');
-  await expect(page.getByText(/Marked not needed: Invoice history/).first()).toBeVisible();
+  await expect(invoices).toContainText(`Not needed: “No ${STEP.plural} from before EJO”`);
+  await expect(page.getByText(new RegExp(`Marked not needed: ${STEP.label}`)).first()).toBeVisible();
   expect(await db().auditLog.count({ where: { entityType: 'BranchCutover', entityId: workshop.id, action: 'data_exchange.cutover_step_not_needed' } })).toBeGreaterThan(0);
   // The sign-off waits for every step.
   const signOff = page.getByRole('button', { name: `Sign off ${WORKSHOP_BRANCH} as cut over` });

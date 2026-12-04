@@ -4,6 +4,7 @@ import { as, bellText, signIn, signOut, latestMail, linkIn, uniq, urlOrExplain }
 import { WEB, customerSignedIn, portal, submitSignIn, websiteUp } from './customer';
 import { db, resetCustomerAccount } from './db';
 import { publishBroadcast } from './workflows';
+import { FINANCE_ON } from './edition';
 
 /**
  * Customers (CRM): the hub, the customer 360 page, registering (primary
@@ -175,7 +176,9 @@ test.describe('Ada, a long-standing customer', () => {
     await signIn(page, who('front-desk').email, E2E_PASSWORD);
     await expect(page.getByRole('navigation', { name: 'Main' }).getByRole('link', { name: 'Customers', exact: true })).toBeVisible();
     await openAda(page);
-    await expect(page.getByText('Lifetime spend')).toBeVisible();
+    // Money switched off (operations-only): visits, never an amount.
+    if (FINANCE_ON) await expect(page.getByText('Lifetime spend')).toBeVisible();
+    else { await expect(page.getByText('Visits').first()).toBeVisible(); await expect(page.getByText('Lifetime spend')).toHaveCount(0); }
     await page.getByRole('navigation', { name: 'Customer sections' }).getByRole('link', { name: /Vehicles/ }).click();
     await expect(page.getByText('E2E-001-AA').first()).toBeVisible();
     await expect(page.getByText('E2E-002-BB').first()).toBeVisible();

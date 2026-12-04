@@ -3,6 +3,7 @@ import { CUSTOMER, SUPERMANAGER } from './people';
 import { as, open, expectHealthy, noSidewaysScroll } from './helpers';
 import { db, freshVehicle } from './db';
 import { addLine, assignTechnician, card, jcForm, notifyCustomer, openJobCard, recordPayment, submitEstimate, supervisorApproves, technicianAccepts, revealSideForm } from './workflows';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
 
 /**
  * Phone layout regressions the owner reported, on a small Android phone
@@ -76,6 +77,7 @@ test('header: the full logo fits beside search, bell and account', async ({ page
 });
 
 test('estimate on a phone: lines are added on the phone and each line reads without overlap', async ({ page }) => {
+  test.skip(!FINANCE_ON, FINANCE_OFF);
   S.plate = (await freshVehicle('MOB')).plate;
   await as(page, 'front-desk');
   S.url = await openJobCard(page, { plate: S.plate, supervisor: SUPERMANAGER, complaint: 'AC not cooling and an oil leak under the engine' });
@@ -137,6 +139,7 @@ test('opening a Job Card on a phone: the form fits and nothing overlaps', async 
 });
 
 test('approving the estimate and recording a payment on a phone', async ({ page }) => {
+  test.skip(!FINANCE_ON, FINANCE_OFF);
   test.skip(!S.url, 'needs the Job Card from the estimate test');
   // The job's supervisor also holds the Owner role: checking the estimate is its final approval too.
   await as(page, SUPERMANAGER);

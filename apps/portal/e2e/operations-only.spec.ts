@@ -295,8 +295,11 @@ test('old money records stay in the database and never show (hide, do not destro
     const body = (await page.locator('body').textContent()) ?? '';
     expect(body).not.toMatch(AMOUNT);
     expect(body).not.toMatch(FIGURES);
-    const inv = await page.goto(portal(`/dashboard/services/jc/${id}/invoice`));
-    expect(inv?.status()).toBe(404);
+    // The invoice page is simply not there: "We couldn't find that", with no invoice number or amount.
+    await page.goto(portal(`/dashboard/services/jc/${id}/invoice`));
+    await expect(page.getByRole('heading', { name: 'We couldn’t find that' })).toBeVisible();
+    await expect(page.locator('body')).not.toContainText(`INV-OLD-${tag}`);
+    await expect(page.locator('body')).not.toContainText(FIGURES);
   }
 
   // Nothing was deleted.
