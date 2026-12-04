@@ -48,7 +48,7 @@ test.beforeAll(async () => {
       organisationId: tech.organisationId, branchId: tech.branchId, departmentId: tech.departmentId, isActive: false, emailVerified: true,
       roles: { create: tech.roles.map((r) => ({ roleId: r.roleId })) },
       employeeProfile: { create: { jobTitle: 'Technician', emergencyContactName: 'Ngozi Leaver', emergencyContactRelationship: 'Sister', emergencyContactPhone: '0800 000 0001' } },
-      accounts: { create: { accountId: 'bayo', providerId: 'credential', password: 'not-a-real-hash' } },
+      accounts: { create: { accountId: `bayo-${stamp}`, providerId: 'credential', password: 'not-a-real-hash' } },
     },
     select: { id: true },
   });
@@ -99,7 +99,7 @@ test('the platform administrator deletes the leaver to the Recycle bin from Staf
 test('the Owner sees the leaver in the bin but no "Delete permanently", and a form sent anyway is refused', async ({ page, browser }) => {
   await as(page, 'owner');
   await open(page, `/recycle-bin?q=${encodeURIComponent(LEAVER.employeeId)}`);
-  const row = binRow(page, LEAVER.name);
+  const row = binRow(page, LEAVER.employeeId);
   await expect(row).toBeVisible();
   await expect(row.getByRole('button', { name: 'Restore' })).toBeVisible();
   await expect(row.getByText('Delete permanently')).toHaveCount(0);
@@ -108,7 +108,7 @@ test('the Owner sees the leaver in the bin but no "Delete permanently", and a fo
   // The platform administrator's form, sent with the Owner signed in.
   await asMaster(page);
   await open(page, `/recycle-bin?q=${encodeURIComponent(LEAVER.employeeId)}`);
-  const mine = binRow(page, LEAVER.name);
+  const mine = binRow(page, LEAVER.employeeId);
   await mine.locator('summary', { hasText: 'Delete permanently' }).click();
   await mine.getByLabel('Reason for deleting permanently').fill('Trying as the Owner');
   await mine.getByLabel(/To confirm, type their email/).fill(LEAVER.email);
@@ -116,7 +116,7 @@ test('the Owner sees the leaver in the bin but no "Delete permanently", and a fo
   await page.context().addCookies(await ownerCookies(browser));
   await mine.getByRole('button', { name: 'Delete permanently' }).click();
   await page.waitForURL((u) => u.searchParams.has('error'));
-  await expect(page.getByRole('alert')).toContainText('Access denied. Only the platform administrator can delete a staff member permanently.');
+  await expect(page.getByRole('alert').filter({ hasText: 'Access denied. Only the platform administrator can delete a staff member permanently.' })).toBeVisible();
   const still = await db().user.findUniqueOrThrow({ where: { id: S.userId }, select: { email: true, phone: true } });
   expect(still.email, 'nothing was erased').toBe(LEAVER.email);
   expect(still.phone).toBe('0800 000 0000');
@@ -131,7 +131,7 @@ test('the Platform support account can never be deleted', async ({ page }) => {
   await row.getByLabel(/To confirm, type their email/).fill(PROTECTED.email);
   await row.getByRole('button', { name: 'Delete permanently' }).click();
   await page.waitForURL((u) => u.searchParams.has('error'));
-  await expect(page.getByRole('alert')).toContainText('The Platform support account can never be deleted.');
+  await expect(page.getByRole('alert').filter({ hasText: 'The Platform support account can never be deleted.' })).toBeVisible();
   const p = await db().user.findUniqueOrThrow({ where: { id: S.protectedId }, select: { email: true } });
   expect(p.email).toBe(PROTECTED.email);
 });
@@ -139,17 +139,17 @@ test('the Platform support account can never be deleted', async ({ page }) => {
 test('delete permanently: a wrong email is refused, then the right one erases the personal details', async ({ page }) => {
   await asMaster(page);
   await open(page, `/recycle-bin?q=${encodeURIComponent(LEAVER.employeeId)}`);
-  let row = binRow(page, LEAVER.name);
+  let row = binRow(page, LEAVER.employeeId);
   await row.locator('summary', { hasText: 'Delete permanently' }).click();
   await expect(row.getByText('This cannot be undone.')).toBeVisible();
   await row.getByLabel('Reason for deleting permanently').fill('Left the company; asked for details to be removed');
   await row.getByLabel(/To confirm, type their email/).fill('someone.else@e2e.test');
   await row.getByRole('button', { name: 'Delete permanently' }).click();
   await page.waitForURL((u) => u.searchParams.has('error'));
-  await expect(page.getByRole('alert')).toContainText(`Type the email exactly (${LEAVER.email}) to confirm.`);
+  await expect(page.getByRole('alert').filter({ hasText: `Type the email exactly (${LEAVER.email}) to confirm.` })).toBeVisible();
 
   // The confirmation is open again for the right email.
-  row = binRow(page, LEAVER.name);
+  row = binRow(page, LEAVER.employeeId);
   await expect(row.getByText('This cannot be undone.')).toBeVisible();
   await row.getByLabel('Reason for deleting permanently').fill('Left the company; asked for details to be removed');
   await row.getByLabel(/To confirm, type their email/).fill(LEAVER.email.toUpperCase());
@@ -182,7 +182,7 @@ test('delete permanently: a wrong email is refused, then the right one erases th
 
   // Once only: the button is gone.
   await open(page, `/recycle-bin?state=all&q=${encodeURIComponent(LEAVER.employeeId)}`);
-  await expect(binRow(page, LEAVER.name).getByText('Delete permanently', { exact: true })).toHaveCount(0);
+  await expect(binRow(page, LEAVER.employeeId).getByText('Delete permanently', { exact: true })).toHaveCount(0);
 });
 
 test('afterwards: the leaver cannot sign in, and the past job card still shows their name and employee ID', async ({ page }) => {
@@ -198,6 +198,6 @@ test('afterwards: the leaver cannot sign in, and the past job card still shows t
   await expect(page.getByText(LEAVER.name).first()).toBeVisible();
   // The Owner's bin shows who deleted them: the platform team, by its workshop name.
   await open(page, `/recycle-bin?state=all&q=${encodeURIComponent(LEAVER.employeeId)}`);
-  await expect(binRow(page, LEAVER.name)).toContainText('Deleted permanently by Platform support');
-  await expect(binRow(page, LEAVER.name)).not.toContainText(LEAVER.email);
+  await expect(binRow(page, LEAVER.employeeId)).toContainText('Deleted permanently by Platform support');
+  await expect(binRow(page, LEAVER.employeeId)).not.toContainText(LEAVER.email);
 });
