@@ -300,9 +300,10 @@ test('old money records stay in the database and never show (hide, do not destro
     const body = (await page.locator('body').textContent()) ?? '';
     expect(body).not.toMatch(AMOUNT);
     expect(body).not.toMatch(FIGURES);
-    // The invoice page is simply not there: "We couldn't find that", with no invoice number or amount.
-    await page.goto(portal(`/dashboard/services/jc/${id}/invoice`));
-    await expect(page.getByRole('heading', { name: 'We couldn’t find that' })).toBeVisible();
+    // The invoice page is simply not there: a real 404 ("Page not found"), with no invoice number or amount.
+    const res = await page.goto(portal(`/dashboard/services/jc/${id}/invoice`));
+    expect(res?.status()).toBe(404);
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
     await expect(page.locator('body')).not.toContainText(`INV-OLD-${tag}`);
     await expect(page.locator('body')).not.toContainText(FIGURES);
   }
@@ -369,6 +370,9 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
   const covered = audit.filter((a) => a.metadata && typeof a.metadata === 'object' && 'onBehalf' in (a.metadata as object));
   expect(covered.map((a) => a.action)).toEqual(expect.arrayContaining(['job_card.approved', 'job_card.technician_assigned', 'assignment.accepted', 'job_card.status_updated']));
   await open(page, url);
+  // The history shows the latest entries first; open it all.
+  const more = page.getByText(/Show all \d+ entries/);
+  if (await more.count()) await more.first().click();
   await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Technician');
   await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Workshop Supervisor');
   await expect(page.locator('main')).toContainText('supervisor at the dealer today');
