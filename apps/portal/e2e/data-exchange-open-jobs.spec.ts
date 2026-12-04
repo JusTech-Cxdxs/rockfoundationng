@@ -59,7 +59,7 @@ test('the file: refusals, the totals, approval and load — live job cards at th
   }
   const tech = await db().user.findUniqueOrThrow({ where: { email: who('technician').email }, select: { id: true, employeeId: true, fullName: true } });
   const part = await db().part.findFirst({ where: { branchId }, select: { partNumber: true, name: true, id: true } });
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   importUrl = await upload(page, `open-jobs-${T}.csv`, csv([
     ['Job number', 'Customer number', 'Chassis number (VIN)', 'Plate number', 'Opened on', 'Stage', 'Mileage at check-in (km)', 'Complaint / work requested', 'Findings so far', 'Technician', 'Labour', 'Parts', 'Estimate approved', 'Parts issued', 'Paid', 'Payment method', 'Receipt', 'Branch'],
     [jobNo(1), custNo(0), vin(1), '', '30/10/2026', 'Checked in', '21000', 'Carry out service', '', '', '', '', '', '', '', '', '', WORKSHOP_BRANCH],

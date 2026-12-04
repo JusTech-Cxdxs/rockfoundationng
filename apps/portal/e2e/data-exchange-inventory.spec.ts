@@ -40,7 +40,7 @@ async function upload(page: Page, entity: string, name: string, body: string, op
 }
 
 async function approveAndLoad(page: Page, url: string) {
-  // The Owner approves what Front Desk prepared (never both on the same import).
+  // The Owner approves what the Administrator prepared (never both on the same import).
   await as(page, 'owner');
   await open(page, url);
   await page.getByRole('button', { name: 'Approve' }).click();
@@ -51,7 +51,7 @@ async function approveAndLoad(page: Page, url: string) {
 let stockUrl = '';
 
 test('suppliers from the old vendor list: the Owner approves; the Suppliers page lists them', async ({ page }) => {
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   const url = await upload(page, 'suppliers', `vendors-${T}.csv`, csv([
     ['Supplier number (old system)', 'Name', 'Name, second line', 'Phone', 'Email'],
     [`00${D}1`, `Ota Parts ${T}`, 'Limited', '+234 1 270 1000', `parts.${T.toLowerCase()}@example.com`],
@@ -67,7 +67,7 @@ test('suppliers from the old vendor list: the Owner approves; the Suppliers page
 
 test('parts from the old parts list: units translated, batch parts, an alternative unit; the list pages', async ({ page }) => {
   const branchId = await storeBranchId();
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   const url = await upload(page, 'parts', `material-master-${T}.csv`, csv([
     ['Part number', 'Description', 'Category', 'Base unit', 'Tracking', 'Selling price (₦)', 'Reorder point', 'Alternative unit', 'Base units in the alternative unit'],
     [pn(1), `Brake pad set ${T}`, 'BRAKES', 'ST', '', '45000', '4', '', ''],
@@ -94,7 +94,7 @@ test('parts from the old parts list: units translated, batch parts, an alternati
 
 test('opening stock: totals before approval, an opening-balance receipt at the cut-over date, the value Accounts confirms', async ({ page }) => {
   const branchId = await storeBranchId();
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   stockUrl = await upload(page, 'stock', `opening-stock-${T}.csv`, csv([
     ['Part number', 'Quantity on hand', 'Unit', 'Stock value (₦)', 'Unit cost (₦)', 'Batch', 'Storage location'],
     [pn(1), 12, 'ST', '540,000.00', '45000', '', '0001'],

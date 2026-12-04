@@ -36,7 +36,7 @@ test('the staff file: refusals and the totals; the Owner approves; accounts swit
   const manager = await db().user.findUniqueOrThrow({ where: { email: who('owner').email }, select: { branch: { select: { id: true, name: true } } } });
   const branch = manager.branch!;
   const dept = await db().department.findFirstOrThrow({ where: { branchId: branch.id, slug: 'mechanical' }, select: { id: true, name: true } });
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   importUrl = await upload(page, csv([
     ['Personnel number', 'Full name', 'Work email', 'Employee ID', 'Branch', 'Department', 'Roles'],
     [`0001${D}1`, `Ada Import ${T}`, mail(1), `P7-${D}-1`, branch.name, dept.name, 'Technician'],
@@ -122,7 +122,7 @@ test('the Owner sends the invitations; each person gets the welcome once, sets a
 
 test('undo: everyone invited stays (reported); a second import of one not yet invited goes to the Recycle bin and restores switched off', async ({ page }) => {
   const manager = await db().user.findUniqueOrThrow({ where: { email: who('owner').email }, select: { branch: { select: { name: true } } } });
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   const second = await upload(page, csv([['Full name', 'Work email', 'Branch', 'Roles'], [`Dayo Import ${T}`, mail(10), manager.branch!.name, 'Technician']]));
   await page.getByRole('button', { name: /Send for approval/ }).click();
   await as(page, 'owner');

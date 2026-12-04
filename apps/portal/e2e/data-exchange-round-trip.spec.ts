@@ -21,7 +21,7 @@ const ids: { a: string; b: string } = { a: '', b: '' };
 let url = '';
 
 async function upload(page: Page, body: string) {
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   await open(page, '/data-exchange/new?entity=customers');
   await expect(page.locator('#import-file')).toHaveCount(1);
   await page.locator('#import-file').setInputFiles({ name: `customers-edited-${STAMP}.csv`, mimeType: 'text/csv', buffer: Buffer.from(body) });

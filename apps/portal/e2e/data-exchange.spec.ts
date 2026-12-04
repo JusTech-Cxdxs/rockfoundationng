@@ -74,7 +74,7 @@ let customersUrl = '';
 let vehiclesUrl = '';
 
 test('customers from an old system’s export: columns match themselves, the check rejects what is wrong, nothing live changes yet', async ({ page }) => {
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   customersUrl = await startImport(page, 'customers', { name: `old-customers-${T}.csv`, mimeType: 'text/csv', buffer: Buffer.from(customersCsv()) });
   // The column names were matched on upload.
   await expect(page.locator('#map-externalId')).toHaveValue('0');
@@ -99,7 +99,7 @@ test('customers from an old system’s export: columns match themselves, the che
   expect(text).not.toContain(MUSA);
   await page.getByRole('button', { name: /Send for approval/ }).click();
   await expect(page.getByRole('heading', { name: 'Approval' })).toBeVisible();
-  // Front Desk prepares; it does not approve.
+  // The Administrator prepares; it does not approve.
   await expect(page.getByText(/the person who prepared an import cannot approve it/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Approve' })).toHaveCount(0);
 });
@@ -128,7 +128,7 @@ test('Security cannot open Data Exchange; the Owner approves, it loads, and the 
 });
 
 test('the same file again adds nothing twice', async ({ page }) => {
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   await startImport(page, 'customers', { name: `old-customers-${T}-again.csv`, mimeType: 'text/csv', buffer: Buffer.from(customersCsv()) });
   await expect(page.getByText(/The same file was imported before as IMP-/)).toBeVisible();
   await checkFile(page);
@@ -140,7 +140,7 @@ test('the same file again adds nothing twice', async ({ page }) => {
 });
 
 test('vehicles from an Excel workbook link to their customers; an unknown customer is rejected', async ({ page }) => {
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   vehiclesUrl = await startImport(page, 'vehicles', { name: `vehicles-${T}.xlsx`, mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: vehiclesXlsx() });
   await checkFile(page);
   await expect(page.getByText('The customer was not found. Import the customers file first, or check the customer number, email or phone.')).toBeVisible();
@@ -184,7 +184,7 @@ test('undo moves exactly what each import added to the Recycle bin (vehicles fir
 });
 
 test('templates download as Excel (with instructions) and CSV', async ({ page }) => {
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   const xlsx = await page.request.get('/data-exchange/templates/customers');
   expect(xlsx.status()).toBe(200);
   expect(xlsx.headers()['content-type']).toContain('spreadsheetml');

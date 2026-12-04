@@ -45,7 +45,7 @@ test('the administrator sets how long finished imports keep their file; the hub 
 });
 
 test('a finished import: released early by an approver; outcomes and rejected rows are kept', async ({ page }) => {
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   await open(page, '/data-exchange/new?entity=customers');
   await expect(page.locator('#import-file')).toHaveCount(1);
   await page.locator('#import-file').setInputFiles({ name: `staged-${T}.csv`, mimeType: 'text/csv', buffer: Buffer.from(csv) });
@@ -85,7 +85,7 @@ test('after release, undo still works and the file cannot be reopened', async ({
   await open(page, url);
   await page.getByRole('button', { name: 'Undo this import' }).click();
   await expect(page.getByRole('heading', { name: 'Undone' })).toBeVisible({ timeout: 60_000 });
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   await open(page, url);
   await expect(page.getByRole('button', { name: /Reopen: check and load this file again/ })).toHaveCount(0);
   await expect(page.getByText('Its staged file was released, so to load it again, start a new import with the same file.')).toBeVisible();

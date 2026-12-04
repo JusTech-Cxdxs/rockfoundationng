@@ -58,7 +58,7 @@ test('the Administrator: the workshop’s checklist in order, a step marked not 
 
 test('someone who only prepares files sees the checklist but cannot mark it; a branch of nowhere is not found', async ({ page }) => {
   const workshop = await db().branch.findFirstOrThrow({ where: { name: WORKSHOP_BRANCH }, select: { id: true } });
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   await open(page, `/data-exchange/cutover/${workshop.id}`);
   await expect(page.getByTestId('cutover-step')).toHaveCount(STEPS.length);
   await expect(page.getByRole('button', { name: 'Not needed here' })).toHaveCount(0);
