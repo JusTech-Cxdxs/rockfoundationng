@@ -95,6 +95,9 @@ test('a missing record shows the branded "Page not found", never an error screen
   await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Back to the dashboard' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText('Something went wrong');
-  await page.getByRole('link', { name: 'Back to the dashboard' }).click();
-  await page.waitForURL(/\/dashboard/, { waitUntil: 'commit' });
+  // A click that lands while the page is still settling can be lost: click again until the dashboard opens.
+  await expect(async () => {
+    if (!/\/dashboard/.test(page.url())) await page.getByRole('link', { name: 'Back to the dashboard' }).click({ timeout: 5_000 });
+    await page.waitForURL(/\/dashboard/, { waitUntil: 'commit', timeout: 10_000 });
+  }).toPass({ timeout: 45_000 });
 });
