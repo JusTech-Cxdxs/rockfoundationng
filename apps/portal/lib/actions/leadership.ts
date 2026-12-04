@@ -141,7 +141,8 @@ export type ItPulse = {
 
 /** IT's overview: people and sign-ins, errors, access changes, scheduled jobs, database version, Enyo and mailboxes. */
 export async function getItPulse(): Promise<ItPulse> {
-  await authorize('audit.view', undefined, 'getItPulse', 'This overview is for IT and administrators.');
+  // The IT control room's people (the Owner / GMD, the platform account) and those who read the audit trail.
+  if (!(await allows('it.control_room.view'))) await authorize('audit.view', undefined, 'getItPulse', 'This overview is for IT and administrators.');
   const [org, viewer] = await Promise.all([myOrganisationId(), getPrincipal()]);
   const o = org ?? '__none__';
   const now = Date.now();
