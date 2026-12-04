@@ -341,7 +341,7 @@ async function main(): Promise<void> {
     say(`${SETUP_ORG_NAME} is ${r.organisation.created ? 'set up' : 'complete (only what was missing was added)'}.`);
     say(`  Organisation       ${SETUP_ORG_NAME} (${SETUP_ORG_SLUG})${r.organisation.created ? '' : ', already there'}`);
     say(`  Optional roles on  ${r.organisation.optionalRoles.join(', ') || 'none'} (Owner/GMD, Administrator and Front Desk are always on)`);
-    say(`  Branch             ${r.branch.name}${r.branch.created ? '' : ', already there'} (${r.departments} department${r.departments === 1 ? '' : 's'} added)`);
+    say(`  Workshop           ${r.branch.name}${r.branch.created ? '' : ', already there'} (${r.departments} department${r.departments === 1 ? '' : 's'} added)`);
     say(`  Roles added        ${r.rolesCreated}`);
     say(`  Owner              ${r.owner.name} <${p.ownerEmail}>, employee ID ${r.owner.employeeId ?? 'none'}${r.owner.created ? '' : ', already there'}`);
     if (r.platform) say(`  Platform support   ${r.platform.name} <${r.platform.email}>, shown to the workshop as "${PLATFORM_SUPPORT_LABEL}"${r.platform.created ? '' : ', already there'}`);
