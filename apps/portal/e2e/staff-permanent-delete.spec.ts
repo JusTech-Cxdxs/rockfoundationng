@@ -109,7 +109,7 @@ test('the Owner sees the leaver in the bin but no "Delete permanently", and a fo
   await asMaster(page);
   await open(page, `/recycle-bin?q=${encodeURIComponent(LEAVER.employeeId)}`);
   const mine = binRow(page, LEAVER.name);
-  await mine.getByText('Delete permanently').click();
+  await mine.locator('summary', { hasText: 'Delete permanently' }).click();
   await mine.getByLabel('Reason for deleting permanently').fill('Trying as the Owner');
   await mine.getByLabel(/To confirm, type their email/).fill(LEAVER.email);
   await page.context().clearCookies();
@@ -126,7 +126,7 @@ test('the Platform support account can never be deleted', async ({ page }) => {
   await asMaster(page);
   await open(page, `/recycle-bin?q=${encodeURIComponent(PROTECTED.name)}`);
   const row = binRow(page, PROTECTED.name);
-  await row.getByText('Delete permanently').click();
+  await row.locator('summary', { hasText: 'Delete permanently' }).click();
   await row.getByLabel('Reason for deleting permanently').fill('Checking the protection');
   await row.getByLabel(/To confirm, type their email/).fill(PROTECTED.email);
   await row.getByRole('button', { name: 'Delete permanently' }).click();
@@ -140,7 +140,7 @@ test('delete permanently: a wrong email is refused, then the right one erases th
   await asMaster(page);
   await open(page, `/recycle-bin?q=${encodeURIComponent(LEAVER.employeeId)}`);
   let row = binRow(page, LEAVER.name);
-  await row.getByText('Delete permanently').click();
+  await row.locator('summary', { hasText: 'Delete permanently' }).click();
   await expect(row.getByText('This cannot be undone.')).toBeVisible();
   await row.getByLabel('Reason for deleting permanently').fill('Left the company; asked for details to be removed');
   await row.getByLabel(/To confirm, type their email/).fill('someone.else@e2e.test');
