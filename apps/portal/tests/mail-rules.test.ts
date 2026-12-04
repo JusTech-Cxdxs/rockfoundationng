@@ -74,8 +74,8 @@ test('compose pre-fill: checked, clipped, never sent by itself', () => {
 test('reply subjects and quoting', () => {
   assert.equal(replySubject('Re: RE: Fwd: Estimate', 'reply'), 'Re: Estimate');
   assert.equal(replySubject('Estimate', 'forward'), 'Fwd: Estimate');
-  const q = quoteForReply({ fromName: 'Ada', fromAddress: 'ada@x.com', when: 'Thu 15 Oct, 9:30 am', body: 'One\nTwo' });
-  assert.equal(q, '\n\nOn Thu 15 Oct, 9:30 am, Ada <ada@x.com> wrote:\n> One\n> Two');
+  const q = quoteForReply({ fromName: 'Ada', fromAddress: 'ada@x.com', when: 'Thu 15/10/2026 09:30', body: 'One\nTwo' });
+  assert.equal(q, '\n\nOn Thu 15/10/2026 09:30, Ada <ada@x.com> wrote:\n> One\n> Two');
 });
 
 test('stored text: plain, clipped, with attachment names that a sender cannot fake', () => {

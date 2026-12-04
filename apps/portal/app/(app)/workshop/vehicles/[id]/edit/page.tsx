@@ -32,7 +32,7 @@ import { VehicleMileageTrendChart } from '@/components/LazyCharts';
 import { VehicleVisitHistoryChart } from '@/components/LazyCharts';
 import { VehicleFindingsBreakdownChart } from '@/components/LazyCharts';
 import { pluralize } from '@/lib/utils/pluralize';
-import { formatDateTime, formatDateTimeCompact, formatDateOnly } from '@/lib/utils/format-date';
+import { formatDateTime, formatDateTimeCompact, formatDateOnly, formatDayKey } from '@/lib/utils/format-date';
 import { BackLink, PageTitle } from '@/components/ui';
 import { CustomerLink } from '@/components/CustomerLink';
 import { isChassisLike, vehiclePagePath } from '@/lib/vin';
@@ -736,7 +736,7 @@ export default async function VehiclePage({
   );
 }
 
-const dayText = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-NG', { day: 'numeric', month: 'short', year: 'numeric' });
+const dayText = (d: string) => formatDayKey(d);
 
 /** Before EJO: past job cards and invoices for this vehicle, read-only history. */
 function BeforeEjo({ data }: { data: Awaited<ReturnType<typeof getVehicleHistoryBeforeEjo>> }) {

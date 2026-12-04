@@ -1,3 +1,4 @@
+import { lagosDate } from '@ejo/utils/dates';
 import { pluralizeWord } from './utils/pluralize';
 /**
  * Vehicle intelligence — one vehicle's descriptive, diagnostic, predictive
@@ -19,7 +20,7 @@ export type VIInput = {
 export type VIAction = { priority: 1 | 2 | 3; title: string; detail: string; href: string | null };
 
 const DAY = 86400000;
-const fmtDate = (d: Date) => d.toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' });
+const fmtDate = (d: Date) => lagosDate(d);
 const plural = (n: number, w: string) => `${n.toLocaleString('en-NG')} ${pluralizeWord(n, w)}`;
 
 export function computeVehicleIntelligence(input: VIInput) {

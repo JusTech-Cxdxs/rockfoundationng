@@ -36,9 +36,9 @@ export function DueAtField({ defaultValue, name = 'dueAt' }: { defaultValue: str
   };
   const chips: [string, () => string][] = [
     ['In 1 hour', () => lagosValue(new Date(Date.now() + 3_600_000))],
-    ['This afternoon (3 pm)', () => at(0, 15)],
-    ['Tomorrow 9 am', () => at(1, 9)],
-    ['Next Monday 9 am', nextMonday],
+    ['This afternoon (15:00)', () => at(0, 15)],
+    ['Tomorrow 09:00', () => at(1, 9)],
+    ['Next Monday 09:00', nextMonday],
   ];
   return (
     <div>

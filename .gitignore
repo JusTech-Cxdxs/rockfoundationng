@@ -6,6 +6,8 @@ dist/
 build/
 .env
 .env.local
+# The production set-up's variables (docs/SETUP.md): never committed
+.env.setup
 *.log
 .DS_Store
 coverage/

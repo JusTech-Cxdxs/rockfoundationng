@@ -1,3 +1,4 @@
+import { lagosDate } from '@ejo/utils/dates';
 /**
  * Who is writing to the Support centre, and what is going on for them (pure
  * parts, tested): customer, colleague, or both; whether we may talk about
@@ -211,7 +212,7 @@ const JOB_WORDS: Record<string, [string, string]> = {
 const title = (s: string) => s.toLowerCase().replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
 export const jobWords = (s: string): [string, string] => JOB_WORDS[s] ?? [title(s), ''];
 
-const day = (d: Date) => d.toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric' });
+const day = (d: Date) => lagosDate(d);
 
 // ─────────────────────────────────────────────────────────── links
 

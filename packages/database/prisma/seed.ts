@@ -9,6 +9,7 @@
  */
 import { PrismaClient, ModuleStatus } from '@prisma/client';
 import { hashPassword } from 'better-auth/crypto';
+import { DEFAULT_OPTIONAL_ROLES } from '@ejo/utils/edition';
 
 const prisma = new PrismaClient();
 
@@ -80,8 +81,8 @@ async function main() {
       // Service reminders: every 5,000 km or 6 months, whichever comes first (changeable in Settings).
       primaryServiceIntervalKm: 5000,
       primaryServiceIntervalDays: 180,
-      // The optional roles start off: the Owner switches each on in Settings → Roles.
-      optionalRoles: [],
+      // The edition's starting roles (Accounts on; the rest off until the Owner switches them on in Settings → Roles).
+      optionalRoles: [...DEFAULT_OPTIONAL_ROLES],
       branding: {
         create: {
           // The logo's own colours: blue, with the logo red for accents.

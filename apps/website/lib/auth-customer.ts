@@ -7,6 +7,7 @@ import { prisma } from '@ejo/database';
 import { sendEmail, websiteBaseUrl } from './email';
 import { renderCustomerPasswordResetEmail } from './email-templates/customer-password-reset';
 import { siteConfig } from './site-config';
+import { customerAuthTrustedOrigins } from './site-urls';
 import { markCustomerActor, writeCustomerAudit } from './customer-audit';
 
 /** "Forgot password" links work for one hour (contract 1). */
@@ -30,6 +31,10 @@ export const customerAuth = betterAuth({
 
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: websiteBaseUrl() || undefined,
+  // Sign-in is accepted from this site's own address and the extra ones in
+  // BETTER_AUTH_TRUSTED_ORIGINS (lib/site-urls.ts): a custom domain is a
+  // settings change only, and the vercel.app address can stay in use meanwhile.
+  trustedOrigins: customerAuthTrustedOrigins(),
 
   // Map Better Auth's default "user/session/account" models onto our
   // customer-specific tables — modelName for the table, fields for the

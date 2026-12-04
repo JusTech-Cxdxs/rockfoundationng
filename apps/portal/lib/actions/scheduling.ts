@@ -1,4 +1,5 @@
 'use server';
+import { lagosTime, lagosWeekdayDate } from '@ejo/utils/dates';
 import { logFailure } from '@/lib/log';
 import { claimed, lockRows } from '@/lib/integrity';
 import { retryOnNumberClash } from '@/lib/integrity-core';
@@ -25,8 +26,8 @@ import { lagosYear } from '@/lib/utils/format-date';
  */
 class SchedulingError extends Error {}
 
-const fmt = (d: Date) => new Date(d).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', hourCycle: 'h12', minute: '2-digit' });
-const hm = (d: Date) => new Date(d).toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos', hour: 'numeric', hourCycle: 'h12', minute: '2-digit' });
+const fmt = (d: Date) => `${lagosWeekdayDate(d, 'short')} ${lagosTime(d)}`;
+const hm = (d: Date) => lagosTime(d);
 const mins = (a: Date, b: Date) => Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000);
 const ENTITY = 'StaffAppointment';
 

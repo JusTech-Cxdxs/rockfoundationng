@@ -79,7 +79,7 @@ test('who may set a reminder for whom', () => {
   assert.match(delegateRefusal('me', colleague, null)!, /your organisation/);
 });
 
-test('snooze: an hour, or 9 am Lagos tomorrow', () => {
+test('snooze: an hour, or 09:00 Lagos tomorrow', () => {
   assert.equal(snoozeUntil('1h', NOW).toISOString(), '2026-10-14T18:00:00.000Z');
   assert.equal(snoozeUntil('tomorrow', NOW).toISOString(), '2026-10-15T08:00:00.000Z');
   // 00:30 Lagos is already "today" in Lagos (still yesterday in UTC).

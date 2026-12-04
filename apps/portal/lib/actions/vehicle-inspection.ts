@@ -1,7 +1,8 @@
 'use server';
 import { logFailure } from '@/lib/log';
 
-import { authorizeOnJobCard, seeJobCard } from '@/lib/authz/server';
+import { authorizeOnJobCard, getPrincipal, seeJobCard } from '@/lib/authz/server';
+import { checkReason, coverLabel, ownsStep, type OnBehalf } from '@/lib/workshop/on-behalf';
 import { prisma } from '@ejo/database';
 import { requireUser } from './workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
@@ -37,15 +38,35 @@ async function openJobCard(jobCardId: string) {
 }
 
 /**
+ * Front Desk doing or skipping the inspection when the job has a supervisor
+ * or technician who is someone else: on their behalf, with a reason
+ * (lib/workshop/on-behalf.ts). Null when it is this person's own step, or
+ * nobody else holds it.
+ */
+async function inspectionOnBehalf(jobCardId: string, reason: string | null | undefined): Promise<OnBehalf | null> {
+  const p = await getPrincipal();
+  if (p.isSuperAdmin) return null;
+  const jc = await prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { supervisorId: true, assignedTechnicianId: true, supervisor: { select: { fullName: true } }, assignedTechnician: { select: { fullName: true } } } });
+  if (!jc) return null;
+  const owners = [jc.supervisorId, jc.assignedTechnicianId];
+  if (ownsStep(p.userId, owners) || !owners.some(Boolean)) return null;
+  const ofRole = jc.assignedTechnicianId ? 'Technician' as const : 'Workshop Supervisor' as const;
+  const checked = checkReason(reason, ofRole);
+  if (!checked.ok) throw new VehicleInspectionActionError(checked.message);
+  return { doneBy: coverLabel(p.roleSlugs), ofRole, ofName: (jc.assignedTechnician ?? jc.supervisor)?.fullName ?? null, reason: checked.reason };
+}
+
+/**
  * Creates the Job Card's check-in inspection with items from the
  * vehicle-type template (one per Job Card). Called the first time the
  * inspection is opened; calling it again returns the existing record.
  */
-export async function startVehicleInspection(jobCardId: string): Promise<{ id: string }> {
+export async function startVehicleInspection(jobCardId: string, onBehalfReason?: string): Promise<{ id: string }> {
   await authorizeOnJobCard('workshop.inspection.perform', jobCardId, 'startVehicleInspection');
   const user = await requireUser();
   const existing = await prisma.vehicleInspection.findUnique({ where: { jobCardId }, select: { id: true } });
   if (existing) return existing;
+  const onBehalf = await inspectionOnBehalf(jobCardId, onBehalfReason);
 
   const jc = await openJobCard(jobCardId);
   // A vehicle with no type on file is checked as a car (the passenger checklist).
@@ -65,7 +86,7 @@ export async function startVehicleInspection(jobCardId: string): Promise<{ id: s
     action: 'vehicle_inspection.started',
     inspectionId: inspection.id,
     jobCardId,
-    metadata: { jobNumber: jc.jobNumber },
+    metadata: { jobNumber: jc.jobNumber, onBehalf: onBehalf ?? undefined },
   });
   return { id: inspection.id };
 }
@@ -88,6 +109,9 @@ export async function skipVehicleInspection(jobCardId: string, reason?: string):
   if (existing) {
     throw new VehicleInspectionActionError(`This inspection is already ${existing.status.toLowerCase().replace('_', ' ')} — it can't be skipped now.`);
   }
+  // Skipping always needs a short reason; for someone else's job it is also the on-behalf reason.
+  if ((reason ?? '').trim().length < 3) throw new VehicleInspectionActionError('Give a short reason for skipping the inspection.');
+  const onBehalf = await inspectionOnBehalf(jobCardId, reason);
   const jc = await openJobCard(jobCardId);
   const inspection = await prisma.vehicleInspection.create({
     data: { jobCardId, inspectedById: user.id, status: 'SKIPPED', skippedAt: new Date(), skipReason: reason?.trim() || null },
@@ -97,7 +121,7 @@ export async function skipVehicleInspection(jobCardId: string, reason?: string):
     action: 'vehicle_inspection.skipped',
     inspectionId: inspection.id,
     jobCardId,
-    metadata: { jobNumber: jc.jobNumber, reason: reason?.trim() || undefined },
+    metadata: { jobNumber: jc.jobNumber, reason: reason?.trim() || undefined, onBehalf: onBehalf ?? undefined },
   });
   return { id: inspection.id };
 }

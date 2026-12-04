@@ -1,4 +1,5 @@
 'use server';
+import { lagosDayMonth } from '@ejo/utils/dates';
 import { getDataExchangeDashboardItems } from '@/lib/actions/data-exchange';
 import { logFailure } from '@/lib/log';
 
@@ -261,7 +262,7 @@ export async function getDashboardTrend(): Promise<DashboardTrendPoint[]> {
     const collected = payments.filter((p: { recordedAt: Date }) => onDay(p.recordedAt, ymd)).reduce((n: number, p: { amount: unknown }) => n + Number(p.amount), 0);
     const refunded = refunds.filter((r: { recordedAt: Date }) => onDay(r.recordedAt, ymd)).reduce((n: number, r: { amount: unknown }) => n + Number(r.amount), 0);
     return {
-      label: new Date(`${ymd}T12:00:00+01:00`).toLocaleDateString('en-NG', { month: 'short', day: 'numeric', timeZone: 'Africa/Lagos' }),
+      label: lagosDayMonth(new Date(`${ymd}T12:00:00+01:00`)),
       jobCardsOpened: jobCards.filter((j: { createdAt: Date }) => onDay(j.createdAt, ymd)).length,
       collected: Math.round(collected * 100) / 100,
       refunded: Math.round(refunded * 100) / 100,

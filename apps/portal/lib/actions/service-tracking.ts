@@ -1,4 +1,5 @@
 'use server';
+import { lagosDate } from '@ejo/utils/dates';
 import { financeOn } from '@/lib/modules';
 import { logFailure } from '@/lib/log';
 import { prisma } from '@ejo/database';
@@ -339,7 +340,7 @@ export async function sendManualServiceReminder(vehicleId: string): Promise<void
   if (!t.reminderDue) {
     throw new ServiceTrackingError(
       t.nextReminderFrom
-        ? `The next reminder isn't due yet — it can be sent from ${t.nextReminderFrom.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Lagos' })}.`
+        ? `The next reminder isn't due yet — it can be sent from ${lagosDate(t.nextReminderFrom)}.`
         : 'This vehicle is not due yet — reminders start once it is due soon.',
     );
   }

@@ -117,3 +117,14 @@ test('the customer assistant has no estimate, payment or how-to-pay tool, and is
   assert.match(route, /Never state a price, cost, estimate, invoice total, balance, deposit, payment, refund or any other amount of money/);
   assert.match(route, /const money = !finance \? financeOffAnswer\(message, await info\(\)\) : null;/);
 });
+
+test('an old invoice link answers a real 404 (before the dashboard starts streaming), only while finance is off', () => {
+  const mw = read('middleware.ts');
+  assert.match(mw, /if \(!financeInEdition\(\) && MONEY_PAGE\.test\(pathname\)\) return gone\(request, requestId\);/);
+  const src = mw.match(/const MONEY_PAGE = \/(.+)\/;/)?.[1];
+  assert.ok(src, 'the pattern is there');
+  const re = new RegExp(src);
+  assert.ok(re.test('/customer-portal/dashboard/services/jc/abc123/invoice'));
+  assert.ok(!re.test('/customer-portal/dashboard/services/jc/abc123'));
+  assert.ok(!re.test('/customer-portal/dashboard/payments'), 'Payments still leads back to the overview');
+});

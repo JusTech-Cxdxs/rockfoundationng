@@ -14,6 +14,14 @@ export const EDITION = {
   inventory: false,
 } as const;
 
+/**
+ * The optional roles a new organisation starts with switched on. For the
+ * trial: Owner/GMD, Administrator and Front Desk (always on) plus Accounts.
+ * Workshop Supervisor, Technician, Store Keeper and Security start off; the
+ * Owner switches them on in Settings → Roles when there are people for them.
+ */
+export const DEFAULT_OPTIONAL_ROLES: readonly string[] = ['accounts'];
+
 /** Whether finance (and so any amount) is part of this edition. */
 export function financeInEdition(): boolean {
   return EDITION.money;

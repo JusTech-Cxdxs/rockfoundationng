@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { friendlyError, logError, newRef, redact, maskEmails, setErrorSink, TECHNICAL, isPlainMessage, type ErrorReport } from '../lib/errors';
 import { buildErrorEventRow, classifyError, createRateGate, createSeen, isControlFlowDigest, normaliseRef, ERROR_KINDS, KIND_TODO } from '../lib/error-events-core';
 import { pluralize, pluralizeWord, pluralOf } from '../lib/utils/pluralize';
-import { formatDateTime, formatDateOnly, formatRelative, isSameLagosDay, lagosDayKey, lagosYear } from '../lib/utils/format-date';
+import { formatDateTime, formatDateTimeCompact, formatDateOnly, formatRelative, isSameLagosDay, lagosDayKey, lagosYear } from '../lib/utils/format-date';
 
 const ROOT = join(__dirname, '..', '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -249,11 +249,11 @@ test('dates are Lagos dates, not server (UTC) dates', () => {
   const d = new Date('2026-12-31T23:30:00Z');
   assert.equal(lagosDayKey(d), '2027-01-01');
   assert.equal(lagosYear(d), 2027);
-  assert.match(formatDateOnly(d), /01\/01\/2027/);
-  assert.match(formatDateTime(d), /1 January 2027/);
-  // hour12 gave "0:30 am" on Node 20 (the production runtime); hourCycle h12 gives "12:30 am" everywhere.
-  assert.match(formatDateTime(d), /12:30\s?am/i);
-  assert.match(formatDateTime(new Date('2026-10-12T12:05:00Z')), /1:05\s?pm/i);
+  assert.equal(formatDateOnly(d), '01/01/2027');
+  // DD/MM/YYYY HH:mm, 24-hour: just after midnight reads 00:30, never "12:30 am" or "24:30".
+  assert.equal(formatDateTime(d), '01/01/2027 00:30');
+  assert.equal(formatDateTimeCompact(d), '01/01/2027 00:30');
+  assert.equal(formatDateTime(new Date('2026-10-12T12:05:00Z')), '12/10/2026 13:05');
   assert.equal(isSameLagosDay(new Date('2026-10-12T23:10:00Z'), new Date('2026-10-13T08:00:00Z')), true);
   assert.equal(isSameLagosDay(new Date('2026-10-12T22:50:00Z'), new Date('2026-10-12T23:10:00Z')), false);
 });
@@ -276,7 +276,7 @@ test('relative times are right at every boundary', () => {
   assert.equal(ago(D), 'yesterday');
   assert.equal(ago(2 * D), '2 days ago');
   assert.equal(ago(6 * D), '6 days ago');
-  assert.equal(ago(7 * D), '5 Oct 2026');
+  assert.equal(ago(7 * D), '05/10/2026');
   assert.equal(ago(5 * M, true), '5 min ago');
   assert.equal(ago(3 * H, true), '3 h ago');
   assert.equal(ago(2 * D, true), '2 d ago');

@@ -50,7 +50,9 @@ import { exceedsBalance, NUMBER_CLASH_TRIES, numberClashPause, retryOnNumberClas
 import { APPROVAL_DEADLINE_WORKING_DAYS, APPROVAL_REMINDER_WORKING_DAYS, CANCELLED_COLLECTION_GRACE_WORKING_DAYS, READY_FOR_COLLECTION_GRACE_WORKING_DAYS } from '@/lib/workshop-constants';
 import { workingDaysBetween, addWorkingDays } from '@/lib/utils/working-days';
 import { pluralize } from '@/lib/utils/pluralize';
-import { getSelectableJobCardStatuses, isReworkTransition as isReworkMove } from '@/lib/job-card-status-rules';
+import { getSelectableJobCardStatuses, isReworkTransition as isReworkMove, needsOnBehalf } from '@/lib/job-card-status-rules';
+import { checkReason, coverLabel, onBehalfLine, statusStepRole, type OnBehalf, type StepRole } from '@/lib/workshop/on-behalf';
+import type { PermissionKey } from '@/lib/authz/catalogue';
 import { serviceJobCardCycle } from '@/lib/vehicle-service-cycle';
 import { custodyReminderState, notDueYetMessage, type CustodyReminderKind } from '@/lib/custody-reminders';
 import { estimatePdfFor } from '@/lib/document-pdfs';
@@ -91,7 +93,7 @@ import { renderCustomerJobInProgressEmail } from '@/lib/email-templates/customer
 import { renderCustomerQualityCheckEmail } from '@/lib/email-templates/customer-quality-check';
 import { renderCustomerJobCompletedEmail } from '@/lib/email-templates/customer-job-completed';
 import { renderCustomerReadyForCollectionEmail } from '@/lib/email-templates/customer-ready-for-collection';
-import { lagosYear } from '@/lib/utils/format-date';
+import { formatWeekdayDate, lagosYear } from '@/lib/utils/format-date';
 import { customerLinks } from '@/lib/customer-links-core';
 
 class WorkshopActionError extends Error {}
@@ -162,6 +164,70 @@ export async function requireJobCardApprover(jobCard: { supervisorId: string | n
     return user;
   }
   return refuse('workshop.job.supervise', 'requireJobCardApprover', 'Only the assigned supervisor can approve or reject this Job Card.');
+}
+
+// ---------------------------------------------------------------------------
+// FRONT DESK RUNS THE WHOLE JOB (lib/workshop/on-behalf.ts)
+// ---------------------------------------------------------------------------
+
+/**
+ * Who is covering, when this person may take a step that belongs to the
+ * job's supervisor or technician: Front Desk (or the Owner) of the job's
+ * branch. Null when they may not.
+ */
+async function coverLabelFor(branchId: string | null | undefined): Promise<string | null> {
+  if (!branchId) return null;
+  if (!(await allows('workshop.job_card.create', { branchId }))) return null;
+  return coverLabel((await getPrincipal()).roleSlugs);
+}
+
+/** A step taken on someone else's behalf: a checked reason, or a refusal. */
+async function coverStep(o: { branchId: string | null | undefined; ofRole: StepRole; ofUserId?: string | null; reason?: string | null; key: PermissionKey; where: string; refusal: string }): Promise<OnBehalf> {
+  const doneBy = await coverLabelFor(o.branchId);
+  if (!doneBy) return refuse(o.key, o.where, o.refusal);
+  const checked = checkReason(o.reason, o.ofRole);
+  if (!checked.ok) throw new WorkshopActionError(checked.message);
+  const ofName = o.ofUserId ? (await prisma.user.findUnique({ where: { id: o.ofUserId }, select: { fullName: true } }))?.fullName ?? null : null;
+  return { doneBy, ofRole: o.ofRole, ofName, reason: checked.reason };
+}
+
+/** The job's supervisor (or the Platform Administrator), or Front Desk covering with a reason. */
+async function asSupervisorOrCover(jobCard: { supervisorId: string | null; branchId: string | null }, reason: string | null | undefined, where: string, refusal: string): Promise<{ user: { id: string }; onBehalf: OnBehalf | null }> {
+  const user = await requireUser();
+  if (jobCard.supervisorId === user.id || await currentUserIsMasterAdmin()) return { user, onBehalf: null };
+  const onBehalf = await coverStep({ branchId: jobCard.branchId, ofRole: 'Workshop Supervisor', ofUserId: jobCard.supervisorId, reason, key: 'workshop.job.supervise', where, refusal });
+  return { user, onBehalf };
+}
+
+/** The job's technician (or the Platform Administrator), or Front Desk covering with a reason. */
+async function asTechnicianOrCover(jobCard: { assignedTechnicianId: string | null; branchId: string | null }, reason: string | null | undefined, where: string, refusal: string): Promise<{ user: { id: string }; onBehalf: OnBehalf | null }> {
+  const user = await requireUser();
+  if (jobCard.assignedTechnicianId === user.id || await currentUserIsMasterAdmin()) return { user, onBehalf: null };
+  const onBehalf = await coverStep({ branchId: jobCard.branchId, ofRole: 'Technician', ofUserId: jobCard.assignedTechnicianId, reason, key: 'workshop.job.work', where, refusal });
+  return { user, onBehalf };
+}
+
+/**
+ * The supervisor or technician hears that their step was done for them (an
+ * email they can read without signing in). Never throws.
+ */
+function tellStepOwner(o: { jobCardId: string; jobNumber: string; branchId: string | null; ownerId: string | null | undefined; actorId: string; what: string; onBehalf: OnBehalf }): void {
+  if (!o.ownerId || o.ownerId === o.actorId) return;
+  emailColleaguesLater({
+    branchId: o.branchId,
+    userIds: [o.ownerId],
+    exceptUserId: o.actorId,
+    path: `/workshop/job-cards/${o.jobCardId}`,
+    where: 'workshop.onBehalf',
+    notice: {
+      subject: `Job Card ${o.jobNumber}: ${o.what}`,
+      heading: `${o.what} on Job Card ${o.jobNumber}`,
+      intro: `${onBehalfLine(o.onBehalf)}.`,
+      facts: [['Job Card', o.jobNumber], ['Step', o.what]],
+      status: { label: 'Done for you', tone: 'info' },
+      ctaLabel: 'Open the Job Card',
+    },
+  });
 }
 
 /** Runs an estimate line change in one transaction that first re-claims the
@@ -1141,7 +1207,7 @@ export async function createJobCard(input: CreateJobCardInput) {
   return created;
 }
 
-export async function updateJobCardStatus(id: string, status: JobCardStatus, collectedByName?: string, reworkReason?: string) {
+export async function updateJobCardStatus(id: string, status: JobCardStatus, collectedByName?: string, reworkReason?: string, onBehalfReason?: string) {
   const user = await requireUser();
   const jobCard = await prisma.jobCard.findUnique({
     where: { id },
@@ -1237,6 +1303,8 @@ export async function updateJobCardStatus(id: string, status: JobCardStatus, col
   // Enforce the standard forward progression server-side. Platform Administrator
   // bypasses it. CHECKED_OUT and cancellation moves are covered by the guards
   // above; this only handles plain single-step moves.
+  // Front Desk (or the Owner) covering a step that is the supervisor's or the technician's.
+  let onBehalf: OnBehalf | null = null;
   if (priorStatus !== status && priorStatus !== JobCardStatus.CANCELLED) {
     const isMasterAdmin = await currentUserIsMasterAdmin();
     if (!isMasterAdmin) {
@@ -1246,7 +1314,20 @@ export async function updateJobCardStatus(id: string, status: JobCardStatus, col
         isSupervisor: jobCard.supervisorId === user.id,
         isAssignedTechnician: jobCard.assignedTechnicianId === user.id,
         isEligibleManager: managers.supervisors.some((m) => m.id === user.id),
+        mayCover: Boolean(await coverLabelFor(jobCard.branchId)),
       };
+      if (needsOnBehalf(priorStatus, status, roleContext)) {
+        const ofRole = statusStepRole(priorStatus, status, Boolean(jobCard.assignedTechnicianId));
+        onBehalf = await coverStep({
+          branchId: jobCard.branchId,
+          ofRole,
+          ofUserId: ofRole === 'Technician' ? jobCard.assignedTechnicianId : jobCard.supervisorId,
+          reason: onBehalfReason ?? reworkReason,
+          key: 'workshop.job.work',
+          where: 'updateJobCardStatus',
+          refusal: 'This step is taken by the job\'s supervisor or technician.',
+        });
+      }
       // A quick car wash (priced at the desk, lib/workshop/car-wash.ts) goes
       // straight from the wash to completed and on to checked out once paid:
       // front desk and the people on it move it.
@@ -1406,7 +1487,7 @@ export async function updateJobCardStatus(id: string, status: JobCardStatus, col
           `Your vehicle is ready for collection — Job Card ${jobCard.jobNumber}`,
           renderCustomerReadyForCollectionEmail({
             ...shared,
-            dueDate: dueDate.toLocaleDateString('en-NG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Africa/Lagos' }),
+            dueDate: formatWeekdayDate(dueDate),
             afterRework: reworkedBefore,
           }),
         );
@@ -1473,7 +1554,7 @@ export async function updateJobCardStatus(id: string, status: JobCardStatus, col
       const realCollectedByName = result.collectedByName ?? collectedByName?.trim() ?? 'the customer';
       // A Job Card opened as a service (not a cancelled hand-back): tell the customer when the next service is due.
       const nextService = jobCard.isService && priorStatus !== JobCardStatus.CANCELLED ? await serviceJobCardCycle(id).catch(() => null) : null;
-      const longDate = (d: Date) => d.toLocaleDateString('en-NG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Africa/Lagos' });
+      const longDate = (d: Date) => formatWeekdayDate(d);
 
       const dueKm = nextService?.nextServiceDueOdometer != null ? `${nextService.nextServiceDueOdometer.toLocaleString('en-NG')} km` : null;
       const dueOn = nextService?.nextServiceDueDate ? longDate(nextService.nextServiceDueDate) : null;
@@ -1541,24 +1622,32 @@ export async function updateJobCardStatus(id: string, status: JobCardStatus, col
     entityType: 'JobCard',
     entityId: id,
     metadata: isReworkTransition
-      ? { from: priorStatus, to: status, reason: reworkReason?.trim() }
-      : { from: priorStatus, to: status },
+      ? { from: priorStatus, to: status, reason: reworkReason?.trim(), onBehalf: onBehalf ?? undefined }
+      : { from: priorStatus, to: status, onBehalf: onBehalf ?? undefined },
   });
+  if (onBehalf) {
+    tellStepOwner({
+      jobCardId: id, jobNumber: jobCard.jobNumber, branchId: jobCard.branchId, actorId: user.id, onBehalf,
+      ownerId: onBehalf.ofRole === 'Technician' ? jobCard.assignedTechnicianId : jobCard.supervisorId,
+      what: isReworkTransition ? 'Sent back for rework' : `Moved to ${status.replace(/_/g, ' ').toLowerCase()}`,
+    });
+  }
 
   return result;
 }
 
 /** The supervisor (or Platform Administrator) confirms the Job Card is correctly
  * opened. Separate from `status`. */
-export async function approveJobCard(jobCardId: string, notes?: string): Promise<void> {
+export async function approveJobCard(jobCardId: string, notes?: string, onBehalfReason?: string): Promise<void> {
   const jobCard = await prisma.jobCard.findUnique({
     where: { id: jobCardId },
-    select: { supervisorId: true, jobNumber: true, approvalStatus: true },
+    select: { supervisorId: true, jobNumber: true, approvalStatus: true, branchId: true },
   });
   if (!jobCard) {
     throw new WorkshopActionError('Job Card not found.');
   }
-  const approver = await requireJobCardApprover(jobCard);
+  // The supervisor approves; Front Desk may approve on their behalf, with a reason.
+  const { user: approver, onBehalf } = await asSupervisorOrCover(jobCard, onBehalfReason ?? notes, 'approveJobCard', 'Only the assigned supervisor can approve or reject this Job Card.');
 
   // Compare-and-set on the decision this person saw (and on the supervisor):
   // a racing approve/reject or reassignment can't both land.
@@ -1578,8 +1667,9 @@ export async function approveJobCard(jobCardId: string, notes?: string): Promise
     action: 'job_card.approved',
     entityType: 'JobCard',
     entityId: jobCardId,
-    metadata: notes?.trim() ? { notes: notes.trim() } : undefined,
+    metadata: notes?.trim() || onBehalf ? { notes: notes?.trim() || undefined, onBehalf: onBehalf ?? undefined } : undefined,
   });
+  if (onBehalf) tellStepOwner({ jobCardId, jobNumber: jobCard.jobNumber, branchId: jobCard.branchId, ownerId: jobCard.supervisorId, actorId: approver.id, what: 'Job Card approved', onBehalf });
 
   await notifyJobCardCreatorOfDecision({
     jobCardId,
@@ -1599,12 +1689,13 @@ export async function rejectJobCard(jobCardId: string, reason: string, notes?: s
   }
   const jobCard = await prisma.jobCard.findUnique({
     where: { id: jobCardId },
-    select: { supervisorId: true, jobNumber: true, approvalStatus: true },
+    select: { supervisorId: true, jobNumber: true, approvalStatus: true, branchId: true },
   });
   if (!jobCard) {
     throw new WorkshopActionError('Job Card not found.');
   }
-  const approver = await requireJobCardApprover(jobCard);
+  // Front Desk may reject on the supervisor's behalf: the rejection reason is the reason.
+  const { user: approver, onBehalf } = await asSupervisorOrCover(jobCard, trimmedReason, 'rejectJobCard', 'Only the assigned supervisor can approve or reject this Job Card.');
 
   claimed(await prisma.jobCard.updateMany({
     where: { id: jobCardId, approvalStatus: jobCard.approvalStatus, supervisorId: jobCard.supervisorId },
@@ -1625,8 +1716,9 @@ export async function rejectJobCard(jobCardId: string, reason: string, notes?: s
     action: 'job_card.rejected',
     entityType: 'JobCard',
     entityId: jobCardId,
-    metadata: { reason: trimmedReason, notes: notes?.trim() || undefined },
+    metadata: { reason: trimmedReason, notes: notes?.trim() || undefined, onBehalf: onBehalf ?? undefined },
   });
+  if (onBehalf) tellStepOwner({ jobCardId, jobNumber: jobCard.jobNumber, branchId: jobCard.branchId, ownerId: jobCard.supervisorId, actorId: approver.id, what: 'Job Card rejected', onBehalf });
 
   await notifyJobCardCreatorOfDecision({
     jobCardId,
@@ -1642,7 +1734,7 @@ export async function rejectJobCard(jobCardId: string, reason: string, notes?: s
  * rejection. Only the creator or a Platform Administrator may do this.
  * Resets approval to PENDING and clears the previous decision, as
  * assignTechnician() does for acceptance. */
-export async function reassignSupervisor(jobCardId: string, newSupervisorId: string): Promise<void> {
+export async function reassignSupervisor(jobCardId: string, newSupervisorId: string, reason?: string): Promise<void> {
   const user = await requireUser();
   const jobCard = await prisma.jobCard.findUnique({
     where: { id: jobCardId },
@@ -1652,6 +1744,7 @@ export async function reassignSupervisor(jobCardId: string, newSupervisorId: str
       departmentId: true,
       jobNumber: true,
       supervisorId: true,
+      approvalStatus: true,
       customer: { select: { fullName: true } },
       vehicle: { select: { make: true, model: true } },
       complaints: { orderBy: { sequenceNumber: 'asc' } },
@@ -1660,8 +1753,10 @@ export async function reassignSupervisor(jobCardId: string, newSupervisorId: str
   if (!jobCard) {
     throw new WorkshopActionError('Job Card not found.');
   }
-  if (jobCard.createdById !== user.id && !(await currentUserIsMasterAdmin())) {
-    return refuse('workshop.job_card.create', 'reassignSupervisor', 'Only this Job Card\'s creator can reassign the supervisor.');
+  // The creator, Front Desk or the Owner of the job's branch (so no job ever
+  // waits on the Platform Administrator), or the Platform Administrator.
+  if (jobCard.createdById !== user.id && !(await currentUserIsMasterAdmin()) && !(await coverLabelFor(jobCard.branchId))) {
+    return refuse('workshop.job_card.create', 'reassignSupervisor', 'Only this Job Card\'s creator, Front Desk or the Owner can reassign the supervisor.');
   }
   if (!jobCard.departmentId) {
     throw new WorkshopActionError('This Job Card has no Workshop department set — cannot validate supervisor eligibility.');
@@ -1670,18 +1765,32 @@ export async function reassignSupervisor(jobCardId: string, newSupervisorId: str
     throw new WorkshopActionError('The selected supervisor is not eligible for this Job Card\'s Workshop department.');
   }
 
+  // Replacing a supervisor already on the job (not filling an empty slot)
+  // needs a short reason, kept in the history.
+  let why: string | undefined;
+  if (jobCard.supervisorId && jobCard.supervisorId !== newSupervisorId) {
+    const checked = checkReason(reason, 'Workshop Supervisor');
+    if (!checked.ok) throw new WorkshopActionError('Give a short reason for changing the supervisor.');
+    why = checked.reason;
+  }
+  // A job already approved stays approved: the new supervisor takes it on
+  // from where it is. Otherwise the new supervisor reviews it.
+  const keepApproval = jobCard.approvalStatus === 'APPROVED';
+
   // Only if the supervisor is still the one this person saw; a decision or
   // another reassignment in the meantime wins.
   claimed(await prisma.jobCard.updateMany({
     where: { id: jobCardId, supervisorId: jobCard.supervisorId },
-    data: {
-      supervisorId: newSupervisorId,
-      approvalStatus: 'PENDING',
-      approvedById: null,
-      approvedAt: null,
-      rejectionReason: null,
-      approvalNotes: null,
-    },
+    data: keepApproval
+      ? { supervisorId: newSupervisorId }
+      : {
+          supervisorId: newSupervisorId,
+          approvalStatus: 'PENDING',
+          approvedById: null,
+          approvedAt: null,
+          rejectionReason: null,
+          approvalNotes: null,
+        },
   }));
 
   await writeAuditLog({
@@ -1689,7 +1798,7 @@ export async function reassignSupervisor(jobCardId: string, newSupervisorId: str
     action: 'job_card.supervisor_reassigned',
     entityType: 'JobCard',
     entityId: jobCardId,
-    metadata: { newSupervisorId },
+    metadata: { newSupervisorId, previousSupervisorId: jobCard.supervisorId ?? undefined, reason: why },
   });
   // The supervisor it was taken from hears that it is no longer theirs.
   if (jobCard.supervisorId && jobCard.supervisorId !== newSupervisorId) {
@@ -1748,16 +1857,14 @@ export async function reassignSupervisor(jobCardId: string, newSupervisorId: str
 
 /** Assigns a technician and resets acceptance to PENDING; a previous
  * technician's response doesn't carry over. Emails the technician (fail-soft). */
-export async function assignTechnician(jobCardId: string, technicianId: string) {
-  const actor = await requireUser();
-  // Only this job's supervisor (Platform Administrator always) assigns its technician,
-  // checked on the record itself.
-  await authorizeOnJobCard('workshop.technician.assign', jobCardId, 'assignTechnician');
-  const current = await prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { status: true, supervisorId: true } });
+export async function assignTechnician(jobCardId: string, technicianId: string, onBehalfReason?: string) {
+  // This job's supervisor (Platform Administrator always) assigns its
+  // technician; Front Desk may do it on the supervisor's behalf, with a reason.
+  await authorizeOnJobCard('workshop.job_card.view', jobCardId, 'assignTechnician');
+  const current = await prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { status: true, supervisorId: true, branchId: true, jobNumber: true } });
   if (!current) throw new WorkshopActionError('Job Card not found.');
-  if (current.supervisorId !== actor.id && !(await currentUserIsMasterAdmin())) {
-    return refuse('workshop.technician.assign', 'assignTechnician', 'Only the assigned supervisor can assign the technician on this Job Card.');
-  }
+  const { user: actor, onBehalf } = await asSupervisorOrCover(current, onBehalfReason, 'assignTechnician', 'Only the assigned supervisor can assign the technician on this Job Card.');
+  if (!onBehalf && current.supervisorId === actor.id) await authorizeOnJobCard('workshop.technician.assign', jobCardId, 'assignTechnician');
   if (['CLOSED', 'CHECKED_OUT', 'CANCELLED'].includes(current.status)) throw new WorkshopActionError('This Job Card is finished — the technician can no longer change.');
   const org = (await prisma.user.findUnique({ where: { id: actor.id }, select: { organisationId: true } }))?.organisationId;
   const hands = org ? await workshopHandSlugs(org) : [];
@@ -1792,8 +1899,9 @@ export async function assignTechnician(jobCardId: string, technicianId: string) 
     action: 'job_card.technician_assigned',
     entityType: 'JobCard',
     entityId: jobCardId,
-    metadata: { jobNumber: jobCard.jobNumber, technicianId, technicianName: assignedTo?.fullName ?? null },
+    metadata: { jobNumber: jobCard.jobNumber, technicianId, technicianName: assignedTo?.fullName ?? null, onBehalf: onBehalf ?? undefined },
   });
+  if (onBehalf) tellStepOwner({ jobCardId, jobNumber: jobCard.jobNumber, branchId: current.branchId, ownerId: current.supervisorId, actorId: actor.id, what: `Technician assigned (${assignedTo?.fullName ?? 'technician'})`, onBehalf });
 
   try {
     const technician = await prisma.user.findUnique({
@@ -1829,18 +1937,6 @@ export async function assignTechnician(jobCardId: string, technicianId: string) 
   }
 
   return jobCard;
-}
-
-/** Only the assigned technician, or a Platform Administrator, may respond to an assignment. */
-async function requireAssignedTechnician(jobCard: { assignedTechnicianId: string | null }): Promise<{ id: string }> {
-  const user = await requireUser();
-  if (jobCard.assignedTechnicianId === user.id) {
-    return user;
-  }
-  if (await currentUserIsMasterAdmin()) {
-    return user;
-  }
-  return refuse('workshop.job.work', 'requireAssignedTechnician', 'Only the assigned technician can respond to this assignment.');
 }
 
 /** Emails the supervisor when the technician accepts or rejects. */
@@ -1900,21 +1996,23 @@ async function notifySupervisorOfTechnicianResponse(params: {
   }
 }
 
-export async function acceptTechnicianAssignment(jobCardId: string): Promise<void> {
+export async function acceptTechnicianAssignment(jobCardId: string, onBehalfReason?: string): Promise<void> {
   const jobCard = await prisma.jobCard.findUnique({
     where: { id: jobCardId },
-    select: { assignedTechnicianId: true, jobNumber: true, technicianAcceptanceStatus: true },
+    select: { assignedTechnicianId: true, jobNumber: true, technicianAcceptanceStatus: true, branchId: true },
   });
   if (!jobCard) {
     throw new WorkshopActionError('Job Card not found.');
   }
-  const technician = await requireAssignedTechnician(jobCard);
+  if (!jobCard.assignedTechnicianId) throw new WorkshopActionError('No technician is assigned to this Job Card yet.');
+  // The technician accepts; Front Desk may accept on their behalf, with a reason.
+  const { user: technician, onBehalf } = await asTechnicianOrCover(jobCard, onBehalfReason, 'acceptTechnicianAssignment', 'Only the assigned technician can respond to this assignment.');
 
-  // Only if this person is still the assigned technician: if the supervisor
-  // reassigned the job meanwhile, this must not mark the new technician as
-  // having accepted.
+  // Only if the technician is still the one this person saw: if the
+  // supervisor reassigned the job meanwhile, this must not mark the new
+  // technician as having accepted.
   claimed(await prisma.jobCard.updateMany({
-    where: { id: jobCardId, assignedTechnicianId: technician.id, technicianAcceptanceStatus: jobCard.technicianAcceptanceStatus },
+    where: { id: jobCardId, assignedTechnicianId: jobCard.assignedTechnicianId, technicianAcceptanceStatus: jobCard.technicianAcceptanceStatus },
     data: {
       technicianAcceptanceStatus: 'ACCEPTED',
       technicianRespondedAt: new Date(),
@@ -1927,13 +2025,15 @@ export async function acceptTechnicianAssignment(jobCardId: string): Promise<voi
     action: 'assignment.accepted',
     entityType: 'JobCard',
     entityId: jobCardId,
+    metadata: onBehalf ? { onBehalf } : undefined,
   });
+  if (onBehalf) tellStepOwner({ jobCardId, jobNumber: jobCard.jobNumber, branchId: jobCard.branchId, ownerId: jobCard.assignedTechnicianId, actorId: technician.id, what: 'Assignment accepted', onBehalf });
 
   await notifySupervisorOfTechnicianResponse({
     jobCardId,
     jobNumber: jobCard.jobNumber,
     response: 'ACCEPTED',
-    technicianId: technician.id,
+    technicianId: jobCard.assignedTechnicianId,
   });
 }
 
@@ -1944,17 +2044,19 @@ export async function rejectTechnicianAssignment(jobCardId: string, reason: stri
   }
   const jobCard = await prisma.jobCard.findUnique({
     where: { id: jobCardId },
-    select: { assignedTechnicianId: true, jobNumber: true, technicianAcceptanceStatus: true },
+    select: { assignedTechnicianId: true, jobNumber: true, technicianAcceptanceStatus: true, branchId: true },
   });
   if (!jobCard) {
     throw new WorkshopActionError('Job Card not found.');
   }
-  const technician = await requireAssignedTechnician(jobCard);
+  if (!jobCard.assignedTechnicianId) throw new WorkshopActionError('No technician is assigned to this Job Card yet.');
+  // Front Desk may turn it down on the technician's behalf: the reason given is the reason.
+  const { user: technician, onBehalf } = await asTechnicianOrCover(jobCard, trimmedReason, 'rejectTechnicianAssignment', 'Only the assigned technician can respond to this assignment.');
 
-  // Only if this person is still the assigned technician; never unassign
+  // Only if the technician is still the one this person saw; never unassign
   // someone the supervisor assigned a moment ago.
   claimed(await prisma.jobCard.updateMany({
-    where: { id: jobCardId, assignedTechnicianId: technician.id, technicianAcceptanceStatus: jobCard.technicianAcceptanceStatus },
+    where: { id: jobCardId, assignedTechnicianId: jobCard.assignedTechnicianId, technicianAcceptanceStatus: jobCard.technicianAcceptanceStatus },
     data: {
       // Back to unassigned so the supervisor can pick someone else. The
       // rejection (who, when, why) is kept in the audit log.
@@ -1970,14 +2072,15 @@ export async function rejectTechnicianAssignment(jobCardId: string, reason: stri
     action: 'assignment.rejected',
     entityType: 'JobCard',
     entityId: jobCardId,
-    metadata: { reason: trimmedReason },
+    metadata: { reason: trimmedReason, onBehalf: onBehalf ?? undefined },
   });
+  if (onBehalf) tellStepOwner({ jobCardId, jobNumber: jobCard.jobNumber, branchId: jobCard.branchId, ownerId: jobCard.assignedTechnicianId, actorId: technician.id, what: 'Assignment turned down', onBehalf });
 
   await notifySupervisorOfTechnicianResponse({
     jobCardId,
     jobNumber: jobCard.jobNumber,
     response: 'REJECTED',
-    technicianId: technician.id,
+    technicianId: jobCard.assignedTechnicianId,
     rejectionReason: trimmedReason,
   });
 }
@@ -1994,7 +2097,14 @@ export async function listTechnicianCandidates() {
     select,
   });
   if (hands.length) return hands;
-  // Nobody holds the technician or supervisor role yet: the Platform Administrator can take the job (lib/master-fallback.ts).
+  // Nobody holds a workshop role yet: Front Desk and the Owner can take the job.
+  const desk = await prisma.user.findMany({
+    where: { isActive: true, ...(await orgWhere()), roles: { some: { role: { slug: { in: ['owner', 'front-desk'] } } } } },
+    orderBy: { fullName: 'asc' },
+    select,
+  });
+  if (desk.length) return desk;
+  // A brand-new installation with nobody yet: the Platform Administrator can take the job (lib/master-fallback.ts).
   const org = (await getPrincipal()).organisationId;
   return prisma.user.findMany({
     where: { isActive: true, roles: { some: { role: { isSuperAdmin: true } } }, ...(org ? { OR: [{ organisationId: org }, { organisationId: null }] } : {}) },
@@ -3848,6 +3958,80 @@ export async function approveCancellationRequest(requestId: string, decisionNote
   }
 }
 
+/**
+ * Operations-only edition: with no payment to check, closing a finished job
+ * needs no Owner decision. Front Desk (or the Owner) closes it straight from
+ * Ready for Collection. The close is still recorded as an approved close
+ * request, so the history and reports read the same as an Owner's close.
+ */
+export async function closeJobCardDirectly(jobCardId: string, notes?: string): Promise<void> {
+  if (financeOn()) {
+    throw new WorkshopActionError('Closing at the desk is only for the operations edition — request the close instead.');
+  }
+  const jobCard = await prisma.jobCard.findUnique({
+    where: { id: jobCardId },
+    select: {
+      status: true,
+      branchId: true,
+      jobNumber: true,
+      createdById: true,
+      supervisorId: true,
+      assignedTechnicianId: true,
+      customerId: true,
+      customer: { select: { fullName: true, email: true } },
+      vehicle: { select: { make: true, model: true, plateNumber: true } },
+      department: { select: { name: true } },
+    },
+  });
+  if (!jobCard) {
+    throw new WorkshopActionError('Job Card not found.');
+  }
+  const master = await currentUserIsMasterAdmin();
+  if (!master && !(await coverLabelFor(jobCard.branchId))) {
+    await refuse('workshop.job_card.create', 'closeJobCardDirectly', 'Only Front Desk or the Owner can close a Job Card at the desk.');
+  }
+  if (jobCard.status !== JobCardStatus.READY_FOR_COLLECTION) {
+    throw new WorkshopActionError('A Job Card can only be closed once it is Ready for Collection. To stop it before then, request a cancellation instead.');
+  }
+  const user = await requireUser();
+  const now = new Date();
+  const note = notes?.trim() || null;
+
+  let withdrawn: Awaited<ReturnType<typeof withdrawOpenSourcing>> | undefined;
+  await prisma.$transaction(async (tx) => {
+    await lockExisting(tx, 'jobCard', [jobCardId]);
+    claimed(await tx.jobCard.updateMany({
+      where: { id: jobCardId, status: JobCardStatus.READY_FOR_COLLECTION },
+      data: { status: JobCardStatus.CLOSED, closedAt: now },
+    }), 'This Job Card is no longer Ready for Collection (it was just changed) — refresh the page.');
+    // A close already asked for is settled by this one; otherwise one is recorded.
+    const pending = await tx.closeRequest.updateMany({
+      where: { jobCardId, status: 'PENDING' },
+      data: { status: 'APPROVED', decidedById: user.id, decidedAt: now, decisionNotes: note ?? 'Closed at the desk.' },
+    });
+    if (pending.count === 0) {
+      await tx.closeRequest.create({
+        data: { jobCardId, requestedById: user.id, status: 'APPROVED', decidedById: user.id, decidedAt: now, decisionNotes: note ?? 'Closed at the desk.' },
+      });
+    }
+    await tx.cancellationRequest.updateMany({
+      where: { jobCardId, status: 'PENDING' },
+      data: { status: 'DECLINED', decidedById: user.id, decidedAt: now, decisionNotes: 'Superseded — the Job Card was closed.' },
+    });
+    withdrawn = await withdrawOpenSourcing(tx, { jobCardId }, user.id, 'Withdrawn automatically — the Job Card was closed.');
+  });
+
+  await writeAuditLog({
+    userId: user.id,
+    action: 'job_card.status_updated',
+    entityType: 'JobCard',
+    entityId: jobCardId,
+    metadata: { withdrawn: withdrawn && withdrawn.slips.length ? withdrawn : undefined, from: 'READY_FOR_COLLECTION', to: 'CLOSED', closedAtDesk: true, notes: note ?? undefined },
+  });
+
+  await notifyJobCardClosed(jobCardId, jobCard, user.id);
+}
+
 /** The Owner declines. Status is untouched; only the requester is notified. */
 export async function declineCancellationRequest(requestId: string, decisionNotes?: string): Promise<void> {
   const request = await prisma.cancellationRequest.findUnique({
@@ -4133,6 +4317,25 @@ export async function approveCloseRequest(requestId: string, decisionNotes?: str
     await writeAuditLog({ userId: user.id, action: 'credit.closed_over_limit', entityType: 'JobCard', entityId: request.jobCardId, metadata: { owedIncludingThis: credit.owedIncludingThis, limit: credit.limit, notes: decisionNotes?.trim() || undefined } });
   }
 
+  await notifyJobCardClosed(request.jobCardId, request.jobCard, user.id);
+}
+
+type ClosedJobCard = {
+  branchId: string;
+  jobNumber: string;
+  createdById: string;
+  supervisorId: string | null;
+  assignedTechnicianId: string | null;
+  customerId: string;
+  customer: { fullName: string; email: string | null };
+  vehicle: { make: string | null; model: string | null; plateNumber: string | null };
+  department: { name: string } | null;
+};
+
+/** The customer and the staff on the job hear that it is closed. Never throws. */
+async function notifyJobCardClosed(jobCardId: string, jobCard: ClosedJobCard, approverId: string): Promise<void> {
+  const request = { jobCardId, jobCard };
+  const user = { id: approverId };
   try {
     // Independent lookups for the email, run in parallel.
     const [approver, orgContext] = await Promise.all([prisma.user.findUnique({ where: { id: user.id }, select: { fullName: true } }), getWorkshopOrgContext(request.jobCard.department?.name)]);
@@ -4586,7 +4789,7 @@ export async function sendApprovalReminder(jobCardId: string): Promise<void> {
       minimumDepositAmount: deposit.amount > 0 ? formatNaira(deposit.amount) : null,
       depositPercent: Math.round(deposit.fraction * 100),
       approvalUrl,
-      dueDate: dueDate.toLocaleDateString('en-NG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Africa/Lagos' }),
+      dueDate: formatWeekdayDate(dueDate),
       reminderNumber,
       dashboardUrl: `${customerLinks(websiteUrl).jobCard(jobCardId)}`,
       logoUrl: `${websiteUrl}/brand/emblem.png`,
@@ -4765,7 +4968,7 @@ export async function sendReadyForCollectionReminder(jobCardId: string): Promise
       customerName: jobCard.customer.fullName,
       jobNumber: jobCard.jobNumber,
       vehicleDescription: [jobCard.vehicle.make, jobCard.vehicle.model].filter(Boolean).join(' ') || 'Vehicle',
-      dueDate: dueDate.toLocaleDateString('en-NG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Africa/Lagos' }),
+      dueDate: formatWeekdayDate(dueDate),
       reminderNumber,
       dashboardUrl: `${customerLinks(websiteUrl).jobCard(jobCardId)}`,
       logoUrl: `${websiteUrl}/brand/emblem.png`,

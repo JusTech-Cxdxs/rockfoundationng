@@ -1,3 +1,4 @@
+import { formatTime, formatWeekdayDate } from '@/lib/utils/format-date';
 import Link from 'next/link';
 import { guardAnyPage } from '@/lib/authz/server';
 import { getDataExchangeTimeline, type ExchangeEvent } from '@/lib/actions/data-exchange';
@@ -15,7 +16,7 @@ const KIND: Record<ExchangeEvent['kind'], { label: string; dot: string }> = {
   exported: { label: 'Exported', dot: 'bg-[var(--ejo-text)]' },
 };
 const lagosDay = (d: Date) => new Date(+d + 3_600_000).toISOString().slice(0, 10);
-const time = (d: Date) => d.toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' });
+const time = (d: Date) => formatTime(d);
 
 /** Data Exchange, day by day: a month calendar of imports started, loaded, confirmed, undone and released; a day opens its list. */
 export default async function DataExchangeTimelinePage({ searchParams }: { searchParams: Promise<{ month?: string; day?: string }> }) {
@@ -56,7 +57,7 @@ export default async function DataExchangeTimelinePage({ searchParams }: { searc
         </div>
         <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[var(--ejo-text-muted)]">{Object.entries(KIND).map(([k, v]) => <li key={k} className="flex items-center gap-1.5"><span className={`h-2 w-2 rounded-full ${v.dot}`} />{v.label}</li>)}</ul>
       </SectionCard>
-      <SectionCard icon="history" title={chosen ? new Date(`${chosen}T12:00:00Z`).toLocaleDateString('en-NG', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }) : `All of ${label}`} description={chosen ? undefined : 'Choose a day above to see only that day.'} flush>
+      <SectionCard icon="history" title={chosen ? formatWeekdayDate(new Date(`${chosen}T12:00:00+01:00`)) : `All of ${label}`} description={chosen ? undefined : 'Choose a day above to see only that day.'} flush>
         {list.length === 0 ? <div className="p-4"><EmptyState compact icon="inbox" title="Nothing happened in Data Exchange on this day." /></div> : (
           <ol className="divide-y divide-[var(--ejo-border)]">
             {list.map((e, i) => (

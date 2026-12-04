@@ -15,6 +15,7 @@
  * here. That makes it hard to put unescaped customer input into an email.
  */
 import { PLATFORM } from '../brand';
+import { lagosDate, lagosDateTime } from '@ejo/utils/dates';
 
 /* ------------------------------------------------------------------ */
 /* Safe HTML building                                                  */
@@ -102,15 +103,14 @@ export function formatNaira(amount: number | string | { toString(): string }): s
   return `${sign}₦${Math.abs(safe).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-/** 12 October 2026 (Lagos time). */
+/** 12/10/2026 (Lagos time). */
 export function formatEmailDate(date: Date): string {
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' }).format(date);
+  return lagosDate(date);
 }
 
-/** 12 October 2026 at 2:05 pm (Lagos time). */
+/** 12/10/2026 14:05 (Lagos time, 24-hour). */
 export function formatEmailDateTime(date: Date): string {
-  const time = new Intl.DateTimeFormat('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'Africa/Lagos' }).format(date).replace(/\s+/g, ' ');
-  return `${formatEmailDate(date)} at ${time}`;
+  return lagosDateTime(date);
 }
 
 /** "1 day", "3 days", "1,250 km" — never "1 days". */

@@ -72,3 +72,44 @@ export function uniqueBranchPrefixes(organisationName: string, branchesOldestFir
   }
   return out;
 }
+
+/**
+ * A person with no branch (a headquarters role such as the Owner or the
+ * Administrator) gets the organisation's own running number: ORG-NNNN, e.g.
+ * RFA-0001. It never looks like a branch ID (those have three parts).
+ */
+export function organisationEmployeeIdPrefix(organisationName: string): string {
+  return organisationCode(organisationName);
+}
+
+/**
+ * The next ID after the highest one already issued with this prefix (IDs
+ * that are not ours, or that were typed by hand in another shape, are
+ * ignored). The same "latest + 1" rule as Job Card numbers; the unique
+ * column and a retry settle two people asking at the same moment.
+ */
+export function nextEmployeeIdAfter(prefix: string, existing: readonly (string | null | undefined)[]): string {
+  let top = 0;
+  for (const id of existing) {
+    const n = id ? sequenceOf(prefix, id) : null;
+    if (n !== null && n > top) top = n;
+  }
+  return formatEmployeeId(prefix, top + 1);
+}
+
+export const EMPLOYEE_ID_MIN = 2;
+export const EMPLOYEE_ID_MAX = 40;
+
+/**
+ * An employee ID typed by the Owner or an Administrator: trimmed, in capitals,
+ * letters and digits with - _ / . between them (the same shape the staff
+ * import accepts), 2 to 40 characters. Every staff member keeps one, so an
+ * empty value is refused rather than clearing it.
+ */
+export function cleanEmployeeId(raw: unknown): { ok: true; value: string } | { ok: false; message: string } {
+  const value = typeof raw === 'string' ? raw.trim().toUpperCase() : '';
+  if (!value) return { ok: false, message: 'Enter the employee ID. Every staff member keeps one.' };
+  if (value.length < EMPLOYEE_ID_MIN || value.length > EMPLOYEE_ID_MAX) return { ok: false, message: `An employee ID is ${EMPLOYEE_ID_MIN} to ${EMPLOYEE_ID_MAX} characters.` };
+  if (!/^[A-Z0-9](?:[A-Z0-9\-_/.]*[A-Z0-9])?$/.test(value)) return { ok: false, message: `“${value.slice(0, EMPLOYEE_ID_MAX)}” is not an employee ID: use letters and digits, with - _ / or . between them (no spaces).` };
+  return { ok: true, value };
+}

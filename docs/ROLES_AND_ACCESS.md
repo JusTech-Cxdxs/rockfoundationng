@@ -73,10 +73,10 @@ Three things hold for everyone:
 | **Owner / GMD** | Yes | Whole business | Sees and decides everything in the workshop: approves closing and cancelling jobs, manages staff, roles and settings, the Recycle bin, imports and the audit trail. Sees and fills in the QuickBooks numbers and the Ready to invoice list. |
 | **Chairman** | Available | Whole business, read-only | Dashboards, the workshop, customers, the gate, the parts each job needs, the warranty report and the audit trail. Approves and changes nothing. |
 | **Administrator** | Available | Whole business | Staff accounts, departments, business details and settings, announcements, the audit trail and the Recycle bin. No approvals; roles and permissions stay with the Owner. |
-| **Front Desk / Customer Care** | Yes | The workshop | Receives vehicles and customers, registers customers and vehicles, opens Job Cards, keeps the customer informed (WhatsApp and email), hands vehicles back, appointments, complaints and follow-ups, the Support centre, imports and exports of lists. Covers the steps of any optional role that is off. |
+| **Front Desk / Customer Care** | Yes | The workshop | Receives vehicles and customers, registers customers and vehicles, opens Job Cards, keeps the customer informed (WhatsApp and email), hands vehicles back, appointments, complaints and follow-ups, the Support centre, imports and exports of lists. **Runs the whole job**: can do or skip every workshop step, and closes the Job Card (no Owner approval while Money is off). Always sees the parts needed. Covers the steps of any optional role that is off. |
 | **Workshop Supervisor / Service Advisor** | Optional | The workshop | Accepts supervising a job, assigns technicians, inspects, lists the parts a job needs, starts the work and does the quality check. |
 | **Technician** | Optional | Their own jobs | Sees only the jobs assigned to them; inspects, records the work and lists the parts the job needs. |
-| **Store Keeper** | Optional | The workshop | The parts store is kept in QuickBooks in this edition: this role can read the Job Cards and the vehicles in the workshop, nothing more. Leave it off until the store is switched on. |
+| **Store Keeper** | Optional (hidden) | The workshop | The parts store is kept in QuickBooks in this edition, so the role has nothing to do: it is **not listed** in Settings → Roles or on the staff pages, and cannot be switched on, until the store is switched on again. |
 | **Accounts** | Optional | The workshop | Reads Job Cards and the parts each job needs, writes the estimate and the invoice in QuickBooks, fills in the two QuickBooks numbers on the Job Card, and works the Ready to invoice list. Nothing else. |
 | **Security** | Optional | The workshop | The gate: vehicles in the compound, vehicles leaving, gate passes. |
 
@@ -90,6 +90,13 @@ The Owner switches the optional roles on in **Settings → Roles**. The choice
 is stored on the organisation (`optionalRoles`) and takes effect within a
 minute.
 
+**For the trial** a new organisation starts with four roles on: the Owner/GMD,
+the Administrator, Front Desk and Accounts (`DEFAULT_OPTIONAL_ROLES` in
+`packages/utils/src/edition.ts`). The Workshop Supervisor, Technician and
+Security roles start **off**; the Owner can switch each on later. The
+Chairman role is available but given to nobody by default. The demo and the
+browser-test organisations keep every role on.
+
 While a role is **off**:
 
 - people who hold it get nothing from it;
@@ -99,11 +106,42 @@ While a role is **off**:
 
 | Role switched off | Who then does its steps |
 |---|---|
-| Workshop Supervisor | Front Desk: supervise jobs, assign technicians, inspect, list parts needed |
+| Workshop Supervisor | Front Desk: supervise jobs, assign technicians, inspect, list parts needed, mark ready for collection |
 | Technician | Front Desk: carry out the work, inspect, list parts needed |
 | Store Keeper | Nothing to cover in this edition |
 | Accounts | The Owner: QuickBooks numbers and Ready to invoice |
 | Security | Front Desk: run the gate |
+
+## Front Desk runs the whole job
+
+Even with the Workshop Supervisor and Technician roles **on**, Front Desk
+(and the Owner) can do or skip every step on any Job Card in their branch:
+approve or reject it, change its supervisor, assign the technician, accept or
+reject the assignment, start or skip the inspection, list the parts needed,
+every status step (start the work, quality check, completed, ready for
+collection, rework), close it and check the vehicle out.
+
+- When the step belongs to someone else (the job's supervisor or
+  technician), Front Desk is asked for a **short reason** (3 to 300
+  characters). The Job Card history then reads, for example,
+  *"Done by Front Desk on behalf of the Technician (Tunde Ade) — off sick
+  today"*, and that person is emailed.
+- A step that is Front Desk's own (it is the job's supervisor because the
+  supervisor role is off, or checking the vehicle out) needs no reason.
+- Skipping the inspection always needs a reason.
+- **Closing**: while Money is off there is no payment to check, so Front Desk
+  or the Owner presses **Close Job Card** on a job that is Ready for
+  Collection. It is recorded as an approved close. A supervisor or technician
+  can still press **Request close**; Front Desk then closes it.
+- Supervisors and technicians get the emails about their jobs (assigned,
+  approved, done on their behalf) and **do not have to log in**. One who logs
+  in sees only their own jobs (a technician) or the workshop's jobs (a
+  supervisor).
+- No step of the job flow needs the platform administrator.
+
+The rules are in `lib/workshop/on-behalf.ts` and
+`lib/job-card-status-rules.ts` (`needsOnBehalf`); the server checks them in
+`lib/actions/workshop.ts` and `lib/actions/vehicle-inspection.ts`.
 
 ## Scopes
 
@@ -142,6 +180,42 @@ if it is granted.
 The Store Keeper reads the workshop's Job Cards and vehicles, and nothing
 else, in this edition. A switched-off optional role sees nothing from that
 role; the cover above applies.
+
+## Staff
+
+The Staff page (`/users`) and each person's page (`/users/<id>`) are for
+whoever holds *Manage staff* (`admin.users.manage`): the Owner and the
+Administrator. Every change below is checked on the server and written to the
+audit trail.
+
+- **Employee ID.** Every staff member has one, issued by the server when the
+  account is made: `RFA-OTA-0007` (organisation, branch, running number) for
+  someone in a branch, `RFA-0001` (the organisation's own running number) for
+  someone with no branch. Numbers are "latest + 1", like Job Card numbers;
+  the database refuses a duplicate and the next number is taken. Anyone still
+  without an ID (older accounts, the seed) gets one when the Staff page opens.
+  The Owner and the Administrator can correct an ID on the person's page:
+  letters and digits with `-` `_` `/` `.`, 2 to 40 characters, never shared
+  and never emptied.
+- **Company email.** Optional, separate from the sign-in email. It must be an
+  email address; leave it empty when the person has none. They always sign in
+  with their sign-in email.
+- **Switching a person off (and on).** The Owner and the Administrator can.
+  The person is signed out everywhere at once and cannot sign in again until
+  switched back on; nothing they did changes. Nobody can switch off their own
+  account, the platform owner, or the business's last active Owner, and only
+  an Owner switches another Owner off or on. A reason is required.
+- **Deleting a person.** Only the platform administrator, and only once the
+  account is switched off; the Owner and the Administrator do not see a
+  Delete button. The person goes to the Recycle bin: hidden from Staff and
+  unable to sign in, but never removed from the database, so Job Cards,
+  approvals and the audit trail keep their name. Restoring from the Recycle
+  bin brings the account back, switched off, with its roles.
+
+The rules are in `apps/portal/lib/staff-rules.ts` and `lib/employee-id.ts`
+(unit tests: `apps/portal/tests/staff-records.test.ts`); the actions are in
+`lib/actions/users-admin.ts`, and the backfill of missing IDs, which the seed
+and set-up scripts can also call, in `lib/staff-ids.ts`.
 
 ## How it is enforced and tested
 

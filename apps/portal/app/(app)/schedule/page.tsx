@@ -1,3 +1,4 @@
+import { formatTime, formatWeekdayDate } from '@/lib/utils/format-date';
 import { guardAnyPage } from '@/lib/authz/server';
 import { getSchedulingOverview } from '@/lib/actions/scheduling';
 import { LoadingLink } from '@/components/LoadingLink';
@@ -7,8 +8,8 @@ import { pluralize } from '@/lib/utils/pluralize';
 import { dayKind, lagosYmd } from '@/lib/nigeria-calendar';
 import { PageHeader, HeaderAction, SectionCard, StatTile, PriorityActions, BarRow, EmptyState, type IconName } from '@/components/ui';
 
-const t = (d: Date) => new Date(d).toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos', hour: 'numeric', hourCycle: 'h12', minute: '2-digit' });
-const dd = (d: Date) => new Date(d).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short' });
+const t = (d: Date) => formatTime(new Date(d));
+const dd = (d: Date) => formatWeekdayDate(new Date(d), 'short');
 const pct = (n: number | null) => (n === null ? '—' : `${n}%`);
 
 export default async function SchedulingDashboard() {
@@ -39,7 +40,7 @@ export default async function SchedulingDashboard() {
         icon="calendar"
         eyebrow="Module"
         title="Scheduling"
-        description={today.holiday ? `Today is a public holiday — ${today.holiday.name}.` : today.weekend ? 'Today is a weekend.' : 'Today is a working day (8 am to 5 pm).'}
+        description={today.holiday ? `Today is a public holiday — ${today.holiday.name}.` : today.weekend ? 'Today is a weekend.' : 'Today is a working day (08:00 to 17:00).'}
         actions={<HeaderAction href="/schedule/new">+ Book an appointment</HeaderAction>}
       />
       <ScheduleNav active="/schedule" />

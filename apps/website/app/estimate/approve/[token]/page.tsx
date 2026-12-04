@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { financeInEdition } from '@ejo/utils/edition';
 import { EstimateAnswerForm } from '@/components/EstimateAnswerForm';
 import { LINK_PROBLEM, viewApprovalLink } from '@/lib/estimate-approval-core';
-import { naira } from '@/lib/customer-portal/format';
+import { fmtDate, naira } from '@/lib/customer-portal/format';
 
 export const dynamic = 'force-dynamic';
 // The link is the customer's key: never indexed, never passed on to another site.
@@ -39,7 +39,7 @@ export default async function EstimateApprovalPage({ params }: { params: Promise
         <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center" data-testid="estimate-link-problem">
           <h1 className="text-xl font-bold text-slate-900">{view.state === 'used' ? 'This link has been used' : view.state === 'expired' ? 'This link has expired' : view.state === 'revoked' ? 'This link has been replaced' : 'This estimate cannot be answered here'}</h1>
           {view.state === 'used' && view.answered ? (
-            <p className="mt-2 text-sm font-medium text-slate-800">You {view.answered.answer} this estimate on {view.answered.at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' })}.</p>
+            <p className="mt-2 text-sm font-medium text-slate-800">You {view.answered.answer} this estimate on {fmtDate(view.answered.at)}.</p>
           ) : null}
           <p className="mt-2 text-sm text-slate-600">{LINK_PROBLEM[view.state]}</p>
         </div>

@@ -81,7 +81,7 @@ test('invoices from the old system: totals before approval, read-only history in
   await expect(page.getByText(/The customer was not found/)).toBeVisible();
   await expect(page.getByText(/Only naira invoices are loaded/)).toBeVisible();
   // 430,000 + 250,000 − 20,000 = 660,000 on three invoices, March 2023 to September 2024.
-  await expect(page.getByText(/3 invoices · ₦660,000\.00 · dated 14 Mar 2023 to 6 Sept? 2024/)).toBeVisible();
+  await expect(page.getByText(/3 invoices · ₦660,000\.00 · dated 14\/03\/2023 to 06\/09\/2024/)).toBeVisible();
   await page.getByRole('button', { name: /Send for approval/ }).click();
   await approveAndLoad(page, invoicesUrl);
   await expect(page.getByText(/Invoice history now in EJO from this import: ₦660,000\.00 on 3 invoices/)).toBeVisible();
@@ -121,7 +121,7 @@ test('old job cards: every row is a job card; “carry out service” starts the
   await expect(page.getByText('Job number is required (the old job card number).')).toBeVisible();
   await expect(page.getByText(/The customer was not found\. Import the customers file first \(and the vehicles file/)).toBeVisible();
   await expect(page.getByText('Status “Open”: a job still open belongs in the open job cards file, not in history.')).toBeVisible();
-  await expect(page.getByText(/2 past jobs · ₦680,000\.00 charged · opened 12 Mar 2023 to 4 Sept? 2024/)).toBeVisible();
+  await expect(page.getByText(/2 past jobs · ₦680,000\.00 charged · opened 12\/03\/2023 to 04\/09\/2024/)).toBeVisible();
   await page.getByRole('button', { name: /Send for approval/ }).click();
   await approveAndLoad(page, url);
   const jobs = await db().historicalJob.findMany({ where: { customerId, voidedAt: null }, orderBy: { openedAt: 'asc' } });

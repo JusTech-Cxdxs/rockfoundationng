@@ -1,3 +1,4 @@
+import { lagosDayMonth } from '@ejo/utils/dates';
 import { dayKind, lagosYmd } from './nigeria-calendar';
 import { pluralize } from './utils/pluralize';
 
@@ -212,7 +213,7 @@ export function computeMasterAnalytics(input: { jobs: Job[]; purchases: Purchase
     const s = new Date(+thisMonday - (11 - i) * 7 * DAY);
     const e = new Date(+s + 7 * DAY);
     const t = periodTotals(jobs, purchases, s, e);
-    return { label: s.toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short' }), sales: t.sales, grossProfit: t.grossProfit, jobs: t.jobsCompleted, collections: t.collections };
+    return { label: lagosDayMonth(s), sales: t.sales, grossProfit: t.grossProfit, jobs: t.jobsCompleted, collections: t.collections };
   });
 
   // ── Diagnostic

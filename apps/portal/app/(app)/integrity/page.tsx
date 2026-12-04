@@ -5,7 +5,8 @@ import { runIntegrityScanAction } from '@/lib/actions/integrity-form-handlers';
 import { PageHeader, SectionCard, EmptyState, StatTile } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
-import { RULES, RULE_KEYS, SEVERITIES, type Severity } from '@/lib/integrity/core';
+import { RULES, SEVERITIES, rulesShown, type Severity } from '@/lib/integrity/core';
+import { financeOn } from '@/lib/modules';
 import { formatDateTime, formatRelative } from '@/lib/utils/format-date';
 
 export const metadata = { title: 'Integrity watch' };
@@ -24,6 +25,8 @@ const select = 'min-h-10 rounded-[var(--ejo-radius-md)] border border-[var(--ejo
  * concerns colleagues raised (Speak up). A flag is a reason to look, never
  * proof. Alerts about you are shown to the other reviewers only.
  */
+const SHOWN_RULES = rulesShown(financeOn());
+
 export default async function IntegrityPage({ searchParams }: { searchParams: Promise<{ status?: string; severity?: string; rule?: string; found?: string; new?: string; error?: string }> }) {
   await guardPage('integrity.review', '/integrity');
   const sp = await searchParams;
@@ -57,7 +60,7 @@ export default async function IntegrityPage({ searchParams }: { searchParams: Pr
               </select>
               <label className="sr-only" htmlFor="f-rule">Check</label>
               <select id="f-rule" name="rule" defaultValue={o.filter.rule} className={select}>
-                <option value="all">Every check</option>{RULE_KEYS.map((k) => <option key={k} value={k}>{RULES[k].label}</option>)}
+                <option value="all">Every check</option>{SHOWN_RULES.map((k) => <option key={k} value={k}>{RULES[k].label}</option>)}
               </select>
               <button type="submit" className="min-h-10 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-3 text-sm font-medium text-white">Show</button>
             </form>
@@ -85,7 +88,7 @@ export default async function IntegrityPage({ searchParams }: { searchParams: Pr
             ) : <p className="text-sm text-[var(--ejo-text-muted)]">Nothing open.</p>}
           </SectionCard>
           <SectionCard icon="help" title="What is checked">
-            <ul className="space-y-2 text-xs leading-relaxed text-[var(--ejo-text-muted)]">{RULE_KEYS.map((k) => <li key={k}><span className="font-medium text-[var(--ejo-text)]">{RULES[k].label}.</span> {RULES[k].why}</li>)}</ul>
+            <ul className="space-y-2 text-xs leading-relaxed text-[var(--ejo-text-muted)]">{SHOWN_RULES.map((k) => <li key={k}><span className="font-medium text-[var(--ejo-text)]">{RULES[k].label}.</span> {RULES[k].why}</li>)}</ul>
           </SectionCard>
         </aside>
       </div>

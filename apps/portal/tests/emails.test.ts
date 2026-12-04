@@ -109,8 +109,9 @@ test('formatting helpers: naira, Lagos dates, plurals, escaping', () => {
   assert.equal(formatNaira('-50.5'), '-₦50.50');
   assert.equal(formatNaira(Number.NaN), '₦0.00');
   // 23:30 UTC is already the next day in Lagos (UTC+1).
-  assert.equal(formatEmailDate(new Date('2026-10-12T23:30:00Z')), '13 October 2026');
-  assert.match(formatEmailDateTime(new Date('2026-10-12T13:05:00Z')), /^12 October 2026 at 2:05\s?pm$/i);
+  assert.equal(formatEmailDate(new Date('2026-10-12T23:30:00Z')), '13/10/2026');
+  assert.equal(formatEmailDateTime(new Date('2026-10-12T13:05:00Z')), '12/10/2026 14:05');
+  assert.equal(formatEmailDateTime(new Date('2026-10-12T23:30:00Z')), '13/10/2026 00:30');
   assert.equal(plural(1, 'day'), '1 day');
   assert.equal(plural(3, 'day'), '3 days');
   assert.equal(plural(1250, 'km', 'km'), '1,250 km');

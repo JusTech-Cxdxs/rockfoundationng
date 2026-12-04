@@ -8,7 +8,7 @@ import { renderPasswordResetEmail } from './email-templates/password-reset';
 import { renderWorkflowNoticeEmail } from './email-templates/workflow-notice';
 import { renderEmailLayout, html, greeting, para } from './email-templates/layout';
 import { portalConfig } from './site-config';
-import { portalBaseUrl } from './portal-url';
+import { authTrustedOrigins, portalBaseUrl } from './portal-url';
 
 /**
  * Staff authentication (Better Auth), on User/Session/Account/Verification
@@ -30,6 +30,10 @@ export const auth = betterAuth({
 
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL || portalBaseUrl() || undefined,
+  // Sign-in is accepted from this portal's own address and the extra ones in
+  // BETTER_AUTH_TRUSTED_ORIGINS (lib/portal-url.ts): a custom domain is a
+  // settings change only, and the vercel.app address can stay in use meanwhile.
+  trustedOrigins: authTrustedOrigins(),
 
   // Endpoints this platform never uses are switched off entirely (defence in
   // depth): people never edit their own account record, email or deletion
@@ -241,7 +245,7 @@ async function sendPasswordChangedNotice(user: { id: string; email: string; name
       intro: `The password for ${user.email} was just set or changed.`,
       next: 'If this was you, there is nothing to do. If it was not, use "Forgot password" on the sign-in page now (it signs you out on every device) and tell your administrator.',
       status: { label: 'Security', tone: 'warning' },
-      url: `${base}/sign-in`,
+      url: `${base}/login`,
       ctaLabel: 'Sign in',
     });
     await sendEmail(user.email, m.subject, m.html, undefined, { observer: false });

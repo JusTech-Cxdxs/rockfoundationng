@@ -1,3 +1,4 @@
+import { lagosTime, lagosWeekdayDate } from '@ejo/utils/dates';
 import 'server-only';
 /**
  * Gathers a person's brief from the same lists they see elsewhere, each built
@@ -21,8 +22,8 @@ import { greetingFor, type BriefData, type BriefItem, type BriefSection } from '
 import { fenceStaffHelp } from '@/lib/support/reach';
 
 const DAY = 86_400_000;
-const lagos = (d: Date) => d.toLocaleString('en-GB', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
-const time = (d: Date) => d.toLocaleString('en-GB', { timeZone: 'Africa/Lagos', hour: 'numeric', minute: '2-digit' });
+const lagos = (d: Date) => `${lagosWeekdayDate(d, 'short')} ${lagosTime(d)}`;
+const time = (d: Date) => lagosTime(d);
 const safe = <T,>(p: Promise<T>, fallback: T) => p.catch(() => fallback);
 
 export async function collectBrief(period: { from: Date | null; to: Date; label: string }): Promise<BriefData> {

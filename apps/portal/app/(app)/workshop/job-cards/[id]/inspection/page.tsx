@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { jobCardVisible, guardAnyPage } from '@/lib/authz/server';
+import { jobCardVisible, guardAnyPage, getPrincipal } from '@/lib/authz/server';
 import { getVehicleInspection } from '@/lib/actions/vehicle-inspection';
 import { getJobCard } from '@/lib/actions/workshop';
 import { InspectionWorkspace } from '@/components/InspectionWorkspace';
@@ -25,6 +25,12 @@ export default async function VehicleInspectionPage({
     getVehicleInspection(jobCardId),
   ]);
   if (!jobCard) notFound();
+
+  // Front Desk inspecting someone else's job does it on their behalf (a reason is asked for).
+  const me = await getPrincipal();
+  const stepOwner = jobCard.assignedTechnician ?? jobCard.supervisor;
+  const ownStep = me.isSuperAdmin || [jobCard.supervisor?.id, jobCard.assignedTechnician?.id].includes(me.userId);
+  const onBehalfOf = !ownStep && stepOwner ? `the ${jobCard.assignedTechnician ? 'Technician' : 'Workshop Supervisor'} (${stepOwner.fullName})` : null;
 
   // A vehicle with no type on file is checked as a car (the passenger checklist).
   const vehicleType = jobCard.vehicle.vehicleType ?? 'PASSENGER';
@@ -68,6 +74,7 @@ export default async function VehicleInspectionPage({
           vehicleType={vehicleType}
           template={template}
           inspection={inspection}
+          onBehalfOf={onBehalfOf}
         />
     </div>
   );

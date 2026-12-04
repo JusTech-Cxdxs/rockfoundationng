@@ -153,8 +153,8 @@ test('agent: a model outage ends with a calm error, not a crash', async () => {
 
 test('prompts: who is asking, the rules, and Lagos time', () => {
   const p = buildSystemPrompt({ assistantName: 'Enyo', organisationName: 'Rock Foundation Automobile', channel: 'STAFF', personName: 'Ada', roleDescription: 'Front desk', now: lagosNow(new Date('2026-10-14T17:40:00Z')), memory: ['Call me Ada'] });
-  assert.match(p, /6:40 pm \(Lagos\)/);
-  assert.match(p, /Wednesday 14 October 2026/);
+  assert.match(p, /Wednesday 14\/10\/2026, 18:40 \(Lagos\)/);
+  assert.equal(lagosNow(new Date('2026-10-14T23:30:00Z')), 'Thursday 15/10/2026, 00:30 (Lagos)');
   assert.match(p, /Call me Ada/);
   assert.match(p, /untrusted/);
   const turns = Array.from({ length: 30 }, (_, i) => ({ content: `turn ${i} ${'x'.repeat(1000)}` }));
@@ -214,7 +214,7 @@ test('config: quotes pasted around a value are removed', () => {
 
 test('prompts: Enyo knows who made it, says "organisation", and keeps a human voice', () => {
   for (const channel of ['STAFF', 'CUSTOMER', 'PUBLIC'] as const) {
-    const p = buildSystemPrompt({ assistantName: 'Enyo', organisationName: 'Rock Foundation Automobile', channel, now: 'Thursday 15 October 2026, 9:00 pm (Lagos)' });
+    const p = buildSystemPrompt({ assistantName: 'Enyo', organisationName: 'Rock Foundation Automobile', channel, now: 'Thursday 15/10/2026, 21:00 (Lagos)' });
     assert.match(p, /Enefola Justice Ojonuba/);
     assert.match(p, /Just Technologies \(JusTech\)/);
     assert.match(p, /namesakes/);

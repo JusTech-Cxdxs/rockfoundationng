@@ -193,7 +193,7 @@ export function replySubject(subject: string, kind: 'reply' | 'forward'): string
   return `${kind === 'reply' ? 'Re' : 'Fwd'}: ${base}`.slice(0, SUBJECT_MAX);
 }
 
-/** The original quoted under a reply: "On Thu 15 Oct, Ada wrote:" then "> " lines. */
+/** The original quoted under a reply: "On Thu 15/10/2026 09:30, Ada wrote:" then "> " lines. */
 export function quoteForReply(original: { fromName?: string | null; fromAddress: string; when: string; body: string }, max = 6000): string {
   const who = original.fromName ? `${original.fromName} <${original.fromAddress}>` : original.fromAddress;
   const lines = original.body.slice(0, max).split('\n').map((l) => `> ${l}`);

@@ -1,3 +1,4 @@
+import { formatDateOnly, formatTime } from '@/lib/utils/format-date';
 import type { Metadata } from 'next';
 import { getMyMailbox, getMyMailDigest, listMyMail, readMyMessage, type MailDetail, type MailListItem, type MailView } from '@/lib/actions/mail';
 import { messageFlagsFormAction } from '@/lib/actions/mail-form-handlers';
@@ -80,8 +81,8 @@ const shortWhen = (d: Date) => {
   const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
   const day = d.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
   return day === today
-    ? d.toLocaleTimeString('en-GB', { timeZone: 'Africa/Lagos', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?([ap])m/i, (_, x: string) => ` ${x.toLowerCase()}m`)
-    : d.toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short' });
+    ? formatTime(d)
+    : formatDateOnly(d);
 };
 
 /**

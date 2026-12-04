@@ -355,7 +355,7 @@ export default async function WorkshopCustodyPage({
                     </span>
                     {entry.dueDate ? (
                       <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
-                        Due {new Date(entry.dueDate).toLocaleDateString('en-NG', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Africa/Lagos' })}
+                        Due {formatDateOnly(new Date(entry.dueDate))}
                       </p>
                     ) : null}
                   </div>
@@ -456,7 +456,7 @@ export default async function WorkshopCustodyPage({
                     </span>
                     {entry.dueDate ? (
                       <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
-                        Expected collection by {new Date(entry.dueDate).toLocaleDateString('en-NG', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Africa/Lagos' })}
+                        Expected collection by {formatDateOnly(new Date(entry.dueDate))}
                       </p>
                     ) : null}
                   </div>
@@ -536,7 +536,7 @@ export default async function WorkshopCustodyPage({
                     </span>
                     {entry.dueDate ? (
                       <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
-                        Expected collection by {new Date(entry.dueDate).toLocaleDateString('en-NG', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Africa/Lagos' })}
+                        Expected collection by {formatDateOnly(new Date(entry.dueDate))}
                       </p>
                     ) : null}
                   </div>

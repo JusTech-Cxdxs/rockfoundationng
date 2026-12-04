@@ -293,7 +293,7 @@ test('the invoice: frozen lines, discounts, VAT with the TIN, paid and due, and 
   assert.deepEqual(lines[0], { description: 'Brake pads', type: 'EXTERNAL_PART', quantity: 3, unitOfMeasure: 'set', unitPrice: 333.33, lineDiscount: 99.99, amount: 999.99, billTo: 'CUSTOMER' });
   assert.equal(lines[1]!.billTo, 'GOODWILL');
   const p = invoicePdfProps({
-    letterhead: head, bank, invoiceNumber: 'INV-2026-000001', issuedOnLabel: '21 November 2026', jobNumber: 'JC-2026-000001',
+    letterhead: head, bank, invoiceNumber: 'INV-2026-000001', issuedOnLabel: '21/11/2026', jobNumber: 'JC-2026-000001',
     customer: { name: 'Example Fleet Limited', contact: 'Ada Example', address: null }, vehicle: { ...vehicle, mileage: 45000 }, lines,
     figures: { subtotal: 900, lineDiscounts: 99.99, discountAmount: 100, discountReason: 'Fleet customer', vatRate: 7.5, vatAmount: 60, vatNumber: '12345678-0001', total: 860 },
     amountPaid: 500,
@@ -332,7 +332,7 @@ test('₦ in PDFs: the invoice and the estimate embed Noto Sans and carry the �
   assert.equal(nairaForPdf(11000), '₦11,000.00');
   assert.match(pdfFontDir(), /lib[\\/]pdf[\\/]fonts$/);
   const invoice = await renderToBuffer(InvoicePdf(invoicePdfProps({
-    letterhead: localHead, bank, invoiceNumber: 'INV-2026-000003', issuedOnLabel: '21 November 2026', jobNumber: 'JC-2026-000003',
+    letterhead: localHead, bank, invoiceNumber: 'INV-2026-000003', issuedOnLabel: '21/11/2026', jobNumber: 'JC-2026-000003',
     customer: { name: 'Ada Example', contact: null, address: null }, vehicle: { ...vehicle, mileage: null },
     lines: invoiceLinesFrom([{ type: 'LABOUR', description: 'Service', quantity: 1, unitPrice: 11000, amount: 11000, unitOfMeasure: null }]),
     figures: { subtotal: 11000, lineDiscounts: 0, discountAmount: 0, discountReason: null, vatRate: 0, vatAmount: 0, vatNumber: null, total: 11000 }, amountPaid: 0,

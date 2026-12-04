@@ -1,5 +1,6 @@
 'use server';
 
+import { lagosDate } from '@ejo/utils/dates';
 import { prisma } from '@ejo/database';
 import { requireUser } from './workshop';
 import { allows, orgWhere, reachWhere } from '@/lib/authz/server';
@@ -29,7 +30,7 @@ function periodRange(key: PeriodKey, now: Date, custom?: { from?: string; to?: s
   if (key === 'custom' && custom?.from && /^\d{4}-\d{2}-\d{2}$/.test(custom.from)) {
     const f = new Date(`${custom.from}T00:00:00+01:00`);
     const t = custom.to && /^\d{4}-\d{2}-\d{2}$/.test(custom.to) && custom.to >= custom.from ? new Date(new Date(`${custom.to}T00:00:00+01:00`).getTime() + 86400000) : tomorrow;
-    const fmt = (d: Date) => d.toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric' });
+    const fmt = (d: Date) => lagosDate(d);
     return { from: f, to: t, label: `${fmt(f)} – ${fmt(new Date(t.getTime() - 86400000))}` };
   }
   if (key === 'last_month') { const ly = m === 1 ? y - 1 : y, lm = m === 1 ? 12 : m - 1; return { from: at(ly, lm), to: at(y, m), label: at(ly, lm).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', month: 'long', year: 'numeric' }) }; }

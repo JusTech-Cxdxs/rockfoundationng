@@ -18,7 +18,7 @@ export default async function ProfilePage() {
   const p = await getPrincipal();
   const u = await prisma.user.findUnique({
     where: { id: p.userId },
-    select: { fullName: true, email: true, phone: true, whatsappOptIn: true, employeeId: true, isActive: true, createdAt: true, organisation: { select: { name: true } }, branch: { select: { name: true } }, department: { select: { name: true } }, roles: { select: { role: { select: { name: true, slug: true, isSuperAdmin: true } } } } },
+    select: { fullName: true, email: true, companyEmail: true, phone: true, whatsappOptIn: true, employeeId: true, isActive: true, createdAt: true, organisation: { select: { name: true } }, branch: { select: { name: true } }, department: { select: { name: true } }, roles: { select: { role: { select: { name: true, slug: true, isSuperAdmin: true } } } } },
   });
   if (!u) return null;
   const roles = u.roles.map((r: (typeof u.roles)[number]) => (r.role.isSuperAdmin ? 'Platform team (Platform Administrator)' : roleLabel(r.role.slug, r.role.name)));
@@ -29,6 +29,7 @@ export default async function ProfilePage() {
     ['Branch', u.branch?.name ?? 'Organisation-wide'],
     ['Department', u.department?.name ?? '—'],
     ['Email', u.email],
+    ...(u.companyEmail && u.companyEmail !== u.email ? [['Company email', u.companyEmail] as [string, string]] : []),
     ['Phone', u.phone ?? '—'],
   ];
   return (

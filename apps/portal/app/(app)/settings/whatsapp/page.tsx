@@ -1,7 +1,8 @@
 import { prisma } from '@ejo/database';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { whatsAppCloudConfig, listWhatsAppTemplates, type MetaTemplate } from '@ejo/utils/whatsapp-cloud';
-import { WHATSAPP_TEMPLATES, type WhatsAppTemplateDef } from '@ejo/utils/whatsapp-templates';
+import { WHATSAPP_TEMPLATES, isMoneyTemplate, type WhatsAppTemplateDef } from '@ejo/utils/whatsapp-templates';
+import { financeOn } from '@/lib/modules';
 import { guardPage, myOrganisationId } from '@/lib/authz/server';
 import { BackLink, PageHeader } from '@/components/ui';
 import { WhatsAppTestForm } from '@/components/WhatsAppTestForm';
@@ -28,7 +29,9 @@ export default async function WhatsAppSettingsPage() {
   await guardPage('admin.settings.manage', '/settings/whatsapp');
   const orgId = await myOrganisationId();
   const cfg = whatsAppCloudConfig();
-  const all = WHATSAPP_TEMPLATES as readonly WhatsAppTemplateDef[];
+  const catalogue = WHATSAPP_TEMPLATES as readonly WhatsAppTemplateDef[];
+  // Money off: the estimate, invoice, payment and refund templates (and their ₦ samples) are left out.
+  const all = financeOn() ? catalogue : catalogue.filter((t) => !isMoneyTemplate(t));
   const meta = cfg?.businessAccountId ? await listWhatsAppTemplates(cfg) : null;
   const statusOf = (t: WhatsAppTemplateDef): string => {
     if (!meta?.ok) return '—';
@@ -45,7 +48,7 @@ export default async function WhatsAppSettingsPage() {
       ])
     : [[], [], []];
   const count = (s: string) => counts.find((c: { status: string }) => c.status === s)?._count._all ?? 0;
-  const nameOf = (key: string) => all.find((t) => t.key === key)?.name ?? key;
+  const nameOf = (key: string) => catalogue.find((t) => t.key === key)?.name ?? key;
   const settings: [string, boolean, string][] = [
     ['WHATSAPP_ACCESS_TOKEN', Boolean(cfg), 'The permanent System User token'],
     ['WHATSAPP_PHONE_NUMBER_ID', Boolean(cfg), 'The business phone number’s ID'],

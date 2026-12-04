@@ -1,3 +1,4 @@
+import { formatWeekdayDate } from '@/lib/utils/format-date';
 import { guardPage } from '@/lib/authz/server';
 import { getSupportSetup } from '@/lib/actions/support-admin';
 import { saveSupportSettingsAction } from '@/lib/actions/support-form-handlers';
@@ -10,7 +11,7 @@ export const metadata = { title: 'Support hours and holidays' };
 export const dynamic = 'force-dynamic';
 
 const DAYS: [string, string][] = [['1', 'Monday'], ['2', 'Tuesday'], ['3', 'Wednesday'], ['4', 'Thursday'], ['5', 'Friday'], ['6', 'Saturday'], ['7', 'Sunday']];
-const fmt = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+const fmt = (d: string) => formatWeekdayDate(new Date(`${d}T12:00:00+01:00`), 'short');
 
 /**
  * Opening hours (targets count these hours only; urgent requests count every

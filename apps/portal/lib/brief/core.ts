@@ -1,3 +1,4 @@
+import { lagosDate } from '@ejo/utils/dates';
 /**
  * Enyo's brief — what a person has waiting, put together from the same lists
  * as the dashboard, the bell, Reminders and the Support centre (pure parts:
@@ -52,7 +53,7 @@ export function briefPeriod(input: { scope?: unknown; since?: unknown; from?: un
     const t = day(input.to);
     if (f && t && f <= t && t.getTime() - f.getTime() <= 92 * 86_400_000) {
       const end = new Date(Math.min(now.getTime(), t.getTime() + 86_400_000 - 1));
-      return { scope, from: f, to: end, label: `${f.toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short' })} to ${t.toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short' })}` };
+      return { scope, from: f, to: end, label: `${lagosDate(f)} to ${lagosDate(t)}` };
     }
   }
   return { scope: 'now', from: null, to: now, label: 'right now' };

@@ -4,12 +4,12 @@ import { prisma, type Prisma } from '@ejo/database';
 import { authorize, allows, myOrganisationId, NOT_AVAILABLE } from '@/lib/authz/server';
 import { requireUser } from './workshop';
 import { financeOn } from '@/lib/modules';
-import { MONEY_RULES } from '@/lib/integrity/core';
+import { MONEY_RULES, rulesShown } from '@/lib/integrity/core';
 import { withinLimit } from '@/lib/rate-limit';
 import { recordUrl } from '@/lib/notification-rules';
 import { scanOrganisation, type ScanResult } from '@/lib/integrity/scan';
 import {
-  ALERT_STATUS_LABEL, RULES, RULE_KEYS, SEVERITIES, SEVERITY_RANK, asAlertStatus, asSeverity,
+  ALERT_STATUS_LABEL, RULES, SEVERITIES, SEVERITY_RANK, asAlertStatus, asSeverity,
   type AlertStatus, type RuleKey, type Severity,
 } from '@/lib/integrity/core';
 
@@ -57,7 +57,7 @@ export async function getIntegrityOverview(input: { status?: string; severity?: 
   const r = await integrityReviewer('getIntegrityOverview');
   const status = input.status === 'all' ? 'all' : asAlertStatus(input.status) ?? 'open';
   const severity = (SEVERITIES as readonly string[]).includes(String(input.severity)) ? String(input.severity) : 'all';
-  const rule = (RULE_KEYS as string[]).includes(String(input.rule)) ? String(input.rule) : 'all';
+  const rule = (rulesShown(financeOn()) as string[]).includes(String(input.rule)) ? String(input.rule) : 'all';
   const where: Prisma.IntegrityAlertWhereInput = {
     AND: [
       visible(r),

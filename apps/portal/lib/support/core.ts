@@ -158,19 +158,19 @@ export function dueDates(openedAt: Date, priority: Priority, targets: Targets, h
   return { first: addBusinessMinutes(openedAt, t.first, hours, holidays), resolve: addBusinessMinutes(openedAt, t.resolve, hours, holidays) };
 }
 
-/** "by 10:00 tomorrow", "by 3:30 pm today", "by Monday 9:00 am" — for the acknowledgement email (Lagos time). */
+/** "by 10:00 tomorrow", "by 15:30 today", "by Monday 09:00", "by 14/12/2026 09:00" — for the acknowledgement email (Lagos time, 24-hour). */
 export function promiseLabel(due: Date, now = new Date()): string {
   const d = lagosParts(due);
   const n = lagosParts(now);
   const h24 = Math.floor(d.minute / 60);
   const mm = String(d.minute % 60).padStart(2, '0');
-  const time = `${((h24 + 11) % 12) + 1}:${mm} ${h24 < 12 ? 'am' : 'pm'}`;
+  const time = `${String(h24).padStart(2, '0')}:${mm}`;
   if (d.day === n.day) return `by ${time} today`;
   if (d.day === nextDay(n.day)) return `by ${time} tomorrow`;
   const days = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
   const within = (Date.parse(`${d.day}T00:00:00Z`) - Date.parse(`${n.day}T00:00:00Z`)) / 86_400_000;
   if (within > 0 && within < 7) return `by ${days[d.weekday]} ${time}`;
-  return `by ${d.day.slice(8, 10)}/${d.day.slice(5, 7)} ${time}`;
+  return `by ${d.day.slice(8, 10)}/${d.day.slice(5, 7)}/${d.day.slice(0, 4)} ${time}`;
 }
 
 /** Where a ticket stands against its first-response target. */

@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDateTime } from '@/lib/utils/format-date';
 import { useId, useMemo, useState } from 'react';
 import { saveInspectionFormAction, startVehicleInspectionFormAction, skipVehicleInspectionFormAction, cancelVehicleInspectionFormAction, completeVehicleInspectionFormAction } from '@/lib/actions/vehicle-inspection-form-handlers';
 import type { InspectionTemplateSection } from '@/lib/vehicle-inspection-template';
@@ -54,7 +55,10 @@ export function InspectionWorkspace({
   vehicleType,
   template,
   inspection,
+  onBehalfOf = null,
 }: {
+  /** Set when the viewer covers for the job's supervisor or technician ("the Technician (Name)"): a reason is asked for. */
+  onBehalfOf?: string | null;
   jobCardId: string;
   vehicleId: string;
   jobNumber: string;
@@ -154,7 +158,7 @@ export function InspectionWorkspace({
         <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5 text-sm text-[var(--ejo-text)]">
           <p>
             Inspection skipped by {inspection.inspectedBy.fullName}
-            {inspection.skippedAt ? ` on ${new Date(inspection.skippedAt).toLocaleString('en-NG')}` : ''}.
+            {inspection.skippedAt ? ` on ${formatDateTime(new Date(inspection.skippedAt))}` : ''}.
           </p>
           {inspection.skipReason ? <p className="mt-2 text-[var(--ejo-text-muted)]">Reason: {inspection.skipReason}</p> : null}
           <LoadingLink
@@ -175,9 +179,15 @@ export function InspectionWorkspace({
           <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6">
             <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Start the inspection</h2>
             <p className="mt-2 text-sm text-[var(--ejo-text-muted)]">Generates the checklist for this vehicle&apos;s own type.</p>
-            <form action={startVehicleInspectionFormAction} className="mt-4">
+            <form action={startVehicleInspectionFormAction} className="mt-4 space-y-2">
               <FormPendingOverlay />
               <input type="hidden" name="jobCardId" value={jobCardId} />
+              {onBehalfOf ? (
+                <label className="block text-xs text-[var(--ejo-text-muted)]">
+                  You are doing this on behalf of {onBehalfOf}. Reason (required)
+                  <input name="onBehalfReason" required minLength={3} maxLength={300} data-testid="inspection-on-behalf-reason" className="mt-1 w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2.5 text-sm text-[var(--ejo-text)]" />
+                </label>
+              ) : null}
               <SubmitButton label="Start Inspection" pendingLabel="Starting…" className="w-full rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2.5 text-sm font-medium text-white hover:opacity-90" />
             </form>
           </div>
@@ -187,7 +197,7 @@ export function InspectionWorkspace({
             <form action={skipVehicleInspectionFormAction} className="mt-4 space-y-2">
               <FormPendingOverlay />
               <input type="hidden" name="jobCardId" value={jobCardId} />
-              <input name="reason" placeholder="Reason (optional)" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2.5 text-sm text-[var(--ejo-text)]" />
+              <input name="reason" required minLength={3} maxLength={300} aria-label="Reason for skipping" placeholder={onBehalfOf ? `Reason (required) — on behalf of ${onBehalfOf}` : 'Reason (required)'} className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2.5 text-sm text-[var(--ejo-text)]" />
               <SubmitButton label="Skip Inspection" pendingLabel="Skipping…" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-4 py-2.5 text-sm font-medium text-[var(--ejo-text)] hover:bg-[var(--ejo-bg)]" />
             </form>
           </div>
@@ -353,7 +363,7 @@ export function InspectionWorkspace({
               {isCompleted && inspection.completedAt ? (
                 <>
                   <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">
-                    Completed by {inspection.inspectedBy.fullName} on {new Date(inspection.completedAt).toLocaleString('en-NG')}.
+                    Completed by {inspection.inspectedBy.fullName} on {formatDateTime(new Date(inspection.completedAt))}.
                   </p>
                   <LoadingLink
                     href={`/workshop/job-cards/${jobCardId}`}

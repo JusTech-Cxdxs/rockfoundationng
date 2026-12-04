@@ -97,7 +97,7 @@ export async function listRoleHolders(roleId: string): Promise<RoleHolder[]> {
 
 export type OptionalRoleState = { slug: OptionalRole; label: string; on: boolean; holders: number };
 
-/** The five optional roles and whether each is switched on in this organisation (Settings → Roles). */
+/** The optional roles used in this edition and whether each is switched on in this organisation (Settings → Roles). */
 export async function listOptionalRoles(): Promise<OptionalRoleState[]> {
   await authorize('admin.roles.manage', undefined, 'roles.optional.list');
   const p = await getPrincipal();
@@ -107,7 +107,8 @@ export async function listOptionalRoles(): Promise<OptionalRoleState[]> {
     prisma.role.findMany({ where: { organisationId: p.organisationId, slug: { in: [...OPTIONAL_ROLES] } }, select: { slug: true, _count: { select: { users: true } } } }),
   ]);
   const on = new Set(org?.optionalRoles ?? []);
-  return OPTIONAL_ROLES.map((slug) => ({ slug, label: ROLE_LABELS[slug] ?? slug, on: on.has(slug), holders: counts.find((c: { slug: string }) => c.slug === slug)?._count.users ?? 0 }));
+  // A role that does nothing in this edition (the Store Keeper while the parts store is off) is not offered.
+  return OPTIONAL_ROLES.filter((slug) => roleShown(slug)).map((slug) => ({ slug, label: ROLE_LABELS[slug] ?? slug, on: on.has(slug), holders: counts.find((c: { slug: string }) => c.slug === slug)?._count.users ?? 0 }));
 }
 
 /**
@@ -118,6 +119,7 @@ export async function listOptionalRoles(): Promise<OptionalRoleState[]> {
 export async function setOptionalRole(slug: string, on: boolean): Promise<{ label: string; on: boolean }> {
   await authorize('admin.roles.manage', undefined, 'roles.optional.set');
   if (!isOptionalRole(slug)) throw new Error('That role is always on, or does not exist.');
+  if (!roleShown(slug)) throw new Error(`${ROLE_LABELS[slug] ?? slug} is not used in this edition: its work is kept in QuickBooks.`);
   const p = await getPrincipal();
   if (!p.organisationId) throw new Error('Your account is not placed in an organisation yet.');
   const label = ROLE_LABELS[slug] ?? slug;

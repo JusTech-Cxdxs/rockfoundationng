@@ -1,4 +1,5 @@
 'use client';
+import Link from 'next/link';
 
 import { useActionState, useMemo, useState } from 'react';
 import { addStaffMemberAction, type AddStaffState } from '@/lib/actions/users-admin-form-handlers';
@@ -50,6 +51,7 @@ export function AddStaffForm({ branches, departments, roles, branchLocked, locke
       <Step n={1} icon="user" title="Who they are" hint="Their name as it should appear on records, and the work email they sign in with.">
         <div><label className={labelCls} htmlFor="fullName">Full name{req}</label><input id="fullName" name="fullName" required minLength={2} maxLength={120} autoComplete="off" placeholder="First and last name" defaultValue={state.values.fullName ?? ''} key={`n-${state.values.fullName ?? ''}`} className={field} /></div>
         <div><label className={labelCls} htmlFor="email">Work email{req}</label><input id="email" name="email" type="email" required maxLength={200} autoComplete="off" placeholder="name@company.com" defaultValue={state.values.email ?? ''} key={`e-${state.values.email ?? ''}`} className={field} /><p className={hintCls}>The welcome email and every access change go here.</p></div>
+        <div><label className={labelCls} htmlFor="companyEmail">Company email</label><input id="companyEmail" name="companyEmail" type="email" maxLength={254} autoComplete="off" placeholder="Optional" defaultValue={state.values.companyEmail ?? ''} key={`c-${state.values.companyEmail ?? ''}`} className={field} /><p className={hintCls}>Their company mailbox, if it is not the one above. Shown on Staff; they still sign in with the work email.</p></div>
         <div><label className={labelCls} htmlFor="phone">Phone</label><input id="phone" name="phone" type="tel" maxLength={40} autoComplete="off" placeholder="Optional" defaultValue={state.values.phone ?? ''} key={`p-${state.values.phone ?? ''}`} className={field} /></div>
       </Step>
 
@@ -88,7 +90,7 @@ export function AddStaffForm({ branches, departments, roles, branchLocked, locke
       <div className="flex flex-col-reverse gap-3 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
         <p className="flex items-center gap-2 text-xs text-[var(--ejo-text-muted)]"><Icon name="lock" size={14} />No password is ever emailed or seen by you — they set their own from the link.</p>
         <div className="flex flex-wrap gap-2">
-          <a href="/users" className="inline-flex min-h-11 items-center rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-4 text-sm font-medium text-[var(--ejo-text)] hover:bg-[var(--ejo-bg)]">Cancel</a>
+          <Link href="/users" className="inline-flex min-h-11 items-center rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-4 text-sm font-medium text-[var(--ejo-text)] hover:bg-[var(--ejo-bg)]">Cancel</Link>
           <SubmitButton label="Add and send the welcome email" pendingLabel="Adding…" className="min-h-11 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-5 text-sm font-semibold text-white" />
         </div>
       </div>

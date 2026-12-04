@@ -46,6 +46,11 @@ export const RULES: Record<RuleKey, RuleInfo> = {
 
 export const RULE_KEYS = Object.keys(RULES) as RuleKey[];
 
+/** The checks to list: with Money switched off, the money checks are left out (nothing is recorded for them to look at). */
+export function rulesShown(moneyOn: boolean): RuleKey[] {
+  return moneyOn ? RULE_KEYS : RULE_KEYS.filter((k) => RULES[k].area !== 'Money');
+}
+
 export function asSeverity(v: unknown): Severity {
   return typeof v === 'string' && (SEVERITIES as readonly string[]).includes(v) ? (v as Severity) : 'LOW';
 }

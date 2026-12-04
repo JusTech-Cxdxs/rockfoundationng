@@ -11,7 +11,7 @@ import { getMyBroadcasts, canBroadcast } from '@/lib/actions/notifications';
 import { getMyJobs, getMyNumbers } from '@/lib/actions/my-work';
 import { isApproval } from '@/lib/approvals';
 import { JOB_STATUS_LABEL, jobTone } from '@/lib/crm';
-import { formatDateTimeCompact } from '@/lib/utils/format-date';
+import { formatDateTimeCompact, formatWeekdayDate } from '@/lib/utils/format-date';
 import { pluralize } from '@/lib/utils/pluralize';
 import { BROADCAST_CATEGORY } from '@/lib/notification-rules';
 import { DashboardTrendChart } from '@/components/LazyCharts';
@@ -116,7 +116,7 @@ export default async function DashboardPage() {
   // A demo sign-in is named by its role ("Front Desk (Demo)"): greet it by the whole role, not "Front".
   const fullName = person?.fullName?.trim();
   const firstName = fullName?.endsWith(' (Demo)') ? fullName.slice(0, -' (Demo)'.length) : fullName?.split(/\s+/)[0];
-  const today = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'Africa/Lagos' }).format(new Date());
+  const today = formatWeekdayDate(new Date());
 
   const canCrm = await allows('crm.view');
   const stats: { label: string; value: number; href: string; icon: IconName }[] = [
