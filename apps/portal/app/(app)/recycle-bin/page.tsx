@@ -1,17 +1,19 @@
 import { guardPage } from '@/lib/authz/server';
 import { listRecycleBin, type RecycleBinRow } from '@/lib/actions/recycle-bin';
-import { purgeExpiredFormAction, purgeSelectedFormAction, restoreFromRecycleBinFormAction } from '@/lib/actions/recycle-bin-form-handlers';
+import { deleteStaffPermanentlyFormAction, purgeExpiredFormAction, purgeSelectedFormAction, restoreFromRecycleBinFormAction } from '@/lib/actions/recycle-bin-form-handlers';
+import { ERASED_SUMMARY } from '@/lib/staff-rules';
 import { BIN_ENTITIES, BIN_KIND, binHref, isBinEntity } from '@/lib/recycle-bin/rules';
 import { formatDateTime, formatDateTimeCompact } from '@/lib/utils/format-date';
 import { pluralize } from '@/lib/utils/pluralize';
 import { LoadingLink } from '@/components/LoadingLink';
 import { ConfirmDeleteButton } from '@/components/ConfirmDeleteButton';
 import { FormPendingOverlay } from '@/components/FormPendingOverlay';
+import { SubmitButton } from '@/components/SubmitButton';
 import { EmptyState, Icon, PageHeader, StatTile, StatusChip, type IconName } from '@/components/ui';
 
 export const metadata = { title: 'Recycle bin' };
 
-type SP = { q?: string; type?: string; state?: string; org?: string; cursor?: string; error?: string; restored?: string; entity?: string; rid?: string; was?: string; notes?: string; purged?: string };
+type SP = { q?: string; type?: string; state?: string; org?: string; cursor?: string; error?: string; restored?: string; entity?: string; rid?: string; was?: string; notes?: string; purged?: string; deleted?: string; open?: string };
 
 const STATES: [string, string][] = [['in_bin', 'In the bin'], ['expired', 'Time ran out'], ['restored', 'Restored'], ['purged', 'Removed for good'], ['all', 'Everything']];
 
@@ -22,9 +24,61 @@ function StateChip({ r }: { r: RecycleBinRow }) {
   return <StatusChip tone={r.daysLeft <= 3 ? 'warning' : 'brand'} label={r.daysLeft === 0 ? 'Last day' : `${pluralize(r.daysLeft, 'day')} left`} />;
 }
 
-function Row({ r, isPlatform, selectable, index }: { r: RecycleBinRow; isPlatform: boolean; selectable: boolean; index: number }) {
+const field = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]';
+
+/** Second step for a staff member in the bin: the platform administrator only.
+ * The Owner and the Administrator never see it (they switch people off). */
+function DeletePermanently({ r, state, startOpen }: { r: RecycleBinRow; state: string; startOpen: boolean }) {
+  const email = r.email ?? '';
+  return (
+    <details open={startOpen} className="group mt-3 sm:ml-12" data-testid="delete-permanently">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)]/60 px-4 py-2 text-sm font-medium text-[var(--ejo-error)] hover:bg-[var(--ejo-error)]/10 [&::-webkit-details-marker]:hidden">
+        <Icon name="trash" size={15} />Delete permanently
+      </summary>
+      <form action={deleteStaffPermanentlyFormAction} className="relative mt-3 space-y-3 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-error)]/40 bg-[var(--ejo-error)]/[0.05] p-4">
+        <FormPendingOverlay />
+        <input type="hidden" name="itemId" value={r.id} />
+        <input type="hidden" name="state" value={state} />
+        <div role="note" className="flex items-start gap-2">
+          <Icon name="alert" size={18} className="mt-0.5 shrink-0 text-[var(--ejo-error)]" />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-[var(--ejo-error)]">This cannot be undone.</p>
+            <p className="mt-0.5 text-sm text-[var(--ejo-text)]">{r.label.split(' · ')[0]} will be deleted for good. They can never sign in again and cannot be restored from the Recycle bin.</p>
+          </div>
+        </div>
+        <div className="grid gap-3 text-sm sm:grid-cols-2">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ejo-text-muted)]">Erased</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[var(--ejo-text)]">{ERASED_SUMMARY.map((x) => <li key={x}>{x[0]!.toUpperCase() + x.slice(1)}</li>)}</ul>
+          </div>
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ejo-text-muted)]">Kept</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-[var(--ejo-text)]">
+              <li>Their name and employee ID on past job cards, parts lines and history</li>
+              <li>The audit trail, with who deleted them, when and why</li>
+            </ul>
+          </div>
+        </div>
+        <div>
+          <label htmlFor={`perm-reason-${r.id}`} className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Reason for deleting permanently</label>
+          <input id={`perm-reason-${r.id}`} name="reason" required minLength={5} maxLength={300} placeholder="e.g. left the company, asked for their details to be removed" className={field} />
+        </div>
+        <div>
+          <label htmlFor={`perm-email-${r.id}`} className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">To confirm, type their email: <span className="break-all font-mono text-[var(--ejo-text)]">{email}</span></label>
+          <input id={`perm-email-${r.id}`} name="confirmEmail" type="email" required autoComplete="off" spellCheck={false} placeholder={email} className={field} />
+        </div>
+        <SubmitButton label="Delete permanently" pendingLabel="Deleting…" className="w-full rounded-[var(--ejo-radius-md)] bg-[var(--ejo-error)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 sm:w-auto" />
+      </form>
+    </details>
+  );
+}
+
+function Row({ r, isPlatform, selectable, index, state, openId }: { r: RecycleBinRow; isPlatform: boolean; selectable: boolean; index: number; state: string; openId?: string }) {
   const icon = BIN_KIND[r.entityType].icon as IconName;
   const open = r.state === 'IN_BIN';
+  const live = r.state === 'IN_BIN' || r.state === 'EXPIRED';
+  // A staff member kept in the bin leaves it only by "Delete permanently", never by "Remove for good".
+  const permanent = isPlatform && r.keptAccount && live && Boolean(r.email);
   return (
     <li className="ejo-rise px-4 py-4 sm:px-5" style={{ animationDelay: `${Math.min(index, 10) * 30}ms` }} data-testid="bin-row">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -51,10 +105,11 @@ function Row({ r, isPlatform, selectable, index }: { r: RecycleBinRow; isPlatfor
                 {r.href ? <> · <LoadingLink href={r.href} className="font-medium underline">Open</LoadingLink></> : null}
               </p>
             ) : null}
-            {r.state === 'PURGED' && r.purgedAt ? <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">Removed for good by {r.purgedBy} · {formatDateTime(r.purgedAt)}</p> : null}
+            {r.state === 'PURGED' && r.purgedAt ? <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">{r.entityType === 'User' ? 'Deleted permanently' : 'Removed for good'} by {r.purgedBy} · {formatDateTime(r.purgedAt)}</p> : null}
+            {r.keptAccount && live && !isPlatform ? <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">Only the platform administrator can delete a staff member permanently.</p> : null}
           </div>
         </div>
-        {r.state === 'IN_BIN' || (isPlatform && r.state === 'EXPIRED') ? (
+        {r.state === 'IN_BIN' || (isPlatform && r.state === 'EXPIRED' && !r.keptAccount) ? (
           <div className="flex shrink-0 flex-wrap gap-2 sm:flex-col sm:items-stretch">
             {r.state === 'IN_BIN' ? (
               <form action={restoreFromRecycleBinFormAction}>
@@ -68,7 +123,7 @@ function Row({ r, isPlatform, selectable, index }: { r: RecycleBinRow; isPlatfor
                 />
               </form>
             ) : null}
-            {isPlatform ? (
+            {isPlatform && !r.keptAccount ? (
               <form action={purgeSelectedFormAction}>
                 <input type="hidden" name="ids" value={r.id} />
                 <ConfirmDeleteButton
@@ -82,6 +137,7 @@ function Row({ r, isPlatform, selectable, index }: { r: RecycleBinRow; isPlatfor
           </div>
         ) : null}
       </div>
+      {permanent ? <DeletePermanently r={r} state={state} startOpen={openId === r.id} /> : null}
     </li>
   );
 }
@@ -102,7 +158,7 @@ export default async function RecycleBinPage({ searchParams }: { searchParams: P
     const s = p.toString();
     return `/recycle-bin${s ? `?${s}` : ''}`;
   };
-  const selectable = data.isPlatform && state === 'expired' && data.rows.some((r) => r.state === 'EXPIRED');
+  const selectable = data.isPlatform && state === 'expired' && data.rows.some((r) => r.state === 'EXPIRED' && !r.keptAccount);
   const input = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]';
   const label = 'mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]';
   const restoredEntity = isBinEntity(sp.entity) ? sp.entity : null;
@@ -126,6 +182,7 @@ export default async function RecycleBinPage({ searchParams }: { searchParams: P
           {sp.notes ? <ul className="mt-1 list-disc pl-6 text-[var(--ejo-text)]">{sp.notes.split('\n').filter(Boolean).map((n) => <li key={n}>{n}</li>)}</ul> : null}
         </div>
       ) : null}
+      {sp.deleted ? <div role="status" className="mb-4 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-success)]/30 bg-[var(--ejo-success)]/10 px-4 py-3 text-sm font-medium text-[var(--ejo-success)]">{sp.deleted} deleted permanently. Their personal details are erased; past job cards and history keep their name and employee ID.</div> : null}
       {sp.purged ? <div role="status" className="mb-4 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-success)]/30 bg-[var(--ejo-success)]/10 px-4 py-3 text-sm font-medium text-[var(--ejo-success)]">{sp.purged === '0' ? 'Nothing needed removing.' : `${pluralize(Number(sp.purged) || 0, 'item')} removed for good.`}</div> : null}
 
       <div className={`mb-6 grid gap-3 ${data.isPlatform ? 'grid-cols-2 lg:grid-cols-3' : 'grid-cols-2'}`}>
@@ -173,7 +230,7 @@ export default async function RecycleBinPage({ searchParams }: { searchParams: P
             <Icon name="alert" size={18} className="mt-0.5 shrink-0 text-[var(--ejo-warning)]" />
             <div>
               <p className="text-sm font-semibold text-[var(--ejo-text)]">Maintenance: {pluralize(data.counts.expired, 'item')} past the restore period</p>
-              <p className="text-xs text-[var(--ejo-text-muted)]">The daily clean-up removes these automatically. Remove them now, or pick some under “Time ran out”.</p>
+              <p className="text-xs text-[var(--ejo-text-muted)]">The daily clean-up removes these automatically. Remove them now, or pick some under “Time ran out”. Staff members stay until you delete them permanently.</p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -200,7 +257,7 @@ export default async function RecycleBinPage({ searchParams }: { searchParams: P
         <>
           <p className="mb-2 text-xs text-[var(--ejo-text-muted)]">{pluralize(data.rows.length, 'item')} on this page{sp.cursor ? ' (older)' : ''}</p>
           <ul aria-label="Recycle bin items" className="divide-y divide-[var(--ejo-border)] overflow-hidden rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)]">
-            {data.rows.map((r, i) => <Row key={r.id} r={r} isPlatform={data.isPlatform} selectable={selectable && r.state === 'EXPIRED'} index={i} />)}
+            {data.rows.map((r, i) => <Row key={r.id} r={r} isPlatform={data.isPlatform} selectable={selectable && r.state === 'EXPIRED' && !r.keptAccount} index={i} state={state} openId={sp.open} />)}
           </ul>
         </>
       )}

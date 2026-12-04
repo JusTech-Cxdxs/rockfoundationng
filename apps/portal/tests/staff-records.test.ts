@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { cleanEmployeeId, formatEmployeeId, nextEmployeeIdAfter, organisationEmployeeIdPrefix, sequenceOf, uniqueBranchPrefixes } from '../lib/employee-id';
-import { activeChangeRefusal, cleanCompanyEmail, deleteRefusal, lastHolderRefusal, showsDeleteButton, type StaffActor, type StaffTarget } from '../lib/staff-rules';
+import { activeChangeRefusal, cleanCompanyEmail, confirmEmailMatches, deleteRefusal, ERASED_PROFILE_FIELDS, ERASED_USER_FIELDS, erasedEmail, isErasedEmail, lastHolderRefusal, PERMANENT_DELETE_DENIED, permanentDeleteRefusal, showsDeleteButton, type StaffActor, type StaffTarget } from '../lib/staff-rules';
 import { binHref, isKeptAccount, KEPT_ACCOUNT, parseSnapshot } from '../lib/recycle-bin/rules';
 
 // apps/portal, whether run from the compiled .test-out/tests or straight from tests/.
@@ -165,4 +165,96 @@ test('server: switching off is audited, signs out everywhere and goes through th
   assert.match(update, /action: 'user\.record_updated'/);
   // The Staff list shows Delete to the platform team only.
   assert.match(read('app/(app)/users/page.tsx'), /\{isPlatformTeam && !u\.isActive && !u\.roles\.some\(\(r\) => r\.isPlatform\) \? \(\s*<form action=\{deleteStaffFormAction\}/);
+});
+
+// ── Delete permanently (from the Recycle bin) ─────────────────────────
+
+const inBin = (extra: Partial<StaffTarget> = {}) => ({ ...person(['technician'], { isActive: false, deleted: true, ...extra }), erased: false });
+
+test('delete permanently: only the platform administrator — the Owner and the Administrator get Access denied', () => {
+  assert.equal(permanentDeleteRefusal(platform, inBin(), 'IN_BIN'), null);
+  assert.equal(permanentDeleteRefusal(platform, inBin(), 'EXPIRED'), null, 'also after the restore period ran out');
+  assert.equal(permanentDeleteRefusal(owner, inBin(), 'IN_BIN'), PERMANENT_DELETE_DENIED);
+  assert.equal(permanentDeleteRefusal(administrator, inBin(), 'IN_BIN'), PERMANENT_DELETE_DENIED);
+  assert.equal(permanentDeleteRefusal(actor(['branch-admin'], { branchOnly: true }), inBin(), 'IN_BIN'), PERMANENT_DELETE_DENIED);
+  assert.match(PERMANENT_DELETE_DENIED, /^Access denied\./);
+  // The refusal comes before anything about the person, so nothing is revealed.
+  assert.equal(permanentDeleteRefusal(owner, inBin({ isPlatform: true }), 'PURGED'), PERMANENT_DELETE_DENIED);
+});
+
+test('delete permanently: the Platform support account and the platform owner can never be deleted', () => {
+  assert.match(permanentDeleteRefusal(platform, inBin({ isPlatform: true }), 'IN_BIN')!, /Platform support account can never be deleted/);
+  assert.match(permanentDeleteRefusal(platform, inBin({ isPlatformOwner: true }), 'IN_BIN')!, /platform owner's account can never be deleted/);
+  assert.match(permanentDeleteRefusal(platform, inBin({ id: 'me' }), 'IN_BIN')!, /your own account/);
+});
+
+test('delete permanently: only someone in the Recycle bin, and only once', () => {
+  assert.match(permanentDeleteRefusal(platform, inBin({ deleted: false }), 'IN_BIN')!, /in the Recycle bin/);
+  assert.match(permanentDeleteRefusal(platform, inBin({ isActive: true }), 'IN_BIN')!, /in the Recycle bin/);
+  assert.match(permanentDeleteRefusal(platform, inBin(), 'RESTORED')!, /restored/);
+  assert.match(permanentDeleteRefusal(platform, inBin(), 'PURGED')!, /already been deleted permanently/);
+  assert.match(permanentDeleteRefusal(platform, { ...inBin(), erased: true }, 'IN_BIN')!, /already been deleted permanently/);
+});
+
+test('delete permanently: the typed email must match (any case, spaces trimmed)', () => {
+  assert.equal(confirmEmailMatches('ada@example.com', 'ada@example.com'), true);
+  assert.equal(confirmEmailMatches('  Ada@Example.com ', 'ada@example.com'), true);
+  assert.equal(confirmEmailMatches('ada@example.co', 'ada@example.com'), false);
+  assert.equal(confirmEmailMatches('', 'ada@example.com'), false);
+  assert.equal(confirmEmailMatches(undefined, 'ada@example.com'), false);
+});
+
+test('delete permanently: the sign-in email becomes a placeholder that can never receive mail', () => {
+  const e = erasedEmail('u_123');
+  assert.equal(e, 'deleted-u_123@deleted.invalid');
+  assert.equal(isErasedEmail(e), true);
+  assert.equal(isErasedEmail('ada@example.com'), false);
+  assert.equal(isErasedEmail(null), false);
+  // Every personal field on the account and the employee record is cleared.
+  for (const k of ['companyEmail', 'phone', 'photoUrl', 'image', 'whatsappOptInById'] as const) assert.equal(ERASED_USER_FIELDS[k], null, k);
+  assert.equal(ERASED_USER_FIELDS.isActive, false);
+  for (const k of ['emergencyContactName', 'emergencyContactRelationship', 'emergencyContactPhone', 'signatureUrl'] as const) assert.equal(ERASED_PROFILE_FIELDS[k], null, k);
+  // The name and employee ID are never in the erase list: past job cards keep them.
+  assert.equal('fullName' in ERASED_USER_FIELDS, false);
+  assert.equal('employeeId' in ERASED_USER_FIELDS, false);
+  // Mail to a placeholder address is never attempted.
+  assert.match(read('lib/email.ts'), /isErasedEmail\(x\)/);
+});
+
+test('server: delete permanently refuses everyone but the platform administrator before looking anything up', () => {
+  const admin = read('lib/actions/users-admin.ts');
+  const fn = admin.slice(admin.indexOf('export async function deleteStaffPermanently('));
+  const denied = fn.indexOf('if (!p.isSuperAdmin) return refuse(');
+  assert.ok(denied > 0, 'refused (and logged as a denial)');
+  assert.ok(denied < fn.indexOf('recycleBinItem.findUnique'), 'before the bin entry is read');
+  assert.match(fn, /permanentDeleteRefusal\(p, \{ \.\.\.staffTarget\(user\), erased: isErasedEmail\(user\.email\) \}, binState\(item\)\)/);
+  assert.match(fn, /confirmEmailMatches\(confirmEmail, user\.email\)/);
+  // Erased: the account's details, every sign-in record, the employee contact details and documents.
+  assert.match(fn, /ERASED_USER_FIELDS, email: erasedEmail\(user\.id\)/);
+  assert.match(fn, /tx\.session\.deleteMany\(\{ where: \{ userId: user\.id \} \}\)/);
+  assert.match(fn, /tx\.account\.deleteMany\(\{ where: \{ userId: user\.id \} \}\)/);
+  assert.match(fn, /tx\.verification\.deleteMany/);
+  assert.match(fn, /tx\.employeeDocument\.deleteMany/);
+  assert.match(fn, /tx\.employeeProfile\.updateMany\(\{ where: \{ userId: user\.id \}, data: ERASED_PROFILE_FIELDS \}\)/);
+  // The row stays (job cards, parts lines and history point at it); never a hard delete.
+  assert.doesNotMatch(fn, /\.user\.delete\(|\.user\.deleteMany\(/);
+  // Who, when and why; the bin entry keeps the name and employee ID, never the email.
+  assert.match(fn, /purgedAt: now, purgedById: p\.userId, label: binLabel\(\[user\.fullName, user\.employeeId\]\)/);
+  assert.match(fn, /action: 'user\.deleted_permanently'[\s\S]{0,200}reason: reason\.reason/);
+  assert.doesNotMatch(fn.slice(fn.indexOf("action: 'user.deleted_permanently'")), /email: user\.email/);
+  // No money, stock or QuickBooks field is touched.
+  assert.doesNotMatch(fn, /quickbooks|qb[A-Z]|invoice|stock/i);
+});
+
+test('server: the clean-up and "Remove for good" skip staff kept in the bin; the page offers Delete permanently to the platform team only', () => {
+  const bin = read('lib/recycle-bin/server.ts');
+  const purge = bin.slice(bin.indexOf('export async function purgeItems('), bin.indexOf('export async function purgeExpiredOnSchedule('));
+  assert.match(purge, /const kept = await keptAccountItemIds\(found\)/);
+  assert.match(purge, /found\.filter\(\(it\) => !kept\.has\(it\.id\)\)/);
+  const list = read('lib/actions/recycle-bin.ts');
+  assert.match(list, /const keptEmails = p\.isSuperAdmin && kept\.size/, 'the email is sent to the platform team only');
+  const page = read('app/(app)/recycle-bin/page.tsx');
+  assert.match(page, /const permanent = isPlatform && r\.keptAccount && live/);
+  assert.match(page, /This cannot be undone\./);
+  assert.match(page, /isPlatform && !r\.keptAccount \? \(\s*<form action=\{purgeSelectedFormAction\}/);
 });

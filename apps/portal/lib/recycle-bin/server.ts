@@ -647,14 +647,29 @@ function tombstone(it: { entityType: string; reference: string }): { label: stri
   return { label: it.reference, reference: it.reference };
 }
 
+/** Staff accounts kept in the bin (see KEPT_ACCOUNT) among these items. They
+ * leave the bin only by "Delete permanently" (lib/actions/users-admin.ts),
+ * which erases the person's details; a plain purge would hide the entry and
+ * leave the details on the account. */
+export async function keptAccountItemIds(items: { id: string; entityType: string }[], db: Db = prisma): Promise<Set<string>> {
+  const ids = items.filter((i) => i.entityType === 'User').map((i) => i.id);
+  if (!ids.length) return new Set();
+  const rows = await db.recycleBinItem.findMany({ where: { id: { in: ids } }, select: { id: true, snapshot: true } });
+  return new Set(rows.filter((r) => isKeptAccount(r.snapshot)).map((r) => r.id));
+}
+
 /** Permanently removes the saved copies. Only items still in the bin; the
- * short tombstone (reference, who, when, why) stays for the audit trail. */
+ * short tombstone (reference, who, when, why) stays for the audit trail.
+ * Kept staff accounts are skipped: they need "Delete permanently". */
 export async function purgeItems(where: { ids?: string[]; expiredBy?: Date }, actorId: string | null, now: Date = new Date()): Promise<{ id: string; organisationId: string; entityType: string; entityId: string; reference: string; purgeAfter: Date }[]> {
-  const items = await prisma.recycleBinItem.findMany({
+  const found = await prisma.recycleBinItem.findMany({
     where: { restoredAt: null, purgedAt: null, ...(where.ids ? { id: { in: where.ids } } : {}), ...(where.expiredBy ? { purgeAfter: { lte: where.expiredBy } } : {}) },
     select: { id: true, organisationId: true, entityType: true, entityId: true, reference: true, purgeAfter: true },
+    orderBy: { purgeAfter: 'asc' },
     take: 500,
   });
+  const kept = await keptAccountItemIds(found);
+  const items = found.filter((it) => !kept.has(it.id));
   const done: typeof items = [];
   for (const it of items) {
     const res = await prisma.recycleBinItem.updateMany({

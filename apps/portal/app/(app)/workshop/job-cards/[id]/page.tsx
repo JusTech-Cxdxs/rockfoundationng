@@ -833,6 +833,7 @@ export default async function JobCardDetailPage({
                 <dt className="text-[var(--ejo-text-muted)]">Supervisor</dt>
                 <dd className="mt-0.5 font-medium text-[var(--ejo-text)]">
                   {jobCard.supervisor?.fullName ?? 'Unassigned'}
+                  {jobCard.supervisor?.employeeId ? <span className="ml-1.5 font-mono text-xs font-normal text-[var(--ejo-text-muted)]" data-testid="supervisor-employee-id">{jobCard.supervisor.employeeId}</span> : null}
                   {jobCard.supervisor ? (
                     <span
                       className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-medium ${
@@ -850,6 +851,7 @@ export default async function JobCardDetailPage({
                 <dt className="text-[var(--ejo-text-muted)]">Assigned technician</dt>
                 <dd className="mt-0.5 font-medium text-[var(--ejo-text)]">
                   {jobCard.assignedTechnician?.fullName ?? 'Unassigned'}
+                  {jobCard.assignedTechnician?.employeeId ? <span className="ml-1.5 font-mono text-xs font-normal text-[var(--ejo-text-muted)]" data-testid="technician-employee-id">{jobCard.assignedTechnician.employeeId}</span> : null}
                   {jobCard.technicianAcceptanceStatus ? (
                     <span
                       className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-medium ${

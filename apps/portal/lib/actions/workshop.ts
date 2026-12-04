@@ -887,8 +887,9 @@ async function getJobCardUnscoped(id: string) {
     include: {
       customer: true,
       vehicle: true,
-      assignedTechnician: { select: { id: true, fullName: true } },
-      supervisor: { select: { id: true, fullName: true } },
+      // The employee ID shows beside the name, and stays after a person is deleted permanently.
+      assignedTechnician: { select: { id: true, fullName: true, employeeId: true } },
+      supervisor: { select: { id: true, fullName: true, employeeId: true } },
       approvedBy: { select: { id: true, fullName: true } },
       department: { select: { id: true, name: true } },
       createdBy: { select: { id: true, fullName: true } },

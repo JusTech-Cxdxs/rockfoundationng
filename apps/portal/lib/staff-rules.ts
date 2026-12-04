@@ -11,6 +11,11 @@
  *  • Deleting a person: the platform administrator only. It sends the account
  *    to the Recycle bin (it is never removed from the database), only once it
  *    is switched off, never their own account, never a platform-team member.
+ *  • Deleting a person permanently: the platform administrator only, from the
+ *    Recycle bin, after typing the person's email. Their sign-in and personal
+ *    details are erased; the row stays with their name and employee ID, so
+ *    past job cards, parts lines, approvals and the audit trail still name
+ *    them. Never a platform-team member, never the platform owner.
  */
 
 export const OWNER_SLUG = 'owner';
@@ -96,3 +101,73 @@ export function cleanCompanyEmail(raw: unknown): { ok: true; value: string | nul
   if (!EMAIL.test(value)) return { ok: false, message: `“${value.slice(0, 80)}” is not an email address.` };
   return { ok: true, value };
 }
+
+// ── Permanent deletion (from the Recycle bin) ─────────────────────────
+
+/** What the Owner, the Administrator and anyone else is told: the action is not theirs. */
+export const PERMANENT_DELETE_DENIED = 'Access denied. Only the platform administrator can delete a staff member permanently.';
+
+/** Where the person's Recycle bin entry stands (lib/recycle-bin/rules.ts binState). */
+export type BinEntryState = 'IN_BIN' | 'EXPIRED' | 'RESTORED' | 'PURGED';
+
+/**
+ * Why this actor may NOT delete this person permanently — or null when they
+ * may. The person must be in the Recycle bin (switched off and deleted from
+ * Staff first); the restore period may have run out.
+ */
+export function permanentDeleteRefusal(actor: Pick<StaffActor, 'userId' | 'isSuperAdmin'>, target: StaffTarget & { erased: boolean }, entry: BinEntryState): string | null {
+  if (!actor.isSuperAdmin) return PERMANENT_DELETE_DENIED;
+  if (target.id === actor.userId) return 'You cannot delete your own account.';
+  if (target.isPlatform) return 'The Platform support account can never be deleted.';
+  if (target.isPlatformOwner) return "The platform owner's account can never be deleted.";
+  if (target.erased || entry === 'PURGED') return 'This person has already been deleted permanently.';
+  if (entry === 'RESTORED') return 'This person was restored from the Recycle bin. Delete them from Staff again first.';
+  if (!target.deleted || target.isActive) return 'Only a person in the Recycle bin can be deleted permanently.';
+  return null;
+}
+
+/** The typed email matches the person's sign-in email (spaces and capital letters do not matter). */
+export function confirmEmailMatches(typed: unknown, email: string): boolean {
+  return typeof typed === 'string' && typed.trim().length > 0 && typed.trim().toLowerCase() === email.trim().toLowerCase();
+}
+
+/**
+ * The sign-in email after permanent deletion. The column must stay filled
+ * and unique, so it holds an address that can never receive mail (the
+ * .invalid ending is reserved for exactly this) and names no one.
+ */
+export function erasedEmail(userId: string): string {
+  return `deleted-${userId}@deleted.invalid`;
+}
+export function isErasedEmail(email: string | null | undefined): boolean {
+  return typeof email === 'string' && /^deleted-[^@\s]+@deleted\.invalid$/i.test(email.trim());
+}
+
+/** The person's details that are erased (the row keeps its name and employee ID). */
+export const ERASED_USER_FIELDS = {
+  companyEmail: null,
+  phone: null,
+  photoUrl: null,
+  image: null,
+  whatsappOptIn: false,
+  whatsappOptInAt: null,
+  whatsappOptInById: null,
+  emailVerified: false,
+  isActive: false,
+} as const;
+
+/** Their employee contact details on the HR profile (the job title and dates stay). */
+export const ERASED_PROFILE_FIELDS = {
+  emergencyContactName: null,
+  emergencyContactRelationship: null,
+  emergencyContactPhone: null,
+  signatureUrl: null,
+} as const;
+
+/** In plain words, for the confirmation and the audit trail. */
+export const ERASED_SUMMARY = [
+  'sign-in email, company email, phone and photo',
+  'emergency contact, signature and staff documents',
+  'password, sessions and sign-in links',
+  'connected mailbox and Enyo notes about them',
+] as const;

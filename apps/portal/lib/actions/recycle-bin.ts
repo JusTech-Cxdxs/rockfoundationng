@@ -4,7 +4,8 @@ import { prisma, type Prisma } from '@ejo/database';
 import { requireUser } from '@/lib/actions/workshop';
 import { allows, authorize, getPrincipal, inMyOrganisation, NOT_AVAILABLE, orgWhere, reachWhere, refuse, seeJobCard, seePart, seeVehicle } from '@/lib/authz/server';
 import { writeAuditLog } from '@/lib/workshop-core';
-import { binRecord, eligibilityOf, moveToBin, purgeItems, restoreFromBin, RETENTION_DAYS, type BinRecord } from '@/lib/recycle-bin/server';
+import { binRecord, eligibilityOf, keptAccountItemIds, moveToBin, purgeItems, restoreFromBin, RETENTION_DAYS, type BinRecord } from '@/lib/recycle-bin/server';
+import { PLATFORM_SUPPORT_LABEL } from '@/lib/authz/catalogue';
 import { BIN_KIND, binHref, binState, cleanReason, daysLeft, isBinEntity, JOB_DELETE_REFUSED, mayDeleteJob, mayDeleteOther, type BinEntity, type BinState, type DeleterRights } from '@/lib/recycle-bin/rules';
 
 /**
@@ -172,6 +173,10 @@ export type RecycleBinRow = {
   organisation: string | null;
   /** Where the record lives again, once restored. */
   href: string | null;
+  /** A staff account kept in the bin: it leaves only by "Delete permanently". */
+  keptAccount: boolean;
+  /** The person's sign-in email, for the "type the email" check. Platform team only. */
+  email: string | null;
 };
 
 const STATES = ['in_bin', 'expired', 'restored', 'purged', 'all'] as const;
@@ -220,12 +225,17 @@ export async function listRecycleBin(filter: BinFilter = {}): Promise<{
   const page = items.slice(0, take);
   const userIds = [...new Set(page.flatMap((i) => [i.deletedById, i.restoredById, i.purgedById]).filter((x): x is string => Boolean(x)))];
   const [users, orgs, inBin, expired] = await Promise.all([
-    userIds.length ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true } }) : Promise.resolve([]),
+    userIds.length ? prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true, roles: { select: { role: { select: { isSuperAdmin: true } } } } } }) : Promise.resolve([]),
     p.isSuperAdmin ? prisma.organisation.findMany({ select: { id: true, name: true }, orderBy: { name: 'asc' } }) : Promise.resolve([]),
     prisma.recycleBinItem.count({ where: { AND: [fenceWhere, { restoredAt: null, purgedAt: null, purgeAfter: { gt: now } }] } }),
     prisma.recycleBinItem.count({ where: { AND: [fenceWhere, { restoredAt: null, purgedAt: null, purgeAfter: { lte: now } }] } }),
   ]);
-  const name = new Map(users.map((u) => [u.id, u.fullName]));
+  // The workshop sees the platform team as "Platform support", as in every other history.
+  const name = new Map(users.map((u) => [u.id, !p.isSuperAdmin && u.roles.some((r) => r.role.isSuperAdmin) ? PLATFORM_SUPPORT_LABEL : u.fullName]));
+  const kept = await keptAccountItemIds(page);
+  const keptEmails = p.isSuperAdmin && kept.size
+    ? new Map((await prisma.user.findMany({ where: { id: { in: page.filter((i) => kept.has(i.id)).map((i) => i.entityId) } }, select: { id: true, email: true } })).map((u) => [u.id, u.email]))
+    : new Map<string, string>();
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
   const rows: RecycleBinRow[] = page.filter((i) => isBinEntity(i.entityType)).map((i) => {
     const entity = i.entityType as BinEntity;
@@ -234,9 +244,11 @@ export async function listRecycleBin(filter: BinFilter = {}): Promise<{
       id: i.id, entityType: entity, noun: BIN_KIND[entity].noun, entityId: i.entityId, reference: i.reference, label: i.label, reason: i.reason,
       deletedBy: name.get(i.deletedById) ?? 'A former colleague', deletedAt: i.deletedAt, purgeAfter: i.purgeAfter, daysLeft: daysLeft(i.purgeAfter, now), state: st,
       restoredAt: i.restoredAt, restoredBy: i.restoredById ? name.get(i.restoredById) ?? null : null, restoredReference: i.restoredReference,
-      purgedAt: i.purgedAt, purgedBy: i.purgedById ? name.get(i.purgedById) ?? 'Platform team' : i.purgedAt ? 'Automatic clean-up' : null,
+      purgedAt: i.purgedAt, purgedBy: i.purgedById ? name.get(i.purgedById) ?? PLATFORM_SUPPORT_LABEL : i.purgedAt ? 'Automatic clean-up' : null,
       organisation: p.isSuperAdmin ? orgName.get(i.organisationId) ?? null : null,
       href: st === 'RESTORED' ? binHref(entity, i.entityId) : null,
+      keptAccount: kept.has(i.id),
+      email: kept.has(i.id) && (st === 'IN_BIN' || st === 'EXPIRED') ? keptEmails.get(i.entityId) ?? null : null,
     };
   });
   return { rows, nextCursor: items.length > take ? page[page.length - 1]!.id : null, isPlatform: p.isSuperAdmin, counts: { inBin, expired }, organisations: orgs, days: RETENTION_DAYS() };

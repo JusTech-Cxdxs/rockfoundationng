@@ -211,6 +211,20 @@ audit trail.
   unable to sign in, but never removed from the database, so Job Cards,
   approvals and the audit trail keep their name. Restoring from the Recycle
   bin brings the account back, switched off, with its roles.
+- **Deleting a person permanently.** The second step, from the Recycle bin,
+  for the platform administrator (the Platform support account) only; the
+  Owner and the Administrator get *Access denied*. They type the person's
+  email and a reason to confirm, and it cannot be undone. The sign-in email
+  becomes an address that can never receive mail, and the company email,
+  phone, photo, emergency contact, signature, staff documents, password,
+  sessions, sign-in links, connected mailbox and Enyo's notes about them are
+  erased. Their name and employee ID stay on past Job Cards, parts-needed
+  lines, history and the audit trail. Who deleted them, when and why is in the
+  audit trail (`user.deleted_permanently`) and on the Recycle bin entry. The
+  Platform support account and the platform owner's account can never be
+  deleted. The daily clean-up and "Remove for good" leave staff members in
+  the bin alone: they leave it only this way. No money, stock or QuickBooks
+  field is touched, so it works the same while Money and inventory are off.
 
 The rules are in `apps/portal/lib/staff-rules.ts` and `lib/employee-id.ts`
 (unit tests: `apps/portal/tests/staff-records.test.ts`); the actions are in

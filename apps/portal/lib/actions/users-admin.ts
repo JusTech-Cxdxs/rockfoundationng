@@ -5,14 +5,14 @@ import { isUniqueClashOn, retryOnNumberClash } from '@/lib/integrity-core';
 import { after } from 'next/server';
 import { nextEmployeeId, sendStaffAccessEmail } from '@/lib/staff-onboarding';
 import { revalidatePath } from 'next/cache';
-import { prisma } from '@ejo/database';
+import { prisma, Prisma } from '@ejo/database';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { backfillEmployeeIds, missingEmployeeIdWhere } from '@/lib/staff-ids';
-import { ADMIN_ROLE_SLUGS, activeChangeRefusal, showsDeleteButton, cleanCompanyEmail, deleteRefusal, lastHolderRefusal, STAFF_GONE, type StaffActor, type StaffTarget } from '@/lib/staff-rules';
+import { ADMIN_ROLE_SLUGS, activeChangeRefusal, showsDeleteButton, cleanCompanyEmail, deleteRefusal, lastHolderRefusal, STAFF_GONE, confirmEmailMatches, ERASED_PROFILE_FIELDS, ERASED_SUMMARY, ERASED_USER_FIELDS, erasedEmail, isErasedEmail, PERMANENT_DELETE_DENIED, permanentDeleteRefusal, type StaffActor, type StaffTarget } from '@/lib/staff-rules';
 import { cleanEmployeeId } from '@/lib/employee-id';
 import { moveStaffToBinKept, RETENTION_DAYS } from '@/lib/recycle-bin/server';
-import { cleanReason } from '@/lib/recycle-bin/rules';
-import { authorize, getPrincipal, inMyOrganisation } from '@/lib/authz/server';
+import { binLabel, binState, cleanReason, isKeptAccount } from '@/lib/recycle-bin/rules';
+import { authorize, getPrincipal, inMyOrganisation, refuse } from '@/lib/authz/server';
 import { scopeFor } from '@/lib/authz/catalogue';
 import { roleShown } from '@/lib/edition';
 import { hashPassword } from 'better-auth/crypto';
@@ -517,4 +517,66 @@ export async function deleteStaffToRecycleBin(userId: string, confirmEmail: stri
   revalidatePath('/users');
   revalidatePath('/recycle-bin');
   return { email: user.email, days: RETENTION_DAYS() };
+}
+
+/**
+ * The second step after "Delete" on Staff: from the Recycle bin, the platform
+ * administrator deletes a staff member permanently. Their sign-in (password,
+ * sessions, sign-in links) and personal details (emails, phone, photo,
+ * emergency contact, signature, documents, connected mailbox, Enyo's notes)
+ * are erased in one transaction. The row stays, with their name and employee
+ * ID only, so past job cards, parts-needed lines, approvals and the audit
+ * trail still name them. It cannot be undone. The Owner and the
+ * Administrator are refused (they switch people off). Touches no QuickBooks
+ * field and works the same with Money and the parts store switched off.
+ */
+export async function deleteStaffPermanently(itemId: string, confirmEmail: string, reasonRaw: string): Promise<{ person: string; employeeId: string | null }> {
+  await authorize('admin.users.manage', undefined, 'users.delete_permanently');
+  const { p, organisationId } = await actorOrg();
+  // Asked first, before anything is looked up: nothing is revealed to anyone else.
+  if (!p.isSuperAdmin) return refuse('admin.users.manage', 'users.delete_permanently', PERMANENT_DELETE_DENIED);
+  const item = itemId ? await prisma.recycleBinItem.findUnique({ where: { id: itemId }, select: { id: true, organisationId: true, entityType: true, entityId: true, snapshot: true, purgeAfter: true, restoredAt: true, purgedAt: true } }) : null;
+  if (!item || item.entityType !== 'User' || !(await inMyOrganisation(item.organisationId)) || (organisationId && item.organisationId !== organisationId)) throw new Error(STAFF_GONE);
+  // Only a person deleted on Staff (kept in the database) can be: an undone staff import left no account behind.
+  if (!isKeptAccount(item.snapshot) && !item.purgedAt) throw new Error('This item is not a deleted staff member. Use "Remove for good" for it instead.');
+  const user = await prisma.user.findUnique({ where: { id: item.entityId }, select: { id: true, fullName: true, email: true, isActive: true, deletedAt: true, organisationId: true, employeeId: true, roles: { select: { role: { select: { slug: true, isSuperAdmin: true, name: true } } } } } });
+  if (!user) throw new Error(STAFF_GONE);
+  const refused = permanentDeleteRefusal(p, { ...staffTarget(user), erased: isErasedEmail(user.email) }, binState(item));
+  if (refused) throw new Error(refused);
+  if (!confirmEmailMatches(confirmEmail, user.email)) throw new Error(`Type the email exactly (${user.email}) to confirm.`);
+  const reason = cleanReason(reasonRaw);
+  if (!reason.ok) throw new Error('Say in a few words why this person is being deleted permanently (at least 5 characters).');
+
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    // Claim the bin entry first: two clicks (or a restore at the same moment) erase once.
+    const claim = await tx.recycleBinItem.updateMany({
+      where: { id: item.id, restoredAt: null, purgedAt: null },
+      // The bin keeps the name and employee ID (as the job cards do), never the email.
+      data: { snapshot: Prisma.DbNull, purgedAt: now, purgedById: p.userId, label: binLabel([user.fullName, user.employeeId]), reference: user.employeeId ?? 'Staff account' },
+    });
+    if (claim.count !== 1) throw new Error('This person was just restored or deleted by someone else — refresh the page.');
+    const still = await tx.user.updateMany({ where: { id: user.id, deletedAt: { not: null }, isActive: false }, data: { ...ERASED_USER_FIELDS, email: erasedEmail(user.id) } });
+    if (still.count !== 1) throw new Error('This person is no longer in the Recycle bin — refresh the page.');
+    // Sign-in records: every password, session and set-password or verification link.
+    await tx.session.deleteMany({ where: { userId: user.id } });
+    await tx.account.deleteMany({ where: { userId: user.id } });
+    await tx.verification.deleteMany({ where: { OR: [{ value: user.id }, { identifier: user.email }] } });
+    // Employee contact details, signature and documents (the job title and dates stay).
+    await tx.employeeDocument.deleteMany({ where: { employeeProfile: { userId: user.id } } });
+    await tx.employeeProfile.updateMany({ where: { userId: user.id }, data: ERASED_PROFILE_FIELDS });
+    // Their own mailbox connection (and its saved mail), writing samples and Enyo's notes about them.
+    await tx.mailAccount.deleteMany({ where: { userId: user.id } });
+    await tx.mailStyleSample.deleteMany({ where: { userId: user.id } });
+    await tx.enyoMemory.deleteMany({ where: { userId: user.id } });
+  }, { timeout: 20_000 });
+
+  // Who, when (the entry's time) and why. Never the email: the audit trail outlives the person.
+  await writeAuditLog({
+    userId: p.userId, action: 'user.deleted_permanently', entityType: 'User', entityId: user.id, organisationId: user.organisationId,
+    metadata: { person: user.fullName, employeeId: user.employeeId ?? null, roles: user.roles.map((r) => r.role.name), reason: reason.reason, recycleBinItemId: item.id, erased: [...ERASED_SUMMARY] },
+  });
+  revalidatePath('/users');
+  revalidatePath('/recycle-bin');
+  return { person: user.fullName, employeeId: user.employeeId ?? null };
 }
