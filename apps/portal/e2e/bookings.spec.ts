@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 import { as, open, uniq } from './helpers';
 import { db, freshVehicle } from './db';
 import { CUSTOMER, who } from './people';
+import { FINANCE_ON } from './edition';
 
 /**
  * Workshop bookings: a visitor books a service on the website (no sign-in);
@@ -59,7 +60,8 @@ test.describe('Workshop bookings', () => {
     const form = page.locator('form', { has: page.getByRole('button', { name: 'Open Job Card' }) });
     await expect(form.locator('select[name="vehicleId"] option:checked')).toContainText(v.plate);
     await expect(form.locator('input[name="complaints"]').first()).toHaveValue('Brakes squeal when stopping');
-    await form.locator('select[name="supervisorId"]').selectOption({ label: who('workshop-supervisor').name });
+    // Operations only: no supervisor at check-in (Front Desk adds people later if needed).
+    if (FINANCE_ON) await form.locator('select[name="supervisorId"]').selectOption({ label: who('workshop-supervisor').name });
     await form.locator('input[name="mileageAtCheckIn"]').fill('61000');
     await form.getByRole('button', { name: 'Open Job Card' }).click();
     await page.waitForURL(/\/workshop\/job-cards\/[^/?]+\?status=job_card_created/);
