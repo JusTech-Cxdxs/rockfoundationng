@@ -166,10 +166,10 @@ export default async function Customer360Page({ params, searchParams }: { params
         {FINANCE_ON ? <Kpi icon="refund" label="Refunds" value={money.refunded} format="naira" hint="Money returned to them" href={`${base}?tab=payments`} delay={80} /> : null}
         <Kpi icon="calendar" label="Visits" value={money.visits} hint={money.lastVisit ? `Last: ${formatDateOnly(money.lastVisit)}${money.invoicesBefore ? ` · ${money.invoicesBefore} before EJO` : ''}` : 'No visits yet'} href={`${base}?tab=jobs`} delay={120} />
         <Kpi icon="car" label="Vehicles" value={data.vehicles.length} hint={data.vehicles.length ? data.vehicles.slice(0, 2).map((v) => v.plateNumber || v.make).filter(Boolean).join(', ') : 'None registered'} href={`${base}?tab=vehicles`} delay={160} />
-        <Kpi icon="receipt" label="Average job" value={money.averageJob} format="naira" hint={`${pluralize(money.finishedJobs, 'finished job')}`} delay={200} />
+        {FINANCE_ON ? <Kpi icon="receipt" label="Average job" value={money.averageJob} format="naira" hint={`${pluralize(money.finishedJobs, 'finished job')}`} delay={200} /> : <Kpi icon="receipt" label="Finished jobs" value={money.finishedJobs} hint="Completed and handed back" delay={200} />}
         <Kpi icon="clock" label="Average turnaround" value={money.averageTurnaroundDays} format="days" hint="Received → completed" delay={240} />
       </div>
-      {data.scope.branchOnly ? <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">Visits, jobs and money show {data.scope.branchName} only — the branch you work in.</p> : null}
+      {data.scope.branchOnly ? <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">Visits{FINANCE_ON ? ', jobs and money' : ' and jobs'} show {data.scope.branchName} only — the branch you work in.</p> : null}
 
       {/* Tabs */}
       <nav aria-label="Customer sections" className="mt-6">
@@ -189,9 +189,11 @@ export default async function Customer360Page({ params, searchParams }: { params
         {tab === 'overview' ? (
           <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
             <div className="min-w-0 space-y-6">
-              <Section icon="chart" title="Spend over the last 12 months" subtitle="Paid in each month (net of refunds), and work billed to them when it was finished · Lagos calendar months">
-                {data.months.some((m) => m.net || m.billed) ? <SpendChart data={data.months} /> : <Empty icon="chart" title="No money in or out in the last 12 months." />}
-              </Section>
+              {FINANCE_ON ? (
+                <Section icon="chart" title="Spend over the last 12 months" subtitle="Paid in each month (net of refunds), and work billed to them when it was finished · Lagos calendar months">
+                  {data.months.some((m) => m.net || m.billed) ? <SpendChart data={data.months} /> : <Empty icon="chart" title="No money in or out in the last 12 months." />}
+                </Section>
+              ) : null}
               <Section icon="wrench" title="Recent jobs & services" action={<Link href={`${base}?tab=jobs`} className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">All {data.jobs.length} →</Link>}>
                 <JobList jobs={data.jobs.slice(0, 5)} />
               </Section>

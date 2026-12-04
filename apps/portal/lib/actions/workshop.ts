@@ -13,7 +13,7 @@ import { portalBaseUrl, websiteBaseUrl } from '@/lib/portal-url';
 import { logFailure } from '@/lib/log';
 import { emailColleaguesLater } from '@/lib/workflow-notify';
 
-import { allows, authorize, authorizeOnJobCard, getPrincipal, canSeeRecord, inMyOrganisation, myOrganisationId, orgWhere, refuse, seeJobCard, seeVehicle, seePart, NOT_AVAILABLE, jobCardReach } from '@/lib/authz/server';
+import { allows, authorize, authorizeOnJobCard, getPrincipal, canSeeRecord, inMyOrganisation, myOrganisationId, orgWhere, refuse, seeJobCard, seeVehicle, seePart, NOT_AVAILABLE, jobCardReach, requireModuleOn } from '@/lib/authz/server';
 import { cleanEmail, cleanName, cleanPhone, cleanPrimaryAddress, normaliseTags } from '@/lib/crm';
 import { sendCustomerAccessEmail } from '@/lib/customer-access';
 import { withdrawOpenSourcing } from '@/lib/sourcing-lifecycle';
@@ -3015,6 +3015,7 @@ export async function returnEstimateForChanges(jobCardId: string, reason: string
  * creator or a Platform Administrator, and only after Owner approval. Not automatic:
  * approval means the numbers are right, not that the customer should be told yet. */
 export async function notifyCustomerOfApprovedEstimate(jobCardId: string): Promise<void> {
+  await requireModuleOn('money', 'notifyCustomerOfApprovedEstimate'); // the estimate is sent from QuickBooks in the operations-only edition
   const estimate = await prisma.estimate.findUnique({
     where: { jobCardId },
     select: {

@@ -27,6 +27,7 @@ import { STAFF_AWAITING_INVITATION } from './check-staff';
 import { newId, writeLoadResults, type LoadRow, type Result, type RowUpdate } from './rows-server';
 import { highestSequence } from '../recycle-bin/numbers';
 import { lagosYear } from '../utils/format-date';
+import { moduleIsOn } from '../modules';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | typeof prisma;
@@ -238,7 +239,9 @@ export async function loadOpenJobRows(tx: Tx, job: OpenJobsJob, mapping: Mapping
       },
     });
     // The estimate, as it stood: labour, the parts already issued (by number when the catalogue has them), the rest of the parts as one line.
-    if (v.estimateTotal !== null || v.partsIssued.length) {
+    // Never while Money is switched off (estimates and payments are kept in QuickBooks); the file's amount columns are not read then either (fields.ts).
+    const money = moduleIsOn('money');
+    if (money && (v.estimateTotal !== null || v.partsIssued.length)) {
       const lines: Prisma.EstimateLineItemCreateManyEstimateInput[] = [];
       if (v.labourAmount !== null) lines.push({ type: 'LABOUR', description: `Labour (approved ${BEFORE_EJO})`, quantity: 1, unitPrice: v.labourAmount, amount: v.labourAmount, enteredById: actor, createdAt: openedAt });
       let itemised = 0;
@@ -263,7 +266,7 @@ export async function loadOpenJobRows(tx: Tx, job: OpenJobsJob, mapping: Mapping
       });
     }
     // A deposit taken before EJO: an opening payment, keyed so a retried batch never records it twice; Finance confirms the total.
-    if (v.paidAmount !== null && v.paidAmount > 0) {
+    if (money && v.paidAmount !== null && v.paidAmount > 0) {
       await tx.payment.create({
         data: {
           jobCardId: id, amount: v.paidAmount, method: v.paymentMethod, recordedById: actor, recordedAt: v.paidOn ? dayDate(v.paidOn) : openedAt, createdAt: openedAt,

@@ -2153,7 +2153,8 @@ export default async function JobCardDetailPage({
               id: entry.id,
               actionLabel: AUDIT_ACTION_LABEL[entry.action] ?? humanizeAction(entry.action),
               userName: entry.user?.fullName ?? null,
-              detail: formatAuditDetail(entry),
+              // Old entries from before Money was switched off keep their words, never their amounts.
+              detail: FINANCE_ON ? formatAuditDetail(entry) : (formatAuditDetail(entry)?.replace(/(₦|NGN)\s?-?\d[\d,]*(\.\d+)?/g, '—') ?? null),
               dateLabel: formatDateTime(entry.createdAt),
             }))}
           />

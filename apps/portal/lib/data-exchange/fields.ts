@@ -29,6 +29,9 @@ export type FieldDef = {
   choices?: string[];
   /** Only for updating records from an edited export: read, never in a template. */
   roundTrip?: boolean;
+  /** An amount (or what only goes with one: a payment's method, date and reference). Left out of the
+   * matching screen, the template and the load while Money is switched off (operations-only edition). */
+  money?: boolean;
 };
 
 export type EntityDef = {
@@ -268,9 +271,9 @@ export const ENTITIES: Record<EntityKey, EntityDef> = {
       { key: 'description', label: 'Complaint / work requested', help: 'What was written on the job card, e.g. "Carry out service". A job card whose text says service is also treated as a service inside EJO (it starts the next-service clock).', aliases: ['description', 'short text', 'complaint', 'work requested', 'request', 'text', 'details', 'job description'], example: 'Carry out service 40,000 km; brakes squeal' },
       { key: 'workDone', label: 'Work done', help: 'Optional: what was done.', aliases: ['work done', 'work performed', 'operations', 'repairs', 'remarks', 'notes', 'findings'], example: 'Oil and filters changed; front pads replaced' },
       { key: 'technician', label: 'Technician', help: 'Optional: who did the work (name or employee ID). Seen by staff only, never by customers.', aliases: ['technician', 'mechanic', 'done by', 'worked by', 'assigned to', 'personnel number'], example: 'E. Okoro' },
-      { key: 'labourAmount', label: 'Labour (₦)', help: 'Optional: labour charged, in naira.', aliases: ['labour', 'labor', 'labour amount', 'labour charge', 'labour cost'], example: '35000' },
-      { key: 'partsAmount', label: 'Parts (₦)', help: 'Optional: parts charged, in naira.', aliases: ['parts', 'parts amount', 'parts charge', 'parts cost', 'materials'], example: '128500' },
-      { key: 'totalAmount', label: 'Total (₦)', help: 'Optional: the total charged. Empty: labour + parts when either is given.', aliases: ['total', 'total amount', 'amount', 'invoice amount', 'invoice total', 'value', 'gross amount'], example: '163500' },
+      { key: 'labourAmount', label: 'Labour (₦)', help: 'Optional: labour charged, in naira.', aliases: ['labour', 'labor', 'labour amount', 'labour charge', 'labour cost'], example: '35000', money: true },
+      { key: 'partsAmount', label: 'Parts (₦)', help: 'Optional: parts charged, in naira.', aliases: ['parts', 'parts amount', 'parts charge', 'parts cost', 'materials'], example: '128500', money: true },
+      { key: 'totalAmount', label: 'Total (₦)', help: 'Optional: the total charged. Empty: labour + parts when either is given.', aliases: ['total', 'total amount', 'amount', 'invoice amount', 'invoice total', 'value', 'gross amount'], example: '163500', money: true },
       { key: 'invoiceNumber', label: 'Invoice number', help: 'Optional: the invoice the job card was billed on — shown beside it, and matched to the invoice history when it is loaded.', aliases: ['invoice', 'invoice number', 'invoice no', 'invoice#', 'billing document', 'bill number'], example: 'INV-000123' },
       { key: 'status', label: 'Status', help: 'Optional: Closed or Cancelled. Empty: Closed. A job card still open belongs in the open job cards file, not here.', aliases: ['status', 'order status', 'system status', 'user status'], example: 'Closed', choices: ['Closed', 'Cancelled'] },
       { key: 'branch', label: 'Branch', help: 'Optional: the branch the work was done at. When given it must be the branch chosen for this import.', aliases: ['branch', 'branch name', 'workshop', 'location', 'plant'], example: 'Ota Workshop' },
@@ -303,20 +306,44 @@ export const ENTITIES: Record<EntityKey, EntityDef> = {
       { key: 'diagnosis', label: 'Findings so far', help: 'Optional: the technician’s findings or work done so far.', aliases: ['findings', 'diagnosis', 'work done', 'work so far', 'notes', 'remarks'], example: 'Front pads worn to the metal' },
       { key: 'technician', label: 'Technician (employee ID)', help: 'Optional: the technician’s employee ID in EJO. A name is tried too; nobody found leaves the job card unassigned.', aliases: ['technician', 'technician id', 'mechanic', 'assigned to', 'employee id', 'personnel number'], example: 'EMP-0042' },
       { key: 'supervisor', label: 'Supervisor (employee ID)', help: 'Optional: the supervising person’s employee ID in EJO. Empty: left for the workshop to set.', aliases: ['supervisor', 'supervisor id', 'service advisor', 'advisor', 'foreman'], example: 'EMP-0007' },
-      { key: 'labourAmount', label: 'Labour estimate (₦)', help: 'Optional: labour on the approved estimate, in naira.', aliases: ['labour', 'labor', 'labour amount', 'labour estimate', 'labour charge'], example: '35000' },
-      { key: 'partsAmount', label: 'Parts estimate (₦)', help: 'Optional: parts on the approved estimate, in naira (the part lines below add up to it; any remainder is one line).', aliases: ['parts', 'parts amount', 'parts estimate', 'materials'], example: '128500' },
-      { key: 'estimateTotal', label: 'Estimate total (₦)', help: 'Optional: the approved estimate’s total. Empty: labour + parts.', aliases: ['estimate', 'estimate total', 'quotation', 'quote', 'total', 'total amount', 'amount'], example: '163500' },
-      { key: 'estimateApproved', label: 'Estimate approved', help: 'Yes when the customer approved the estimate before EJO (the default when amounts are given); No when it is still waiting for the customer.', aliases: ['estimate approved', 'approved', 'customer approved', 'approval'], example: 'Yes', choices: ['Yes', 'No'] },
-      { key: 'partsIssued', label: 'Parts issued', help: 'Optional: parts already issued from the store before EJO, one per item separated by ";" — part number or name, "x" quantity, "@" unit price: "8-97366-430-0 x2 @45000; Oil filter x1 @6500". Shown on the estimate as issued before EJO; stock is not moved (the opening stock already counts them out).', aliases: ['parts issued', 'issued parts', 'parts used', 'materials issued', 'components', 'items'], example: '8-97366-430-0 x2 @45000; Oil filter x1 @6500' },
-      { key: 'paidAmount', label: 'Paid so far (₦)', help: 'Optional: deposits or payments already taken on this job card before EJO. Recorded as an opening payment; Finance confirms the total after the load.', aliases: ['paid', 'paid so far', 'deposit', 'deposit paid', 'amount paid', 'payments', 'advance'], example: '50000' },
-      { key: 'paymentMethod', label: 'How it was paid', help: 'Optional: Bank transfer or Cash. Empty: Bank transfer.', aliases: ['payment method', 'how paid', 'method', 'paid by'], example: 'Bank transfer', choices: ['Bank transfer', 'Cash'] },
-      { key: 'paymentReference', label: 'Payment reference', help: 'Optional: the receipt or transfer reference from the old system.', aliases: ['payment reference', 'receipt', 'receipt number', 'receipt no', 'transfer reference', 'reference'], example: 'RCPT-2026-0412' },
-      { key: 'paidOn', label: 'Paid on', help: 'Optional: when the deposit was taken. Empty: the opening date.', aliases: ['paid on', 'payment date', 'receipt date', 'date paid'], example: '28.10.2026' },
+      { key: 'labourAmount', label: 'Labour estimate (₦)', help: 'Optional: labour on the approved estimate, in naira.', aliases: ['labour', 'labor', 'labour amount', 'labour estimate', 'labour charge'], example: '35000', money: true },
+      { key: 'partsAmount', label: 'Parts estimate (₦)', help: 'Optional: parts on the approved estimate, in naira (the part lines below add up to it; any remainder is one line).', aliases: ['parts', 'parts amount', 'parts estimate', 'materials'], example: '128500', money: true },
+      { key: 'estimateTotal', label: 'Estimate total (₦)', help: 'Optional: the approved estimate’s total. Empty: labour + parts.', aliases: ['estimate', 'estimate total', 'quotation', 'quote', 'total', 'total amount', 'amount'], example: '163500', money: true },
+      { key: 'estimateApproved', label: 'Estimate approved', help: 'Yes when the customer approved the estimate before EJO (the default when amounts are given); No when it is still waiting for the customer.', aliases: ['estimate approved', 'approved', 'customer approved', 'approval'], example: 'Yes', choices: ['Yes', 'No'], money: true },
+      { key: 'partsIssued', label: 'Parts issued', help: 'Optional: parts already issued from the store before EJO, one per item separated by ";" — part number or name, "x" quantity, "@" unit price: "8-97366-430-0 x2 @45000; Oil filter x1 @6500". Shown on the estimate as issued before EJO; stock is not moved (the opening stock already counts them out).', aliases: ['parts issued', 'issued parts', 'parts used', 'materials issued', 'components', 'items'], example: '8-97366-430-0 x2 @45000; Oil filter x1 @6500', money: true },
+      { key: 'paidAmount', label: 'Paid so far (₦)', help: 'Optional: deposits or payments already taken on this job card before EJO. Recorded as an opening payment; Finance confirms the total after the load.', aliases: ['paid', 'paid so far', 'deposit', 'deposit paid', 'amount paid', 'payments', 'advance'], example: '50000', money: true },
+      { key: 'paymentMethod', label: 'How it was paid', help: 'Optional: Bank transfer or Cash. Empty: Bank transfer.', aliases: ['payment method', 'how paid', 'method', 'paid by'], example: 'Bank transfer', choices: ['Bank transfer', 'Cash'], money: true },
+      { key: 'paymentReference', label: 'Payment reference', help: 'Optional: the receipt or transfer reference from the old system.', aliases: ['payment reference', 'receipt', 'receipt number', 'receipt no', 'transfer reference', 'reference'], example: 'RCPT-2026-0412', money: true },
+      { key: 'paidOn', label: 'Paid on', help: 'Optional: when the deposit was taken. Empty: the opening date.', aliases: ['paid on', 'payment date', 'receipt date', 'date paid'], example: '28.10.2026', money: true },
       { key: 'notes', label: 'Notes', help: 'Optional: anything the workshop should know (kept on the job card’s notes).', aliases: ['note', 'internal notes', 'comments', 'memo'], example: 'Customer wants the old parts back' },
       { key: 'branch', label: 'Branch', help: 'Optional: the branch the job card is in. When given it must be the branch chosen for this import.', aliases: ['branch', 'branch name', 'workshop', 'location', 'plant'], example: 'Ota Workshop' },
     ],
   },
 };
+
+/**
+ * While Money is switched off (operations-only edition: estimates, invoices and
+ * payments are kept in QuickBooks), the money fields are left out everywhere a
+ * file is described or read: the matching screen, the template, the checks and
+ * the load. A column with amounts in someone's file is simply not used, so no
+ * estimate line or opening payment is ever created, and no amount is shown back.
+ */
+export function withoutMoneyFields(def: EntityDef): EntityDef {
+  const fields = def.fields.filter((f) => !f.money);
+  if (fields.length === def.fields.length) return def;
+  return {
+    ...def,
+    fields,
+    financeSignOff: false,
+    ...(def.key === 'openJobs' ? {
+      description: 'The job cards still in the workshop on the day EJO takes over: each becomes a live EJO job card at its stage, old number kept, with the customer and vehicle already in EJO. Estimates and payments stay in QuickBooks. No emails are sent.',
+      approver: 'the Owner',
+    } : {}),
+  };
+}
+if (!moduleIsOn('money')) {
+  for (const k of Object.keys(ENTITIES) as EntityKey[]) ENTITIES[k] = withoutMoneyFields(ENTITIES[k]);
+}
 
 export const ENTITY_KEYS = Object.keys(ENTITIES) as EntityKey[];
 

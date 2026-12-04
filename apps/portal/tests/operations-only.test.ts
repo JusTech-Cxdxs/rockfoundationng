@@ -160,3 +160,50 @@ test('money and stock server actions whose own checks are not edition-aware refu
   assert.match(read('lib/integrity/scan.ts'), /if \(!finance && isMoneyFinding\(f\)\) continue;/);
   assert.match(read('lib/actions/integrity.ts'), /financeOn\(\) \? \{\} : \{ NOT: \[\{ rule: \{ in: \[\.\.\.MONEY_RULES\] \} \}/);
 });
+
+test('imports: no amount column is offered, read or loaded while Money is off', async () => {
+  const { ENTITIES } = await import('../lib/data-exchange/fields');
+  for (const k of ['openJobs', 'jobs'] as const) {
+    const keys = ENTITIES[k].fields.map((f) => f.key);
+    for (const money of ['labourAmount', 'partsAmount', 'totalAmount', 'estimateTotal', 'paidAmount', 'partsIssued', 'paymentMethod', 'paidOn']) assert.ok(!keys.includes(money), `${k}: ${money}`);
+    assert.ok(keys.includes('jobNumber'), k);
+    for (const f of ENTITIES[k].fields) assert.doesNotMatch(`${f.label} ${f.help}`, /₦/, `${k}: ${f.key}`);
+    assert.ok(!ENTITIES[k].financeSignOff, k);
+  }
+  assert.doesNotMatch(ENTITIES.openJobs.description, /deposit|opening payment/i);
+  // And the load itself never writes an estimate or a payment while Money is off.
+  const load = read('lib/data-exchange/open-jobs-server.ts');
+  assert.match(load, /if \(money && \(v\.estimateTotal !== null \|\| v\.partsIssued\.length\)\)/);
+  assert.match(load, /if \(money && v\.paidAmount !== null && v\.paidAmount > 0\)/);
+});
+
+test('the money stripper: amounts written as text go too, and a customer summary keeps its visits', () => {
+  const out = withoutMoney({
+    money: { visits: 7, finishedJobs: 5, averageTurnaroundDays: 2, netPaid: 900_000, averageJob: 180_000, fromBefore: 40_000, lastVisit: null },
+    estimate: { customerTotal: 163_500, notChargedToCustomer: 0, lines: [{ description: 'Brake pads', amount: '₦45,000.00' }] },
+    note: 'Paid ₦50,000 by transfer on 02/12/2026',
+    plate: 'KJA 901 XY',
+  }, false);
+  assert.equal(out.money.visits, 7);
+  assert.equal(out.money.finishedJobs, 5);
+  assert.equal(out.money.averageTurnaroundDays, 2);
+  assert.equal(out.money.netPaid, 0);
+  assert.equal(out.money.averageJob, 0);
+  assert.equal(out.money.fromBefore, 0);
+  assert.equal(out.estimate.customerTotal, 0);
+  assert.equal(out.estimate.lines[0]!.amount, '');
+  assert.equal(out.estimate.lines[0]!.description, 'Brake pads');
+  assert.equal(out.note, 'Paid — by transfer on 02/12/2026');
+  assert.equal(out.plate, 'KJA 901 XY');
+});
+
+test('the gate, the customer page, the audit trail and the estimate email carry no amount while Money is off', () => {
+  assert.match(read('lib/actions/security.ts'), /total: money \? jobCardTotals\(j\.estimate, billingOf\(j\)\)\.total : 0, paid: money \? netPaid\(j\.payments, j\.refunds\) : 0/);
+  const crm = read('app/(app)/crm/customers/[id]/page.tsx');
+  assert.match(crm, /\{FINANCE_ON \? <Kpi icon="receipt" label="Average job"/);
+  assert.match(crm, /\{FINANCE_ON \? \(\s*<Section icon="chart" title="Spend over the last 12 months"/);
+  assert.match(read('app/(app)/workshop/job-cards/[id]/page.tsx'), /detail: FINANCE_ON \? formatAuditDetail\(entry\) : \(formatAuditDetail\(entry\)\?\.replace\(/);
+  const ws = read('lib/actions/workshop.ts');
+  const at = ws.indexOf('export async function notifyCustomerOfApprovedEstimate(');
+  assert.match(ws.slice(at, at + 300), /await requireModuleOn\('money', 'notifyCustomerOfApprovedEstimate'\)/);
+});
