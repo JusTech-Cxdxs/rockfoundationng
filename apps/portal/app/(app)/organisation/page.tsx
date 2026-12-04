@@ -1,5 +1,5 @@
 import { financeOn } from '@/lib/modules';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { prisma } from '@ejo/database';
 import { getOrganisation } from '@/lib/actions/organisation';
 import { updateBillingSettingsFormAction, updateOrganisationFormAction } from '@/lib/actions/organisation-form-handlers';
@@ -17,6 +17,7 @@ import { EmptyState, PageTitle } from '@/components/ui';
  * Read-only by default; `?edit=true` shows the form.
  */
 export default async function OrganisationPage({ searchParams }: { searchParams: Promise<{ error?: string; status?: string; edit?: string; editBilling?: string }> }) {
+  await guardRoute('/organisation');
   await guardPage('admin.organisation.manage', '/organisation');
   const { error, status, edit, editBilling } = await searchParams;
   const organisation = await getOrganisation();

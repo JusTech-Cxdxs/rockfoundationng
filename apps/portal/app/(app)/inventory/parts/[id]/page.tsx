@@ -3,7 +3,7 @@ import { provenanceOf } from '@/lib/data-exchange/provenance-server';
 import { ProvenanceCard } from '@/components/ProvenanceCard';
 import { getRecycleBinOffer } from '@/lib/actions/recycle-bin';
 import { RecycleBinPanel } from '@/components/RecycleBinPanel';
-import { guardAnyPage, allows } from '@/lib/authz/server';
+import { guardAnyPage, allows, guardRoute } from '@/lib/authz/server';
 import { STORE_COST_PERMISSIONS } from '@/lib/authz/catalogue';
 import { notFound } from 'next/navigation';
 import { humanizeAction } from '@/lib/humanize-action';
@@ -61,6 +61,7 @@ export default async function PartDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; status?: string; editFitmentId?: string }>;
 }) {
+  await guardRoute('/inventory/parts/[id]');
   await guardAnyPage(['store.view'], '/inventory');
   const { id } = await params;
   const { error, status, editFitmentId } = await searchParams;

@@ -1,5 +1,5 @@
 import { formatTime, formatWeekdayDate } from '@/lib/utils/format-date';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { listAppointments } from '@/lib/actions/scheduling';
 import { LoadingLink } from '@/components/LoadingLink';
 import { ScheduleNav } from '@/components/ScheduleNav';
@@ -18,6 +18,7 @@ const STATUS: Record<string, [string, string]> = {
 const when = (a: Date, b: Date) => `${formatWeekdayDate(new Date(a), 'short')}, ${formatTime(new Date(a))} – ${formatTime(new Date(b))}`;
 
 export default async function AppointmentsRegisterPage({ searchParams }: { searchParams: Promise<{ q?: string; show?: string }> }) {
+  await guardRoute('/schedule/appointments');
   // Calendars are for people who keep one (an appointment itself stays open to the people in it).
   await guardAnyPage(['schedule.view', 'schedule.manage'], '/schedule');
   const { q, show } = await searchParams;

@@ -8,6 +8,7 @@ import { formatDateTimeCompact } from '@/lib/utils/format-date';
 import { pluralize } from '@/lib/utils/pluralize';
 import { getMyPending } from '@/lib/actions/pending';
 import { WaitingOnOthers } from '@/components/WaitingOnOthers';
+import { guardRoute } from '@/lib/authz/server';
 
 const AREA_ICON: Record<ApprovalArea, IconName> = { Workshop: 'wrench', Store: 'package', Money: 'receipt' };
 const AREA_HINT: Record<ApprovalArea, string> = {
@@ -25,6 +26,7 @@ const AREA_HINT: Record<ApprovalArea, string> = {
  * for that is still waiting on someone else.
  */
 export default async function ApprovalsPage() {
+  await guardRoute('/approvals');
   await requireUser().catch(() => redirect('/signed-out'));
   const [notes, waiting] = await Promise.all([getDashboardNotifications(), getMyPending().catch(() => [])]);
   const items = notes

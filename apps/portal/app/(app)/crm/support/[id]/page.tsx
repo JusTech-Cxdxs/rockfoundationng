@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { guardPage, NOT_AVAILABLE } from '@/lib/authz/server';
+import { guardPage, NOT_AVAILABLE, guardRoute } from '@/lib/authz/server';
 import { getSupportTicket } from '@/lib/actions/support';
 import {
   assignSupportTicketAction, moveSupportTicketAction, saveSupportAnswerAction, setSupportPriorityAction, setSupportTicketStatusAction, summariseSupportTicketAction,
@@ -49,6 +49,7 @@ const SLA_TEXT: Record<string, string> = { breached: 'text-[var(--ejo-error)]', 
 
 /** One support request: summary and why a person is needed, the whole thread with notes, reply (with Enyo's draft), the customer's vehicles and jobs, and the controls. */
 export default async function SupportTicketPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ status?: string; error?: string }> }) {
+  await guardRoute('/crm/support/[id]');
   await guardPage('support.tickets.manage', '/crm/support/[id]');
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const t = await getSupportTicket(id).catch((err: unknown) => {

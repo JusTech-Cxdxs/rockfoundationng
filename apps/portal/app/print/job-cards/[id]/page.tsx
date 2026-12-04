@@ -12,6 +12,7 @@ import { formatDateOnly, formatDateTime } from '@/lib/utils/format-date';
 import { serviceJobCardCycle } from '@/lib/vehicle-service-cycle';
 import { visitDurations } from '@/lib/visit-durations';
 import { financeOn, moduleIsOn } from '@/lib/modules';
+import { guardRoute } from '@/lib/authz/server';
 
 /** Operations-only edition: the collection record carries no line prices, totals, payments or refunds. */
 const FIN = financeOn();
@@ -58,6 +59,7 @@ export default async function PrintJobCardPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ variant?: string }>;
 }) {
+  await guardRoute('/print/job-cards/[id]');
   const { id } = await params;
   const { variant } = await searchParams;
   const isOrgCopy = variant !== 'client';

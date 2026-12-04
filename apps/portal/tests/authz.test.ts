@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { isOffPermission } from '../lib/edition';
 import {
   decide, scopeFor, effectiveRoles, isOptionalRole, isOwnerRole, PERMISSIONS, ROLE_GRANTS, ROLE_LABELS, ROLE_DESCRIPTIONS, PAGE_PERMISSIONS,
-  CORE_ROLES, OPTIONAL_ROLES, OPTIONAL_ROLE_COVER, STORE_COST_PERMISSIONS, APPROVAL_PERMISSIONS, type Principal, type PermissionKey,
+  CORE_ROLES, OPTIONAL_ROLES, OPTIONAL_ROLE_COVER, ANALYTICS_ACCESS_ROLE, PLATFORM_KEYS, STORE_COST_PERMISSIONS, APPROVAL_PERMISSIONS, type Principal, type PermissionKey,
 } from '../lib/authz/catalogue';
 
 const A = 'branch-a';
@@ -24,10 +24,10 @@ const effective = (roleSlugs: string[], enabledOptional: readonly string[], extr
   return who(e.roleSlugs, { extraGrants: e.cover, ...extra });
 };
 
-test('the nine roles: four always available, five optional, each labelled and described', () => {
-  assert.deepEqual([...CORE_ROLES], ['owner', 'chairman', 'administrator', 'front-desk']);
-  assert.deepEqual([...OPTIONAL_ROLES], ['workshop-supervisor', 'technician', 'store-keeper', 'accounts', 'security']);
-  assert.deepEqual(Object.keys(ROLE_GRANTS).sort(), [...CORE_ROLES, ...OPTIONAL_ROLES].sort());
+test('the roles: three always available, six optional (the Chairman too), and Analytics access given by the Owner', () => {
+  assert.deepEqual([...CORE_ROLES], ['owner', 'administrator', 'front-desk']);
+  assert.deepEqual([...OPTIONAL_ROLES], ['workshop-supervisor', 'technician', 'store-keeper', 'accounts', 'security', 'chairman']);
+  assert.deepEqual(Object.keys(ROLE_GRANTS).sort(), [...CORE_ROLES, ...OPTIONAL_ROLES, ANALYTICS_ACCESS_ROLE].sort());
   for (const slug of Object.keys(ROLE_GRANTS)) {
     assert.ok(ROLE_LABELS[slug], `${slug} has a label`);
     assert.ok((ROLE_DESCRIPTIONS[slug] ?? '').length > 40, `${slug} has a plain description`);
@@ -35,15 +35,20 @@ test('the nine roles: four always available, five optional, each labelled and de
   assert.equal(isOptionalRole('technician'), true);
   assert.equal(isOptionalRole('owner'), false);
   assert.equal(isOptionalRole('front-desk'), false);
-  assert.equal(isOptionalRole('chairman'), false);
+  assert.equal(isOptionalRole('chairman'), true);
   assert.equal(isOptionalRole('administrator'), false);
   assert.equal(isOwnerRole(['front-desk', 'owner']), true);
   assert.equal(isOwnerRole(['front-desk']), false);
 });
 
-test('Platform team holds everything, everywhere', () => {
+test('the platform support account: the IT control room and system settings only, never the business', () => {
   const m = who([], { isSuperAdmin: true });
-  for (const k of ALL_KEYS) yes(m, k, { branchId: B });
+  for (const k of ALL_KEYS) {
+    if (PLATFORM_KEYS.includes(k)) yes(m, k, { branchId: B });
+    else no(m, k, { branchId: B });
+  }
+  for (const k of ['it.control_room.view', 'admin.settings.manage'] as PermissionKey[]) assert.ok(PLATFORM_KEYS.includes(k), k);
+  for (const k of ['workshop.view', 'crm.view', 'admin.users.manage', 'analytics.operations.view', 'workshop.close.approve'] as PermissionKey[]) no(m, k, { branchId: A });
 });
 
 test('Owner / GMD: every permission, organisation-wide, approvals included', () => {
@@ -72,12 +77,15 @@ test('Front Desk: receives vehicles, opens jobs, prepares estimates, takes payme
   for (const k of ['workshop.estimate.final_approve', 'workshop.close.approve', 'workshop.refund.record', 'admin.users.manage', 'admin.roles.manage', 'audit.view', 'store.parts.manage', 'security.gate.operate'] as PermissionKey[]) no(f, k, { branchId: A });
 });
 
-test('Workshop Supervisor: assigns, inspects, checks estimates, never gives final approval or opens jobs', () => {
+test('Workshop Supervisor: only the jobs they supervise — assigns, inspects, checks estimates, never gives final approval or opens jobs', () => {
   const s = who(['workshop-supervisor']);
-  for (const k of ['workshop.technician.assign', 'workshop.job.supervise', 'workshop.estimate.approve', 'workshop.inspection.perform', 'workshop.estimate.edit', 'store.prs.approve_hod'] as PermissionKey[]) {
-    yes(s, k, { branchId: A });
-    no(s, k, { branchId: B });
+  for (const k of ['workshop.job_card.view', 'workshop.technician.assign', 'workshop.job.supervise', 'workshop.estimate.approve', 'workshop.inspection.perform', 'workshop.estimate.edit'] as PermissionKey[]) {
+    assert.equal(scopeFor(s, k), 'ASSIGNED', k);
+    yes(s, k, { branchId: A, assigneeIds: ['me'] });
+    no(s, k, { branchId: A, assigneeIds: ['someone-else'] });
   }
+  yes(s, 'store.prs.approve_hod', { branchId: A });
+  no(s, 'store.prs.approve_hod', { branchId: B });
   for (const k of ['workshop.job_card.create', 'workshop.estimate.final_approve', 'workshop.close.approve', 'workshop.payment.record', 'store.prs.release'] as PermissionKey[]) no(s, k, { branchId: A });
 });
 
@@ -188,8 +196,8 @@ test('A grant added on the Roles page counts, but only for catalogue permissions
 });
 
 test('Several roles: the widest scope wins', () => {
-  const p = who(['technician', 'workshop-supervisor']);
-  assert.equal(scopeFor(p, 'workshop.job.work'), 'BRANCH');
+  const p = who(['technician', 'front-desk']);
+  assert.equal(scopeFor(p, 'workshop.job_card.view'), 'BRANCH');
   assert.equal(scopeFor(who(['front-desk', 'owner']), 'workshop.payment.record'), 'ALL');
 });
 
@@ -202,8 +210,8 @@ test('Approvals and money need the person to BELONG to the branch (homeBranch)',
   yes(who(['accounts']), 'workshop.payment.record', { branchId: A, homeBranch: true });
   no(who(['accounts']), 'workshop.payment.record', { branchId: B, homeBranch: true });
   no(who(['workshop-supervisor'], { branchId: null }), 'workshop.estimate.approve', { branchId: B, homeBranch: true });
-  // The platform team and organisation-wide (ALL) grants are unaffected.
-  yes(who([], { isSuperAdmin: true, branchId: null }), 'workshop.close.approve', { branchId: B, homeBranch: true });
+  // Organisation-wide (ALL) grants are unaffected; the platform support account decides nothing in the business.
+  no(who([], { isSuperAdmin: true, branchId: null }), 'workshop.close.approve', { branchId: B, homeBranch: true });
   yes(who(['owner'], { branchId: null }), 'workshop.close.approve', { branchId: B, homeBranch: true });
 });
 
@@ -236,7 +244,8 @@ test('Tenant fence: no scope, not even ALL, reaches another organisation', () =>
   const tech = who(['technician'], { organisationId: 'org-1', orgBranchIds: mine });
   no(tech, 'workshop.job.work', { branchId: 'org-2-branch', assigneeIds: ['me'] });
   assert.equal(decide(owner, 'workshop.job_card.view', { branchId: 'org-2-branch' }).reason, 'Outside your organisation');
-  yes(who([], { isSuperAdmin: true, orgBranchIds: mine }), 'workshop.job_card.view', { branchId: 'org-2-branch' });
+  yes(who([], { isSuperAdmin: true, orgBranchIds: mine }), 'admin.settings.manage', { branchId: 'org-2-branch' });
+  no(who([], { isSuperAdmin: true, orgBranchIds: mine }), 'workshop.job_card.view', { branchId: 'org-2-branch' });
 });
 
 test('the Chairman sees the whole business and costs, can change or approve nothing, and has no analytics (the Owner / GMD gives it)', () => {
@@ -252,9 +261,9 @@ test('the Chairman sees the whole business and costs, can change or approve noth
   for (const k of ['workshop.payment.record', 'admin.users.manage', 'admin.settings.manage', 'workshop.job_card.create', 'money.quickbooks.export'] as const) assert.equal(decide(chair, k).allowed, false, k);
 });
 
-test('the Administrator runs staff, structure and settings, never money, costs, approvals or roles', () => {
+test('the Administrator: the workshop, customers, vehicles, staff records and broadcasts; no analytics, IT control room or settings', () => {
   const adm = who(['administrator']);
-  for (const k of ['admin.users.manage', 'admin.structure.manage', 'admin.settings.manage', 'audit.view', 'admin.recycle_bin.manage'] as const) assert.equal(decide(adm, k).allowed, true, k);
-  for (const k of ['admin.roles.manage', 'store.cost.view', 'analytics.business.view', 'workshop.payment.record', 'workshop.refund.record', 'money.statement.view', 'money.quickbooks.export', 'workshop.job_card.create'] as const) assert.equal(decide(adm, k).allowed, false, k);
+  for (const k of ['admin.users.manage', 'admin.recycle_bin.manage', 'notifications.broadcast.send', 'workshop.view', 'workshop.job_card.view', 'crm.view', 'crm.manage', 'workshop.customer.manage'] as const) assert.equal(decide(adm, k).allowed, true, k);
+  for (const k of ['admin.settings.manage', 'it.control_room.view', 'analytics.operations.view', 'admin.structure.manage', 'admin.roles.manage', 'store.cost.view', 'analytics.business.view', 'workshop.payment.record', 'workshop.refund.record', 'money.statement.view', 'money.quickbooks.export', 'workshop.job_card.create'] as const) assert.equal(decide(adm, k).allowed, false, k);
   for (const k of APPROVAL_PERMISSIONS) assert.equal(decide(adm, k).allowed, false, `the Administrator never decides ${k}`);
 });

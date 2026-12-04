@@ -1,5 +1,5 @@
 import { readLlmConfig } from '@ejo/enyo';
-import { guardPage, myOrganisationId } from '@/lib/authz/server';
+import { guardPage, myOrganisationId, guardRoute } from '@/lib/authz/server';
 import { getEnyoSettings } from '@/lib/enyo/settings';
 import { BackLink, PageHeader } from '@/components/ui';
 import { prisma } from '@ejo/database';
@@ -11,6 +11,7 @@ const card = 'rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] b
 
 /** Enyo settings — the organisation's switches, the model it uses, and what it can see. */
 export default async function EnyoSettingsPage() {
+  await guardRoute('/settings/enyo');
   await guardPage('enyo.manage', '/settings/enyo');
   const orgId = await myOrganisationId();
   const settings = await getEnyoSettings(orgId);

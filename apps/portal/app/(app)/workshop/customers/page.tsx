@@ -1,7 +1,7 @@
 import { FormJumpLink } from '@/components/ui/FormJumpLink';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { redirect } from 'next/navigation';
-import { allows, guardAnyPage } from '@/lib/authz/server';
+import { allows, guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { OrgTrail } from '@/components/OrgTrail';
 import { listCustomers } from '@/lib/actions/workshop';
 import { createCustomerFormAction } from '@/lib/actions/workshop-form-handlers';
@@ -27,6 +27,7 @@ export default async function WorkshopCustomersPage({
 }: {
   searchParams: Promise<{ q?: string; status?: string; error?: string; customer?: string }>;
 }) {
+  await guardRoute('/workshop/customers');
   await guardAnyPage(['workshop.view'], '/workshop');
   const { q, status, error, customer: createdId } = await searchParams;
   const justCreated = Boolean(createdId) && (status === 'customer_created_emailed' || status === 'customer_created_no_email');

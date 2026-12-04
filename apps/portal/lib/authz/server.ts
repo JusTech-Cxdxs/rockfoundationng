@@ -8,6 +8,7 @@ import { decide as catalogueDecide, effectiveRoles, hasBranchLens, scopeFor, typ
 import { isOffPermission } from '@/lib/edition';
 import { moduleIsOn } from '@/lib/modules';
 import { AREA_VIEW, moduleInView } from './navigation';
+import { routeAllowed } from './routes';
 
 /**
  * Every server-side check in this file goes through here: a permission that
@@ -177,6 +178,18 @@ const logDenied = cache(async (userId: string, key: PermissionKey, where: string
 });
 
 /** Pages / layouts: refuse on the SERVER (pasted links included). */
+/**
+ * Every page's first line: may this person open this page (lib/authz/routes.ts)?
+ * If not, "You don't have access to this page" — never the page. `pattern` is
+ * the page's own route ("/workshop/job-cards/[id]"); `where` the address opened.
+ */
+export async function guardRoute(pattern: string, where: string = pattern): Promise<void> {
+  const p = await getPrincipal();
+  if (routeAllowed(p, pattern)) return;
+  await logDenied(p.userId, 'workshop.view', where, `Page not open to this role: ${pattern}`);
+  redirect(`/access-denied?page=${encodeURIComponent(where.slice(0, 200))}`);
+}
+
 export async function guardPage(key: PermissionKey, where: string): Promise<void> {
   const p = await getPrincipal();
   const d = decide(p, key);

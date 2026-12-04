@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { PageHeader, SectionCard, EmptyState, StatTile } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
@@ -26,6 +26,7 @@ const MONEY_OF: Partial<Record<ExportKind, string>> = { invoices: 'invoices', co
  * asked for. Every export stays here to download again.
  */
 export default async function QuickBooksPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await guardRoute('/money/quickbooks');
   await guardPage('money.quickbooks.export', '/money/quickbooks');
   const sp = await searchParams;
   const page = await getQuickBooksPage(sp);

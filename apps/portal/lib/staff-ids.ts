@@ -13,10 +13,15 @@
  * set), so it is safe to run any number of times, from several places at
  * once.
  *
- *   With a branch     ORG-BRANCH-NNNN  (RFA-OTA-0007), numbered per branch
+ *   One workshop (EDITION.multiBranch off, the default)
+ *                     ORG-NNNN         (RFA-0001), numbered per organisation
+ *   Several branches  ORG-BRANCH-NNNN  (RFA-OTA-0007), numbered per branch
  *   Without a branch  ORG-NNNN         (RFA-0001), numbered per organisation
+ *
+ * IDs already issued are never changed.
  */
 import type { Prisma, PrismaClient } from '@ejo/database';
+import { EDITION } from '@ejo/utils/edition';
 import { nextEmployeeIdAfter, organisationEmployeeIdPrefix, uniqueBranchPrefixes } from './employee-id';
 import { isUniqueClashOn, numberClashPause, NUMBER_CLASH_TRIES } from './integrity-core';
 
@@ -33,7 +38,12 @@ async function highestWithPrefix(db: Db, prefix: string): Promise<string | null>
 
 /** The prefix for a person: their branch's, or the organisation's when they have no branch. */
 export async function employeeIdPrefixFor(db: Db, where: { branchId?: string | null; organisationId?: string | null }): Promise<string> {
-  if (where.branchId) {
+  if (where.branchId && !EDITION.multiBranch) {
+    // One workshop: every staff member is numbered RFA-0001, RFA-0002, … whatever branch row they sit on.
+    const b = await db.branch.findUnique({ where: { id: where.branchId }, select: { businessUnit: { select: { organisation: { select: { name: true } } } } } });
+    if (b) return organisationEmployeeIdPrefix(b.businessUnit.organisation.name);
+  }
+  if (where.branchId && EDITION.multiBranch) {
     const branch = await db.branch.findUnique({ where: { id: where.branchId }, select: { businessUnit: { select: { organisationId: true, organisation: { select: { name: true } } } } } });
     if (!branch) throw new Error('That branch no longer exists.');
     // Every branch of the organisation, oldest first: two branches whose names

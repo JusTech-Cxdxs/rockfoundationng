@@ -1,6 +1,6 @@
 import { formatTime, formatWeekdayDate } from '@/lib/utils/format-date';
 import Link from 'next/link';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getDataExchangeTimeline, type ExchangeEvent } from '@/lib/actions/data-exchange';
 import { EmptyState, PageHeader, SectionCard } from '@/components/ui';
 
@@ -20,6 +20,7 @@ const time = (d: Date) => formatTime(d);
 
 /** Data Exchange, day by day: a month calendar of imports started, loaded, confirmed, undone and released; a day opens its list. */
 export default async function DataExchangeTimelinePage({ searchParams }: { searchParams: Promise<{ month?: string; day?: string }> }) {
+  await guardRoute('/data-exchange/timeline');
   await guardAnyPage(['dataexchange.import.run', 'dataexchange.import.approve'], '/data-exchange/timeline');
   const sp = await searchParams;
   const { month, events } = await getDataExchangeTimeline(sp.month);

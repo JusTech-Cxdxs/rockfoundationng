@@ -1,4 +1,4 @@
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { notFound } from 'next/navigation';
 import { getPart } from '@/lib/actions/store';
 import { updatePartFormAction } from '@/lib/actions/store-form-handlers';
@@ -20,6 +20,7 @@ export default async function EditPartPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string }>;
 }) {
+  await guardRoute('/inventory/parts/[id]/edit');
   await guardAnyPage(['store.parts.manage'], '/inventory/parts/edit');
   const { id } = await params;
   const { error } = await searchParams;

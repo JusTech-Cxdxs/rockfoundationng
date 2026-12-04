@@ -1,6 +1,6 @@
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { OrgTrail } from '@/components/OrgTrail';
-import { allows, guardAnyPage } from '@/lib/authz/server';
+import { allows, guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getWorkshopCustodySummary, type WorkshopCustodyEntry, currentUserIsMasterAdmin, listEligibleManagersForBranch, currentUserId } from '@/lib/actions/workshop';
 import { getWorkshopBranchId, workshopContactFor } from '@/lib/workshop-core';
 import { WhatsAppLink } from '@/components/WhatsAppLink';
@@ -149,6 +149,7 @@ export default async function WorkshopCustodyPage({
 }: {
   searchParams: Promise<{ error?: string; status?: string; reminders?: string; overdue?: string; filter?: string; q?: string; type?: string }>;
 }) {
+  await guardRoute('/workshop/custody');
   await guardAnyPage(['workshop.view'], '/workshop');
   const { error, status, reminders, overdue, filter, q, type: rawType } = await searchParams;
   // Customer names link to their Customers (CRM) page for those who may open it.

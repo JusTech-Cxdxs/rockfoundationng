@@ -8,12 +8,12 @@ import { revalidatePath } from 'next/cache';
 import { prisma, Prisma } from '@ejo/database';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { backfillEmployeeIds, missingEmployeeIdWhere } from '@/lib/staff-ids';
-import { ADMIN_ROLE_SLUGS, activeChangeRefusal, showsDeleteButton, cleanCompanyEmail, deleteRefusal, lastHolderRefusal, STAFF_GONE, confirmEmailMatches, ERASED_PROFILE_FIELDS, ERASED_SUMMARY, ERASED_USER_FIELDS, erasedEmail, isErasedEmail, PERMANENT_DELETE_DENIED, permanentDeleteRefusal, deleteConfirmValue, hasLogin, noLoginEmail, type StaffActor, type StaffTarget } from '@/lib/staff-rules';
+import { ADMIN_ROLE_SLUGS, isGmd, activeChangeRefusal, showsDeleteButton, cleanCompanyEmail, deleteRefusal, lastHolderRefusal, STAFF_GONE, confirmEmailMatches, ERASED_PROFILE_FIELDS, ERASED_SUMMARY, ERASED_USER_FIELDS, erasedEmail, isErasedEmail, PERMANENT_DELETE_DENIED, permanentDeleteRefusal, deleteConfirmValue, hasLogin, noLoginEmail, type StaffActor, type StaffTarget } from '@/lib/staff-rules';
 import { cleanEmployeeId } from '@/lib/employee-id';
 import { moveStaffToBinKept, RETENTION_DAYS } from '@/lib/recycle-bin/server';
 import { binLabel, binState, cleanReason, isKeptAccount } from '@/lib/recycle-bin/rules';
 import { authorize, getPrincipal, inMyOrganisation, refuse } from '@/lib/authz/server';
-import { scopeFor } from '@/lib/authz/catalogue';
+import { ANALYTICS_ACCESS_ROLE, ROLE_DESCRIPTIONS, ROLE_LABELS, scopeFor } from '@/lib/authz/catalogue';
 import { roleShown } from '@/lib/edition';
 import { hashPassword } from 'better-auth/crypto';
 import { randomBytes } from 'node:crypto';
@@ -59,7 +59,7 @@ function staffTarget(u: { id: string; email: string; isActive: boolean; deletedA
 export type UserFilters = { status?: string; branchId?: string; roleId?: string; /** Every matching person (an export), not the first 300. */ all?: boolean };
 export type UserCounts = { total: number; active: number; off: number; withoutId: number };
 
-export async function listUsersForAdmin(q?: string, filters: UserFilters = {}): Promise<{ users: AdminUserRow[]; roles: AssignableRole[]; isPlatformTeam: boolean; me: string; counts: UserCounts }> {
+export async function listUsersForAdmin(q?: string, filters: UserFilters = {}): Promise<{ users: AdminUserRow[]; roles: AssignableRole[]; isPlatformTeam: boolean; canDelete: boolean; me: string; counts: UserCounts }> {
   await authorize('admin.users.manage', undefined, 'users.list');
   const { p, organisationId, branchOnly } = await actorOrg();
   const term = q?.trim().slice(0, 80);
@@ -88,6 +88,8 @@ export async function listUsersForAdmin(q?: string, filters: UserFilters = {}): 
   return {
     me: p.userId,
     isPlatformTeam: p.isSuperAdmin,
+    // Delete (to the Recycle bin): the Owner / GMD and the Administrator.
+    canDelete: showsDeleteButton(p),
     counts: { total: active + off, active, off, withoutId },
     users: users.map((u: (typeof users)[number]) => ({ id: u.id, fullName: u.fullName, email: u.email, companyEmail: u.companyEmail, employeeId: u.employeeId, isActive: u.isActive, branch: u.branch?.name ?? null, department: u.department?.name ?? null, roles: u.roles.map((r: { role: { id: string; name: string; isSuperAdmin: boolean } }) => ({ id: r.role.id, name: r.role.name, isPlatform: r.role.isSuperAdmin })) })),
     // Organisation administrators never see the platform role as an option.
@@ -146,6 +148,26 @@ export async function assignRole(userId: string, roleId: string): Promise<void> 
   // The person is told, with their full, current access (after the response).
   after(() => sendStaffAccessEmail(userId, 'updated', `You were given the role ${role.name}.`).then(() => undefined));
   revalidatePath('/users');
+}
+
+/**
+ * The Owner / GMD gives Workshop Analytics to one person (or takes it back):
+ * the "Analytics access" role, made for the organisation the first time it
+ * is given. Nobody else may, the Administrator included.
+ */
+export async function setAnalyticsAccess(userId: string, on: boolean): Promise<void> {
+  await authorize('admin.users.manage', undefined, 'users.setAnalyticsAccess');
+  const { p, organisationId } = await actorOrg();
+  if (!p.roleSlugs.includes('owner')) return refuse('admin.roles.manage', 'users.setAnalyticsAccess', 'Only the Owner / GMD can give analytics to someone.');
+  if (!organisationId) throw new Error('Your account is not in an organisation.');
+  const role = await prisma.role.upsert({
+    where: { organisationId_slug: { organisationId, slug: ANALYTICS_ACCESS_ROLE } },
+    update: {},
+    create: { organisationId, slug: ANALYTICS_ACCESS_ROLE, name: ROLE_LABELS[ANALYTICS_ACCESS_ROLE] ?? 'Analytics access', description: ROLE_DESCRIPTIONS[ANALYTICS_ACCESS_ROLE] ?? null, isSystem: true },
+    select: { id: true },
+  });
+  if (on) await assignRole(userId, role.id);
+  else await removeRole(userId, role.id);
 }
 
 /** Remove a role from a person. The last platform-team member can never be removed. */
@@ -451,6 +473,10 @@ export type StaffMemberDetail = {
   deleteBlocked: string | null;
   /** Whether this person may switch the account off (or on). */
   canSwitch: boolean;
+  /** The Owner / GMD sees the Workshop analytics switch (not for themselves or another Owner). */
+  canGiveAnalytics: boolean;
+  /** They hold "Analytics access" now. */
+  hasAnalytics: boolean;
 };
 
 /** One staff member, for their page on Staff (the same fences as every staff action). Null when out of reach or in the Recycle bin. */
@@ -461,7 +487,7 @@ export async function getStaffMember(userId: string): Promise<StaffMemberDetail 
   const { p, user } = found;
   // The tenant fence, checked again on the record itself.
   if (!(await inMyOrganisation(user.organisationId))) return null;
-  const u = await prisma.user.findUnique({ where: { id: user.id }, select: { phone: true, lastLoginAt: true, createdAt: true, branchId: true, departmentId: true, branch: { select: { name: true } }, department: { select: { name: true } }, roles: { select: { role: { select: { name: true, isSuperAdmin: true } } } } } });
+  const u = await prisma.user.findUnique({ where: { id: user.id }, select: { phone: true, lastLoginAt: true, createdAt: true, branchId: true, departmentId: true, branch: { select: { name: true } }, department: { select: { name: true } }, roles: { select: { role: { select: { name: true, slug: true, isSuperAdmin: true } } } } } });
   if (!u) return null;
   const departments = u.branchId ? await prisma.department.findMany({ where: { branchId: u.branchId, isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } }) : [];
   const target = staffTarget(user);
@@ -470,11 +496,13 @@ export async function getStaffMember(userId: string): Promise<StaffMemberDetail 
     branch: u.branch?.name ?? null, department: u.department?.name ?? null, departmentId: u.departmentId, departments, roles: u.roles.map((r) => ({ name: r.role.name, isPlatform: r.role.isSuperAdmin })),
     hasLogin: hasLogin(user.email), confirm: deleteConfirmValue(user),
     lastLoginAt: u.lastLoginAt, createdAt: u.createdAt, isMe: user.id === p.userId,
-    // The Delete button: the platform administrator only (lib/staff-rules.ts);
+    // The Delete button: the Owner / GMD and the Administrator (lib/staff-rules.ts);
     // while the account is still on, the page says to switch it off first.
     canDelete: showsDeleteButton(p) && deleteRefusal(staffActor(p, null), { ...target, isActive: false }) === null,
     deleteBlocked: deleteRefusal(staffActor(p, null), target),
     canSwitch: activeChangeRefusal(staffActor(p, found.branchOnly), target, !user.isActive) === null,
+    canGiveAnalytics: p.roleSlugs.includes('owner') && user.id !== p.userId && !u.roles.some((r) => r.role.slug === 'owner' || r.role.isSuperAdmin) && hasLogin(user.email) && user.isActive,
+    hasAnalytics: u.roles.some((r) => r.role.slug === ANALYTICS_ACCESS_ROLE),
   };
 }
 
@@ -565,7 +593,7 @@ export async function deleteStaffToRecycleBin(userId: string, confirmEmail: stri
   if (!user || !(await inMyOrganisation(user.organisationId)) || (organisationId && user.organisationId !== organisationId)) throw new Error(STAFF_GONE);
   const refused = deleteRefusal(staffActor(p, null), staffTarget(user));
   if (refused) {
-    if (!p.isSuperAdmin) await writeAuditLog({ userId: p.userId, action: 'user.delete_refused', entityType: 'User', entityId: user.id, metadata: { person: user.fullName, reason: refused } });
+    await writeAuditLog({ userId: p.userId, action: 'user.delete_refused', entityType: 'User', entityId: user.id, metadata: { person: user.fullName, reason: refused } });
     throw new Error(refused);
   }
   // Their email, or for someone without a login their employee ID.
@@ -584,21 +612,21 @@ export async function deleteStaffToRecycleBin(userId: string, confirmEmail: stri
 }
 
 /**
- * The second step after "Delete" on Staff: from the Recycle bin, the platform
- * administrator deletes a staff member permanently. Their sign-in (password,
+ * The second step after "Delete" on Staff: from the Recycle bin, the Owner /
+ * GMD (only) deletes a staff member permanently. Their sign-in (password,
  * sessions, sign-in links) and personal details (emails, phone, photo,
  * emergency contact, signature, documents, connected mailbox, Enyo's notes)
  * are erased in one transaction. The row stays, with their name and employee
  * ID only, so past job cards, parts-needed lines, approvals and the audit
- * trail still name them. It cannot be undone. The Owner and the
- * Administrator are refused (they switch people off). Touches no QuickBooks
+ * trail still name them. It cannot be undone. Everyone else, the
+ * Administrator and the platform support account included, is refused. Touches no QuickBooks
  * field and works the same with Money and the parts store switched off.
  */
 export async function deleteStaffPermanently(itemId: string, confirmEmail: string, reasonRaw: string): Promise<{ person: string; employeeId: string | null }> {
   await authorize('admin.users.manage', undefined, 'users.delete_permanently');
   const { p, organisationId } = await actorOrg();
   // Asked first, before anything is looked up: nothing is revealed to anyone else.
-  if (!p.isSuperAdmin) return refuse('admin.users.manage', 'users.delete_permanently', PERMANENT_DELETE_DENIED);
+  if (!isGmd(p)) return refuse('admin.users.manage', 'users.delete_permanently', PERMANENT_DELETE_DENIED);
   const item = itemId ? await prisma.recycleBinItem.findUnique({ where: { id: itemId }, select: { id: true, organisationId: true, entityType: true, entityId: true, snapshot: true, purgeAfter: true, restoredAt: true, purgedAt: true } }) : null;
   if (!item || item.entityType !== 'User' || !(await inMyOrganisation(item.organisationId)) || (organisationId && item.organisationId !== organisationId)) throw new Error(STAFF_GONE);
   // Only a person deleted on Staff (kept in the database) can be: an undone staff import left no account behind.

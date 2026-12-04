@@ -1,4 +1,4 @@
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getSecurityDashboard } from '@/lib/actions/security';
 import { LoadingLink } from '@/components/LoadingLink';
 import { SecurityNav } from '@/components/SecurityNav';
@@ -11,6 +11,7 @@ const car = (v: { make: string | null; model: string | null; plateNumber: string
 
 /** The gate desk: what is in the compound, what may leave, what has left. */
 export default async function SecurityDashboardPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  await guardRoute('/security');
   await guardAnyPage(['security.view'], '/security');
   const { error } = await searchParams;
   const d = await getSecurityDashboard();

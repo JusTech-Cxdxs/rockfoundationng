@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getEnyoMonitor } from '@/lib/actions/support-monitor';
 import { reviewEnyoReplyAction } from '@/lib/actions/support-form-handlers';
 import { PageHeader, SectionCard, EmptyState, StatTile } from '@/components/ui';
@@ -31,6 +31,7 @@ const pct = (v: number | null) => (v === null ? '—' : `${v}%`);
  * fix so Enyo resolves more by itself.
  */
 export default async function EnyoRepliesPage({ searchParams }: { searchParams: Promise<{ filter?: string; days?: string; status?: string; error?: string }> }) {
+  await guardRoute('/crm/support/enyo');
   await guardPage('support.tickets.manage', '/crm/support/enyo');
   const sp = await searchParams;
   const m = await getEnyoMonitor({ filter: sp.filter, days: Number(sp.days) || 30 });

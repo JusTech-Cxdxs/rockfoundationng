@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getRatings } from '@/lib/actions/customer-care';
 import { CareTabs } from '@/components/crm/CareTabs';
 import { EmptyState, Icon, PageHeader, SectionCard, StatTile } from '@/components/ui';
@@ -17,6 +17,7 @@ function Stars({ score }: { score: number }) {
 }
 
 export default async function RatingsPage() {
+  await guardRoute('/crm/ratings');
   await guardPage('crm.view', '/crm/ratings');
   const r = await getRatings();
   const max = Math.max(1, ...r.distribution.map((d) => d.count));

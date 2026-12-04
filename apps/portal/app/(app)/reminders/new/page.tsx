@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { getReminderFormOptions, previewReminderRecord } from '@/lib/actions/reminders';
 import { createReminderFormAction } from '@/lib/actions/reminders-form-handlers';
 import { PageHeader, EmptyState } from '@/components/ui';
-import { myOrganisationId } from '@/lib/authz/server';
+import { myOrganisationId, guardRoute } from '@/lib/authz/server';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { ReminderForm } from '@/components/reminders/ReminderForm';
 import { lagosLocalInput, parseReminderPrefill } from '@/lib/reminders-rules';
@@ -23,6 +23,7 @@ function suggestedTime(now = new Date()): string {
  * the person presses Save.
  */
 export default async function NewReminderPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await guardRoute('/reminders/new');
   const params = await searchParams;
   if (!(await myOrganisationId())) {
     return <div className="p-4 sm:p-8"><PageHeader icon="clock" title="New reminder" back={{ href: '/reminders', label: 'Reminders' }} /><EmptyState icon="clock" title="Reminders are for people in an organisation">Your account is not linked to an organisation yet.</EmptyState></div>;

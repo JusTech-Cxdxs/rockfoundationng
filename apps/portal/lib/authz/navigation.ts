@@ -2,6 +2,7 @@ import { platformModules } from '../modules';
 import { branchHostsModule, moduleOfPath } from '../branch-types';
 import { isOffPermission } from '../edition';
 import { APPROVAL_PERMISSIONS, decide, PAGE_PERMISSIONS, scopeFor, type PermissionKey, type Principal } from './catalogue';
+import { routeAllowed } from './routes';
 
 export type NavItem = { key: string; name: string; href: string; status: string };
 
@@ -82,11 +83,13 @@ export function navigationFor(p: Principal, view: BranchView = {}): NavItem[] {
   if (can('dataexchange.import.run') || can('dataexchange.import.approve')) out.push({ key: 'data-exchange', name: 'Data Exchange', href: '/data-exchange', status: 'LIVE' });
   // Exports: everyone else who may export lists finds their files (Data Exchange shows them to its own people).
   else if (can('dataexchange.export.run')) out.push({ key: 'exports', name: 'Exports', href: '/data-exchange/exports', status: 'LIVE' });
-  // Operations-only edition: Accounts' list of finished Job Cards to invoice in QuickBooks.
+  // Operations-only edition: the parts each job needs (Accounts prices them in QuickBooks), and Accounts' list of finished Job Cards to invoice.
+  if (can('workshop.parts_needed.view')) out.push({ key: 'parts-needed', name: 'Parts needed', href: '/workshop/parts-needed', status: 'LIVE' });
   if (can('workshop.quickbooks_ref.manage')) out.push({ key: 'ready-to-invoice', name: 'Ready to invoice', href: '/workshop/ready-to-invoice', status: 'LIVE' });
   // The IT control room: the Owner / GMD only (and the platform team).
   if (p.isSuperAdmin || scopeFor(p, 'it.control_room.view') === 'ALL') out.push({ key: 'it', name: 'IT control room', href: '/it', status: 'LIVE' });
   // The integrity watch: reviewers only.
   if (can('integrity.review')) out.push({ key: 'integrity', name: 'Integrity watch', href: '/integrity', status: 'LIVE' });
-  return out;
+  // The menu never offers a page the page itself refuses (lib/authz/routes.ts).
+  return out.filter((i) => routeAllowed(p, i.href));
 }

@@ -6,7 +6,7 @@ import { allows, authorize, getPrincipal, inMyOrganisation, NOT_AVAILABLE, orgWh
 import { writeAuditLog } from '@/lib/workshop-core';
 import { binRecord, eligibilityOf, keptAccountItemIds, moveToBin, purgeItems, restoreFromBin, RETENTION_DAYS, type BinRecord } from '@/lib/recycle-bin/server';
 import { PLATFORM_SUPPORT_LABEL } from '@/lib/authz/catalogue';
-import { deleteConfirmValue } from '@/lib/staff-rules';
+import { deleteConfirmValue, isGmd } from '@/lib/staff-rules';
 import { BIN_KIND, binHref, binState, cleanReason, daysLeft, isBinEntity, JOB_DELETE_REFUSED, mayDeleteJob, mayDeleteOther, type BinEntity, type BinState, type DeleterRights } from '@/lib/recycle-bin/rules';
 
 /**
@@ -188,7 +188,7 @@ export type BinFilter = { q?: string; type?: string; state?: string; org?: strin
 /** The bin for this person: their organisation (branch administrators: their
  * branch, plus customers and vehicles); the platform team: every organisation. */
 export async function listRecycleBin(filter: BinFilter = {}): Promise<{
-  rows: RecycleBinRow[]; nextCursor: string | null; isPlatform: boolean; counts: { inBin: number; expired: number }; organisations: { id: string; name: string }[]; days: number;
+  rows: RecycleBinRow[]; nextCursor: string | null; isPlatform: boolean; canDeletePermanently: boolean; counts: { inBin: number; expired: number }; organisations: { id: string; name: string }[]; days: number;
 }> {
   await requireUser();
   await authorize('admin.recycle_bin.manage', undefined, 'listRecycleBin');
@@ -235,7 +235,8 @@ export async function listRecycleBin(filter: BinFilter = {}): Promise<{
   // The workshop sees the platform team as "Platform support", as in every other history.
   const name = new Map(users.map((u) => [u.id, !p.isSuperAdmin && u.roles.some((r) => r.role.isSuperAdmin) ? PLATFORM_SUPPORT_LABEL : u.fullName]));
   const kept = await keptAccountItemIds(page);
-  const keptEmails = p.isSuperAdmin && kept.size
+  const gmd = isGmd(p);
+  const keptEmails = gmd && kept.size
     ? new Map((await prisma.user.findMany({ where: { id: { in: page.filter((i) => kept.has(i.id)).map((i) => i.entityId) } }, select: { id: true, email: true, employeeId: true, fullName: true } })).map((u) => [u.id, deleteConfirmValue(u)]))
     : new Map<string, { value: string; what: string }>();
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
@@ -254,5 +255,5 @@ export async function listRecycleBin(filter: BinFilter = {}): Promise<{
       confirmWhat: keptEmails.get(i.entityId)?.what ?? 'email',
     };
   });
-  return { rows, nextCursor: items.length > take ? page[page.length - 1]!.id : null, isPlatform: p.isSuperAdmin, counts: { inBin, expired }, organisations: orgs, days: RETENTION_DAYS() };
+  return { rows, nextCursor: items.length > take ? page[page.length - 1]!.id : null, isPlatform: p.isSuperAdmin, canDeletePermanently: gmd, counts: { inBin, expired }, organisations: orgs, days: RETENTION_DAYS() };
 }

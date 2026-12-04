@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { rolesForNewStaff, staffPlacementOptions } from '@/lib/actions/users-admin';
 import { ROLE_DESCRIPTIONS } from '@/lib/authz/catalogue';
 import { AddStaffForm } from '@/components/AddStaffForm';
@@ -12,6 +12,7 @@ export const metadata = { title: 'Add a staff member' };
  * people, nothing drawn over it.
  */
 export default async function AddStaffPage() {
+  await guardRoute('/users/new');
   await guardPage('admin.users.manage', '/users');
   const [roles, placement] = await Promise.all([rolesForNewStaff(), staffPlacementOptions()]);
   const branchName = new Map(placement.branches.map((b) => [b.id, b.name]));

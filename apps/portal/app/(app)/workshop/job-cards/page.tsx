@@ -1,12 +1,14 @@
 import { FormJumpLink } from '@/components/ui/FormJumpLink';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
-import { guardAnyPage, allows } from '@/lib/authz/server';
+import { guardAnyPage, allows, guardRoute } from '@/lib/authz/server';
 import { OrgTrail } from '@/components/OrgTrail';
 import { LoadingLink } from '@/components/LoadingLink';
 import { getJobCardOutcomes } from '@/lib/actions/visit-outcomes';
 import { OutcomeFilterTabs } from '@/components/OutcomeFilterTabs';
 import { matchesOutcomeFilter, outcomeBadge, parseOutcomeFilter, OUTCOME_FILTERS } from '@/lib/visit-outcome';
-import { listJobCards } from '@/lib/actions/workshop';
+import { countJobCardsByStage, listJobCardsFiltered } from '@/lib/actions/workshop';
+import { DATE_FIELDS, isDateField, isStageFilter, lagosDayStart, STAGE_FILTERS } from '@/lib/job-flow';
+import { formatDateOnly } from '@/lib/utils/format-date';
 import { createJobCardFormAction } from '@/lib/actions/workshop-form-handlers';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormPendingOverlay } from '@/components/FormPendingOverlay';
@@ -43,8 +45,9 @@ const STATUS_LABEL: Record<string, string> = {
 export default async function WorkshopJobCardsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; type?: string; status?: string; error?: string; outcome?: string; binned?: string; prefill?: string; customerId?: string; vehicleId?: string; complaint?: string | string[]; mileage?: string; service?: string; vehicle?: string; appointment?: string }>;
+  searchParams: Promise<{ q?: string; type?: string; status?: string; stage?: string; date?: string; from?: string; to?: string; technician?: string; supervisor?: string; openedBy?: string; comebacks?: string; error?: string; outcome?: string; binned?: string; prefill?: string; customerId?: string; vehicleId?: string; complaint?: string | string[]; mileage?: string; service?: string; vehicle?: string; appointment?: string }>;
 }) {
+  await guardRoute('/workshop/job-cards');
   await guardAnyPage(['workshop.view'], '/workshop');
   const sp = await searchParams;
   const { q, type, error, outcome: rawOutcome, binned } = sp;
@@ -61,7 +64,20 @@ export default async function WorkshopJobCardsPage({
   const canOpen = await allows('workshop.job_card.create');
   const outcomeFilter = parseOutcomeFilter(rawOutcome);
   const vehicleType = type === 'PASSENGER' || type === 'COMMERCIAL' ? type : undefined;
-  const jobCards = await listJobCards(undefined, q, vehicleType);
+  // Stage and date filters: every count in the app that opens this list uses them (lib/job-flow.ts).
+  const stage = isStageFilter(sp.stage) ? sp.stage : undefined;
+  const dateField = isDateField(sp.date) ? sp.date : undefined;
+  const listFilters = { stage, dateField, from: sp.from, to: sp.to, technicianId: sp.technician, supervisorId: sp.supervisor, createdById: sp.openedBy, comebacks: sp.comebacks === '1' };
+  const [{ rows: jobCards, total }, stageCounts] = await Promise.all([listJobCardsFiltered(q, vehicleType, listFilters), countJobCardsByStage()]);
+  const keep = (extra: Record<string, string | undefined>) => {
+    const u = new URLSearchParams();
+    for (const [k, v] of Object.entries({ q, type: vehicleType, ...extra })) if (v) u.set(k, v);
+    const t = u.toString();
+    return `/workshop/job-cards${t ? `?${t}` : ''}`;
+  };
+  const dateLabel = dateField ? `${{ checked_in: 'Checked in', collected: 'Collected', ready: 'Ready for collection' }[dateField]} ${[sp.from && lagosDayStart(sp.from) ? `from ${formatDateOnly(lagosDayStart(sp.from)!)}` : '', sp.to && lagosDayStart(sp.to) ? `to ${formatDateOnly(lagosDayStart(sp.to)!)}` : ''].filter(Boolean).join(' ')}` : null;
+  const narrowed = Boolean(sp.technician || sp.supervisor || sp.openedBy || sp.comebacks === '1');
+  void DATE_FIELDS;
   // How each Job Card ended — completed normally, or cancelled (refunded or
   // not). Works alongside the Passenger / Commercial filter above.
   const outcomes = await getJobCardOutcomes(jobCards.map((jc: (typeof jobCards)[number]) => jc.id));
@@ -82,6 +98,22 @@ export default async function WorkshopJobCardsPage({
         actions={<span className="flex flex-wrap items-center gap-2"><ExportAction kind="job-cards" params={sp} /><ExportAction kind="invoices" params={{ q: sp.q }} label="Export invoices" /></span>}
       />
 
+      <nav aria-label="Stage" className="mb-3 flex flex-wrap gap-2" data-testid="stage-tabs">
+        <LoadingLink href={keep({})} aria-current={!stage ? 'page' : undefined} className={`inline-flex min-h-10 items-center rounded-full px-3 text-xs font-medium ${!stage ? 'bg-[var(--ejo-primary)] text-white' : 'border border-[var(--ejo-border)] bg-[var(--ejo-surface)] text-[var(--ejo-text)]'}`}>All</LoadingLink>
+        {STAGE_FILTERS.map((f) => (
+          <LoadingLink key={f.key} href={keep({ stage: f.key })} aria-current={stage === f.key ? 'page' : undefined} data-stage={f.key} className={`inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-xs font-medium ${stage === f.key ? 'bg-[var(--ejo-primary)] text-white' : 'border border-[var(--ejo-border)] bg-[var(--ejo-surface)] text-[var(--ejo-text)]'}`}>
+            {f.label}<span className="tabular-nums opacity-80">{stageCounts[f.key] ?? 0}</span>
+          </LoadingLink>
+        ))}
+      </nav>
+      {dateLabel || narrowed ? (
+        <p className="mb-3 flex flex-wrap items-center gap-2 text-xs text-[var(--ejo-text-muted)]" data-testid="list-filter">
+          {dateLabel ? <span className="rounded-full bg-[var(--ejo-bg)] px-3 py-1 text-[var(--ejo-text)]">{dateLabel}</span> : null}
+          {narrowed ? <span className="rounded-full bg-[var(--ejo-bg)] px-3 py-1 text-[var(--ejo-text)]">{sp.comebacks === '1' ? 'Comebacks' : 'For one person'}</span> : null}
+          <LoadingLink href={keep({ stage })} className="font-medium text-[var(--ejo-primary)] hover:underline">Clear</LoadingLink>
+        </p>
+      ) : null}
+      <p className="mb-3 text-xs text-[var(--ejo-text-muted)]" data-testid="list-total"><span className="font-semibold text-[var(--ejo-text)]" data-testid="list-total-count">{total}</span> {total === 1 ? 'Job Card' : 'Job Cards'}{total > jobCards.length ? ` · the latest ${jobCards.length} shown` : ''}</p>
       <CategoryFilterTabs basePath="/workshop/job-cards" currentType={vehicleType} preserveParams={{ q }} />
       <OutcomeFilterTabs basePath="/workshop/job-cards" current={outcomeFilter} preserveParams={{ q, type: vehicleType }} counts={outcomeCounts} />
 

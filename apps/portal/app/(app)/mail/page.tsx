@@ -16,6 +16,7 @@ import { CATEGORY_LABEL, MAIL_CATEGORIES, PRIORITY_LABEL, type MailCategory } fr
 import { addressLabel, formatSize } from '@/lib/mail/parse-core';
 import { formatLagos, plural, relativeTime } from '@/lib/reminders-rules';
 import { friendlyError } from '@/lib/errors';
+import { guardRoute } from '@/lib/authz/server';
 
 export const metadata: Metadata = { title: 'Mail' };
 
@@ -91,6 +92,7 @@ const shortWhen = (d: Date) => {
  * remote HTML is never shown.
  */
 export default async function MailPage({ searchParams }: { searchParams: Promise<{ view?: string; q?: string; m?: string; before?: string; cat?: string; status?: string; error?: string }> }) {
+  await guardRoute('/mail');
   const sp = await searchParams;
   const box = await getMyMailbox();
   if (box.feature === 'not_set_up' || !box.account) {

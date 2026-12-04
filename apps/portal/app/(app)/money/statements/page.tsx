@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { PageHeader, SectionCard, StatTile, EmptyState, ResponsiveTable } from '@/components/ui';
 import { getAgeing } from '@/lib/actions/statements';
 import { AGEING_LABEL, AGEING_ORDER, naira } from '@/lib/money/rules';
@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic';
 
 /** Money → Statements: everyone who owes money, with the ageing (0–30 · 31–60 · 61–90 · over 90 days), largest first. */
 export default async function StatementsPage() {
+  await guardRoute('/money/statements');
   await guardPage('money.statement.view', '/money/statements');
   const a = await getAgeing();
   return (

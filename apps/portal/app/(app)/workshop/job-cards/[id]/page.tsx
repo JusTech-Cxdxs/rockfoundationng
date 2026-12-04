@@ -1,5 +1,5 @@
 import { prisma } from '@ejo/database';
-import { jobCardVisible, guardAnyPage, can, allows } from '@/lib/authz/server';
+import { jobCardVisible, guardAnyPage, can, allows, guardRoute } from '@/lib/authz/server';
 import { PAYMENT_METHOD_LABEL } from '@/lib/money/rules';
 import { JobCardPhotos } from '@/components/JobCardPhotos';
 import { listJobCardPhotos } from '@/lib/actions/job-card-photos';
@@ -377,7 +377,8 @@ export default async function JobCardDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ status?: string; error?: string; editLineId?: string; editStatus?: string }>;
 }) {
-  await guardAnyPage(['workshop.view'], '/workshop');
+  await guardRoute('/workshop/job-cards/[id]');
+  await guardAnyPage(['workshop.view', 'workshop.job_card.view'], '/workshop');
   const { id } = await params;
   const { status, error, editLineId, editStatus } = await searchParams;
   // Round 1: everything that needs only the id, in parallel (each database

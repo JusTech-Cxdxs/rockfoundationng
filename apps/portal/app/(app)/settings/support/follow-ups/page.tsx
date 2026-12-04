@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getSupportSetup } from '@/lib/actions/support-admin';
 import { saveSupportSettingsAction } from '@/lib/actions/support-form-handlers';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 /** What happens after an answer: a reminder when the customer goes quiet, resolving, closing, and "How did we do?". */
 export default async function SupportFollowUpsPage({ searchParams }: { searchParams: Promise<{ status?: string; error?: string; edit?: string }> }) {
+  await guardRoute('/settings/support/follow-ups');
   await guardPage('support.manage', '/settings/support');
   const sp = await searchParams;
   const s = await getSupportSetup();

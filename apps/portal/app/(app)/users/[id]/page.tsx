@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getStaffMember } from '@/lib/actions/users-admin';
-import { deleteStaffFormAction, giveStaffLoginFormAction, setStaffActiveFormAction, updateStaffRecordFormAction } from '@/lib/actions/users-admin-form-handlers';
+import { deleteStaffFormAction, giveStaffLoginFormAction, setAnalyticsAccessFormAction, setStaffActiveFormAction, updateStaffRecordFormAction } from '@/lib/actions/users-admin-form-handlers';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { Avatar } from '@/components/Avatar';
@@ -20,6 +20,8 @@ const STATUS: Record<string, string> = {
   record_saved: 'Staff record saved. The change is on the audit trail.',
   saved: 'Saved. The change is on the audit trail.',
   login_given: 'Login given. Their welcome email is on its way, with a link to set their own password (valid 72 hours).',
+  analytics_given: 'Workshop analytics given. They see Analytics in their menu from their next page.',
+  analytics_removed: 'Workshop analytics removed.',
   login_given_no_email: 'Login given, but the welcome email was not sent. See Settings → Email delivery, then use “Send the welcome email again” on Staff.',
 };
 
@@ -35,10 +37,12 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 /**
  * One staff member: their employee ID, sign-in and company email, where they
  * work and their roles. The Owner and the Administrator correct the employee
- * ID and company email here and switch the account off or on; only the
- * platform administrator sees Delete (to the Recycle bin).
+ * ID and company email here, switch the account off or on and Delete (to
+ * the Recycle bin). Only the Owner / GMD deletes permanently (from the
+ * Recycle bin) and gives Workshop analytics.
  */
 export default async function StaffMemberPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; status?: string }> }) {
+  await guardRoute('/users/[id]');
   await guardPage('admin.users.manage', '/users');
   const { id } = await params;
   const { error, status } = await searchParams;
@@ -136,9 +140,18 @@ export default async function StaffMemberPage({ params, searchParams }: { params
           </SectionCard>
         ) : null}
 
-        {/* Delete: the platform administrator only. The Owner and the Administrator never see it. */}
+        {m.canGiveAnalytics ? (
+          <SectionCard id="analytics-access" icon="chart" title="Workshop analytics" description={m.hasAnalytics ? 'They can open Analytics: jobs checked in and collected, turnaround and where vehicles wait. No money.' : 'Only the Owner / GMD sees Analytics unless you give it. It shows jobs checked in and collected, turnaround and where vehicles wait. No money.'}>
+            <form action={setAnalyticsAccessFormAction} className="flex flex-wrap items-center gap-2 px-4 pb-5 pt-3 sm:px-5">
+              <input type="hidden" name="userId" value={m.id} /><input type="hidden" name="from" value={m.id} /><input type="hidden" name="on" value={m.hasAnalytics ? 'false' : 'true'} />
+              <SubmitButton label={m.hasAnalytics ? 'Remove Workshop analytics' : 'Give Workshop analytics'} pendingLabel="Saving…" className={`rounded-[var(--ejo-radius-md)] px-4 py-2 text-sm font-semibold ${m.hasAnalytics ? 'border border-[var(--ejo-border)] text-[var(--ejo-text)]' : 'bg-[var(--ejo-primary)] text-white'}`} />
+            </form>
+          </SectionCard>
+        ) : null}
+
+        {/* Delete to the Recycle bin: the Owner / GMD and the Administrator. */}
         {m.canDelete ? (
-          <SectionCard icon="trash" tone="error" title="Delete (platform administrator)" description="They go to the Recycle bin and are hidden from Staff. Job cards, payments, approvals and the audit trail keep their name. Restore them from the Recycle bin if this was a mistake.">
+          <SectionCard icon="trash" tone="error" title="Delete" description="They go to the Recycle bin and are hidden from Staff. Job cards, payments, approvals and the audit trail keep their name. Restore them from the Recycle bin if this was a mistake.">
             {m.deleteBlocked ? (
               <p className="px-4 pb-5 pt-3 text-sm text-[var(--ejo-text-muted)] sm:px-5">{m.deleteBlocked}</p>
             ) : (

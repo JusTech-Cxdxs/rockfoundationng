@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { provenanceOf } from '@/lib/data-exchange/provenance-server';
 import { ProvenanceCard } from '@/components/ProvenanceCard';
 import { notFound } from 'next/navigation';
-import { allows, guardPage } from '@/lib/authz/server';
+import { allows, guardPage, guardRoute } from '@/lib/authz/server';
 import { getCustomer360, getCustomerActivity } from '@/lib/actions/crm';
 import { getRecycleBinOffer } from '@/lib/actions/recycle-bin';
 import { RecycleBinPanel } from '@/components/RecycleBinPanel';
@@ -80,6 +80,7 @@ const STATUS: Record<string, Notice> = {
 const METHOD: Record<string, string> = { BANK_TRANSFER: 'Bank transfer', CASH: 'Cash', POS: 'POS (card)' };
 
 export default async function Customer360Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; edit?: string; status?: string; error?: string }> }) {
+  await guardRoute('/crm/customers/[id]');
   await guardPage('crm.view', '/crm');
   const { id } = await params;
   const sp = await searchParams;

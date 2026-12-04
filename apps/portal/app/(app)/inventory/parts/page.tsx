@@ -3,7 +3,7 @@ import { SOURCE_PARAMS } from '@/lib/source-filter';
 import { SourceFilterBar } from '@/components/SourceFilterBar';
 import { BinnedNotice } from '@/components/RecycleBinPanel';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
-import { allows, guardAnyPage } from '@/lib/authz/server';
+import { allows, guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { OrgTrail } from '@/components/OrgTrail';
 import { listPartsPage, getStoreBranchId, listAllPartTypesForSelect, searchPartTypesForSelect } from '@/lib/actions/store';
 import { StockLevelDot, stockLevel } from '@/components/StockLevelDot';
@@ -35,6 +35,7 @@ export default async function InventoryPartsPage({
 }: {
   searchParams: Promise<{ error?: string; status?: string; q?: string; binned?: string; page?: string } & Partial<Record<(typeof SOURCE_PARAMS)[number], string>>>;
 }) {
+  await guardRoute('/inventory/parts');
   await guardAnyPage(['store.view'], '/inventory');
   const sp = await searchParams;
   const { error, status, q, binned, page } = sp;

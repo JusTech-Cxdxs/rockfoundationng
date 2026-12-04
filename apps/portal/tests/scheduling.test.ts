@@ -19,11 +19,14 @@ const ROOT = join(__dirname, '..', '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
 const DAY = 86_400_000;
 
-test('everyone keeps a calendar; the Owner and the Administrator manage rooms and aides; the Chairman only views', () => {
+test('staff calendars (operations only): the Owner manages them, the Chairman views; nobody else sees the page unless the Owner gives it', () => {
   assert.ok('schedule.view' in PERMISSIONS && 'schedule.manage' in PERMISSIONS);
-  for (const [slug, g] of Object.entries(ROLE_GRANTS)) assert.ok(g['schedule.view'], `${slug} keeps a calendar`);
-  for (const slug of ['owner', 'administrator']) assert.equal(ROLE_GRANTS[slug]!['schedule.manage'], 'ALL', slug);
-  for (const slug of ['chairman', 'front-desk', 'workshop-supervisor', 'technician', 'store-keeper', 'accounts', 'security']) assert.equal(ROLE_GRANTS[slug]!['schedule.manage'], undefined, slug);
+  assert.equal(ROLE_GRANTS.owner!['schedule.manage'], 'ALL');
+  assert.ok(ROLE_GRANTS.chairman!['schedule.view']);
+  for (const slug of ['administrator', 'front-desk', 'workshop-supervisor', 'technician', 'accounts', 'security']) {
+    assert.equal(ROLE_GRANTS[slug]!['schedule.manage'], undefined, slug);
+    assert.equal(ROLE_GRANTS[slug]!['schedule.view'], undefined, slug);
+  }
 });
 
 test('MTG numbers are found by the search and the record links; rooms can be locked', () => {

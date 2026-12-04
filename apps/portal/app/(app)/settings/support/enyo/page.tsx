@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getSupportSetup } from '@/lib/actions/support-admin';
 import { saveSupportSettingsAction } from '@/lib/actions/support-form-handlers';
 import { LoadingLink } from '@/components/LoadingLink';
@@ -12,6 +12,7 @@ export const dynamic = 'force-dynamic';
 
 /** Enyo's part in support: how sure it must be, what each team lets it do, and what it never does. */
 export default async function SupportEnyoPage({ searchParams }: { searchParams: Promise<{ status?: string; error?: string; edit?: string }> }) {
+  await guardRoute('/settings/support/enyo');
   await guardPage('support.manage', '/settings/support');
   const sp = await searchParams;
   const s = await getSupportSetup();

@@ -1,5 +1,5 @@
 import { portalBaseUrl } from '@/lib/portal-url';
-import { guardModule } from '@/lib/authz/server';
+import { guardModule, guardRoute } from '@/lib/authz/server';
 import { PAYMENT_METHOD_LABEL } from '@/lib/money/rules';
 import { notFound } from 'next/navigation';
 import { getReceipt } from '@/lib/actions/invoices';
@@ -28,6 +28,7 @@ function Field({ label, value }: { label: string; value: string }) {
  * after it (payments up to and including this one, less refunds by then).
  */
 export default async function PrintReceiptPage({ params }: { params: Promise<{ id: string }> }) {
+  await guardRoute('/print/receipts/[id]');
   await guardModule('money', '/print/receipts');
   const { id } = await params;
   const [payment, organisation] = await Promise.all([getReceipt(id), getOrganisation()]);

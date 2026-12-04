@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getWorkflowInsights } from '@/lib/actions/workflow-insights';
 import { PageHeader, SectionCard, EmptyState, StatTile } from '@/components/ui';
 
@@ -17,7 +17,8 @@ const READY_LABEL: Record<string, string> = { suggest: 'Enyo could prepare these
  * learns from these decisions; a person always decides.
  */
 export default async function WorkflowsPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
-  await guardPage('analytics.business.view', '/analytics/workflows');
+  await guardRoute('/analytics/workflows');
+  await guardAnyPage(['analytics.operations.view', 'analytics.business.view'], '/analytics/workflows');
   const sp = await searchParams;
   const w = await getWorkflowInsights({ days: Number(sp.days) || 90 });
   const sentBack = w.steps.reduce((a, s) => a + s.rejected, 0);

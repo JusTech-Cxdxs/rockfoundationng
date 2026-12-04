@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { listCutoverBranches } from '@/lib/actions/data-exchange-cutover';
 import { formatDateTimeCompact } from '@/lib/utils/format-date';
 import { moduleIsOn } from '@/lib/modules';
@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic';
 
 /** The cut-over, branch by branch: how far each has come, and which are signed off as cut over. */
 export default async function CutoverPage() {
+  await guardRoute('/data-exchange/cutover');
   await guardAnyPage(['dataexchange.import.run', 'dataexchange.import.approve'], '/data-exchange/cutover');
   const branches = await listCutoverBranches();
   return (

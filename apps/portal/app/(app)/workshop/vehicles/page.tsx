@@ -2,7 +2,7 @@ import { FormJumpLink } from '@/components/ui/FormJumpLink';
 import { SOURCE_PARAMS } from '@/lib/source-filter';
 import { SourceFilterBar } from '@/components/SourceFilterBar';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
-import { guardAnyPage, allows } from '@/lib/authz/server';
+import { guardAnyPage, allows, guardRoute } from '@/lib/authz/server';
 import { OrgTrail } from '@/components/OrgTrail';
 import { LoadingLink } from '@/components/LoadingLink';
 import { listAllVehicles } from '@/lib/actions/workshop';
@@ -26,6 +26,7 @@ export default async function WorkshopVehiclesPage({
 }: {
   searchParams: Promise<{ q?: string; type?: string; status?: string; error?: string; binned?: string } & Partial<Record<(typeof SOURCE_PARAMS)[number], string>>>;
 }) {
+  await guardRoute('/workshop/vehicles');
   await guardAnyPage(['workshop.view'], '/workshop');
   const sp = await searchParams;
   const { q, type, status, error, binned } = sp;

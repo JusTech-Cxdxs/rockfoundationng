@@ -1,7 +1,7 @@
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { provenanceOf } from '@/lib/data-exchange/provenance-server';
 import { ProvenanceCard } from '@/components/ProvenanceCard';
-import { guardAnyPage, allows } from '@/lib/authz/server';
+import { guardAnyPage, allows, guardRoute } from '@/lib/authz/server';
 import { notFound } from 'next/navigation';
 import { listPartsFittedToVehicle, listOutsidePartsForVehicle, getVehicleCoveredValue, getVehicleHistoryBeforeEjo } from '@/lib/actions/vehicle-history';
 import { BILL_TO_LABEL, type BillTo } from '@/lib/estimate-billing';
@@ -95,6 +95,7 @@ export default async function VehiclePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; edit?: string; status?: string }>;
 }) {
+  await guardRoute('/workshop/vehicles/[id]/edit');
   await guardAnyPage(['workshop.view'], '/workshop');
   const { id } = await params;
   const { error, edit, status } = await searchParams;

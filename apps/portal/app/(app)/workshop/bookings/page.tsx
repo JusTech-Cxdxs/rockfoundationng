@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getAppointmentDay, listWaitingAppointments, upcomingCounts, type AppointmentRow } from '@/lib/actions/appointments';
 import { bookForCustomerForm, cancelAppointmentForm, confirmAppointmentForm, rescheduleAppointmentForm } from '@/lib/actions/appointment-form-handlers';
 import { addDays, BOOKABLE_JOB_TYPES, JOB_TYPE_WORDS } from '@ejo/utils/appointments';
@@ -73,6 +73,7 @@ function Booking({ a, returnTo, canManage }: { a: AppointmentRow; returnTo: stri
 
 /** Workshop bookings: the day's list by time, what is waiting to be confirmed, booking for a caller, and the next days at a glance. */
 export default async function AppointmentsPage({ searchParams }: { searchParams: Promise<{ day?: string; status?: string; error?: string }> }) {
+  await guardRoute('/workshop/bookings');
   await guardPage('workshop.appointment.view', '/workshop/bookings');
   const sp = await searchParams;
   const [d, waiting, week] = await Promise.all([getAppointmentDay(sp.day), listWaitingAppointments(), upcomingCounts(7)]);

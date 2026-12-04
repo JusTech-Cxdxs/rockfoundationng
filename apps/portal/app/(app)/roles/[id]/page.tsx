@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { guardPage, getPrincipal } from '@/lib/authz/server';
+import { guardPage, getPrincipal, guardRoute } from '@/lib/authz/server';
 import { listRoleHolders, listRolesForEditor } from '@/lib/actions/roles';
 import { grantRolePermissionFormAction, revokeRolePermissionFormAction } from '@/lib/actions/roles-form-handlers';
 import { APPROVAL_PERMISSIONS, PERMISSIONS, ROLE_DESCRIPTIONS, ROLE_GRANTS, SCOPE_WORDS, type PermissionKey } from '@/lib/authz/catalogue';
@@ -39,6 +39,7 @@ function Grouped({ keys, scope }: { keys: PermissionKey[]; scope: (k: Permission
  * permission is behind "Change permissions" — read first, changed on purpose.
  */
 export default async function RolePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ edit?: string; error?: string; status?: string }> }) {
+  await guardRoute('/roles/[id]');
   await guardPage('admin.roles.manage', '/roles');
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const roles = await listRolesForEditor();

@@ -6,10 +6,12 @@ import { PageHeader, EmptyState, HeaderAction } from '@/components/ui';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { ReminderForm } from '@/components/reminders/ReminderForm';
 import { isId, lagosLocalInput } from '@/lib/reminders-rules';
+import { guardRoute } from '@/lib/authz/server';
 
 export const metadata: Metadata = { title: 'Edit reminder' };
 
 export default async function EditReminderPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+  await guardRoute('/reminders/[id]/edit');
   const { id } = await params;
   const { error } = await searchParams;
   if (!isId(id)) notFound();

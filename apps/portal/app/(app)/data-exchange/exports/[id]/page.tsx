@@ -1,6 +1,6 @@
 import { formatDateTime } from '@/lib/utils/format-date';
 import { notFound } from 'next/navigation';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getExportDetail } from '@/lib/actions/exports';
 import { LoadingLink } from '@/components/LoadingLink';
 import { PageHeader, SectionCard, StatusChip } from '@/components/ui';
@@ -14,6 +14,7 @@ const size = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 102
 
 /** One export: which list and filters, who made it, its download for you, and everyone who has downloaded it. */
 export default async function ExportPage({ params }: { params: Promise<{ id: string }> }) {
+  await guardRoute('/data-exchange/exports/[id]');
   const { id } = await params;
   await guardPage('dataexchange.export.run', `/data-exchange/exports/${id}`);
   const e = await getExportDetail(id);

@@ -40,7 +40,7 @@ import { existsSync } from 'node:fs';
 import { Prisma, PrismaClient, type ModuleStatus } from '@prisma/client';
 import { hashPassword } from 'better-auth/crypto';
 import { DEFAULT_OPTIONAL_ROLES } from '@ejo/utils/edition';
-import { CORE_ROLES, OPTIONAL_ROLES, PLATFORM_SUPPORT_LABEL, ROLE_DESCRIPTIONS, ROLE_LABELS } from '../lib/authz/catalogue';
+import { ANALYTICS_ACCESS_ROLE, CORE_ROLES, OPTIONAL_ROLES, PLATFORM_SUPPORT_LABEL, ROLE_DESCRIPTIONS, ROLE_LABELS } from '../lib/authz/catalogue';
 import { platformModules } from '../lib/modules';
 import { SYSTEM_DEPARTMENTS } from '../lib/structure-rules';
 import { branchCode as derivedBranchCode } from '../lib/employee-id';
@@ -142,7 +142,8 @@ async function setUp(prisma: PrismaClient, plan: SetupPlan, unusableHash: string
 
     // The roles (lib/authz/catalogue.ts): what each may do is defined in code; these rows are what people are given.
     let rolesCreated = 0;
-    for (const slug of [...CORE_ROLES, ...OPTIONAL_ROLES]) {
+    // Analytics access: the Owner / GMD gives it to whoever should see Workshop analytics.
+    for (const slug of [...CORE_ROLES, ...OPTIONAL_ROLES, ANALYTICS_ACCESS_ROLE]) {
       const exists = await tx.role.findUnique({ where: { organisationId_slug: { organisationId: org.id, slug } }, select: { id: true } });
       if (exists) continue;
       await tx.role.create({ data: { organisationId: org.id, slug, name: ROLE_LABELS[slug] ?? slug, description: ROLE_DESCRIPTIONS[slug] ?? null, isSystem: true } });

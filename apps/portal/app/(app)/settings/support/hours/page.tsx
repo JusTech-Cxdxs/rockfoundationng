@@ -1,5 +1,5 @@
 import { formatWeekdayDate } from '@/lib/utils/format-date';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getSupportSetup } from '@/lib/actions/support-admin';
 import { saveSupportSettingsAction } from '@/lib/actions/support-form-handlers';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -20,6 +20,7 @@ const fmt = (d: string) => formatWeekdayDate(new Date(`${d}T12:00:00+01:00`), 's
  * organisation's own closed days or opens on a holiday.
  */
 export default async function SupportHoursPage({ searchParams }: { searchParams: Promise<{ status?: string; error?: string; edit?: string }> }) {
+  await guardRoute('/settings/support/hours');
   await guardPage('support.manage', '/settings/support');
   const sp = await searchParams;
   const s = await getSupportSetup();

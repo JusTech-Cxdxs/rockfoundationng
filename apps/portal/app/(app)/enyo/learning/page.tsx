@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { allows, getPrincipal, guardPage, myOrganisationId } from '@/lib/authz/server';
+import { allows, getPrincipal, guardPage, myOrganisationId, guardRoute } from '@/lib/authz/server';
 import { getEnyoSettings } from '@/lib/enyo/settings';
 import { PageHeader, SectionCard, Icon } from '@/components/ui';
 import { Suspense } from 'react';
@@ -17,6 +17,7 @@ export const dynamic = 'force-dynamic';
  * manage Enyo.
  */
 export default async function EnyoLearningPage({ searchParams }: { searchParams: Promise<{ status?: string; error?: string }> }) {
+  await guardRoute('/enyo/learning');
   const sp = await searchParams;
   const status = typeof sp.status === 'string' ? LEARNED_STATUS[sp.status] : undefined;
   const error = typeof sp.error === 'string' ? sp.error.slice(0, 300) : undefined;

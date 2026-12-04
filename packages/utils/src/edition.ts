@@ -19,6 +19,19 @@ export const EDITION = {
    * Electrical and diagnostics, Body and spraying, Car wash) as before.
    */
   simpleDepartments: true,
+  /**
+   * Several branches. Off: one workshop. Every record belongs to the one
+   * branch automatically; headquarters, regions, branch pages, the branch
+   * switcher, branch filters and branch fields are left out of every screen.
+   * The tables and code stay: set true to manage several branches again.
+   */
+  multiBranch: false,
+  /**
+   * The platform support account (the Platform Administrator role) reaches
+   * the IT control room and the system settings only, never the business's
+   * own records. Set false to let it reach everything, as before.
+   */
+  platformSupportLimited: true,
 } as const;
 
 /**

@@ -26,8 +26,8 @@ test('every role says in plain words what it is for', () => {
 test('the Gate is in the menu for Security (and the Owner), nobody else', () => {
   for (const role of ['security', 'owner']) assert.ok(keys([role]).includes('security'), `${role}: the Gate`);
   for (const role of ['front-desk', 'workshop-supervisor', 'technician', 'store-keeper', 'accounts']) assert.ok(!keys([role]).includes('security'), `${role}: no Gate`);
-  // Everyone has their own Mail; nobody is offered the removed people-security pages.
-  for (const role of Object.keys(ROLE_GRANTS)) assert.ok(keys([role]).includes('mail'), `${role}: Mail`);
+  // Mail: the people who write to customers and staff; nobody is offered the removed people-security pages.
+  for (const role of Object.keys(ROLE_GRANTS)) assert.equal(keys([role]).includes('mail'), ['owner', 'administrator', 'front-desk'].includes(role), `${role}: Mail`);
   for (const role of Object.keys(ROLE_GRANTS)) for (const k of ['exit-passes', 'my-visitors', 'deliveries', 'headquarters', 'news', 'data-requests', 'assist']) assert.ok(!keys([role]).includes(k), `${role}: ${k}`);
 });
 
@@ -39,13 +39,17 @@ test('the menu follows the role: workshop, customers and the parts store for tho
   assert.equal(keys(['store-keeper']).includes('inventory'), STORE_ON);
   if (!STORE_ON) for (const role of Object.keys(ROLE_GRANTS)) assert.ok(!keys([role]).includes('inventory'), `${role}: no parts store`);
   assert.ok(!keys(['security']).includes('workshop') && !keys(['security']).includes('inventory'));
-  // Profit analytics: the Owner only, and only while Money is in the edition (in operations only the figures live in QuickBooks).
-  assert.equal(keys(['owner']).includes('analytics'), moduleIsOn('money'), 'profit analytics: the Owner, with Money');
-  assert.ok(!keys(['accounts']).includes('analytics'), 'profit analytics: never Accounts');
+  // Analytics: the Owner / GMD, and whoever they give Analytics access to; nobody else.
+  assert.ok(keys(['owner']).includes('analytics'), 'analytics: the Owner');
+  assert.ok(keys(['front-desk', 'analytics-access']).includes('analytics'), 'analytics: given by the Owner');
+  for (const role of ['administrator', 'front-desk', 'accounts', 'chairman', 'workshop-supervisor', 'technician', 'security']) assert.ok(!keys([role]).includes('analytics'), `${role}: no analytics`);
   for (const k of ['users', 'roles', 'settings', 'audit-logs']) {
     assert.ok(keys(['owner']).includes(k), `owner: ${k}`);
     for (const role of ['front-desk', 'technician', 'store-keeper', 'accounts', 'security', 'workshop-supervisor']) assert.ok(!keys([role]).includes(k), `${role}: ${k}`);
   }
+  // The Administrator: staff records, not roles, settings or the audit trail.
+  assert.ok(keys(['administrator']).includes('users'));
+  for (const k of ['roles', 'settings', 'audit-logs', 'it']) assert.ok(!keys(['administrator']).includes(k), `administrator: ${k}`);
 });
 
 test('Approvals is in the menu for people who decide things, not for the workshop floor', () => {
@@ -53,7 +57,8 @@ test('Approvals is in the menu for people who decide things, not for the worksho
   // The store keeper decides on parts requests: only while the store is in the edition.
   assert.equal(keys(['store-keeper']).includes('approvals'), STORE_ON, 'store-keeper: Approvals with the store only');
   for (const role of ['technician', 'front-desk', 'security', 'accounts']) assert.ok(!keys([role]).includes('approvals'), `${role}: no Approvals`);
-  assert.ok(navigationFor(who([], { isSuperAdmin: true })).some((i) => i.key === 'approvals'), 'the platform team');
+  // The platform support account: the IT control room and system settings only.
+  assert.ok(!navigationFor(who([], { isSuperAdmin: true })).some((i) => i.key === 'approvals'), 'not the platform support account');
 });
 
 test('cost prices, margins and profit are the Owner’s only', () => {

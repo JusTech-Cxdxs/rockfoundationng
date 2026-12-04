@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getBranches } from '@/lib/actions/branches';
 import { BRANCH_TYPE_WORDS } from '@/lib/branch-types';
 import { LoadingLink } from '@/components/LoadingLink';
@@ -9,6 +9,7 @@ import { EmptyState, HeaderAction, PageHeader } from '@/components/ui';
  * the branch contact block alongside the organisation's.
  */
 export default async function BranchesPage() {
+  await guardRoute('/branches');
   await guardPage('admin.structure.manage', '/branches');
   const branches = await getBranches();
 

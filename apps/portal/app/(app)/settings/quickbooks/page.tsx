@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { BackLink, PageHeader, SectionCard } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
@@ -20,6 +20,7 @@ const SAVED: Record<string, string> = { saved: 'QuickBooks names saved.', connec
  * QuickBooks Online connection, which stays off unless the server is set up.
  */
 export default async function QuickBooksSettingsPage({ searchParams }: { searchParams: Promise<{ status?: string; error?: string }> }) {
+  await guardRoute('/settings/quickbooks');
   await guardPage('money.quickbooks.export', '/settings/quickbooks');
   const sp = await searchParams;
   const { settings, isOwner, qbo } = await getQuickBooksSettingsPage();

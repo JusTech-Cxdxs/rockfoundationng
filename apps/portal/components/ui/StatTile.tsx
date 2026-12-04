@@ -83,7 +83,7 @@ export function StatTile({
     <>
       <div className="flex items-start justify-between gap-2">
         <span className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ring-1 ${TONE_TILE[tone]}`}><Icon name={icon} size={18} /></span>
-        {href ? <span className="text-[var(--ejo-text-muted)] opacity-0 transition-all group-hover:translate-x-0.5 group-hover:text-[var(--ejo-primary)] group-hover:opacity-100" aria-hidden="true"><Icon name="arrow-right" size={16} /></span> : null}
+        {href ? <span className="text-[var(--ejo-primary)] opacity-70 transition-all group-hover:translate-x-0.5 group-hover:opacity-100" aria-hidden="true"><Icon name="arrow-right" size={16} /></span> : null}
       </div>
       {/* Sized to the tile (cqi), so ₦12,430,500 fits a phone's half-width tile on one line. */}
       <div className="@container mt-3">
@@ -102,6 +102,11 @@ export function StatTile({
       {hint ? <p className="mt-1 text-[11px] leading-snug text-[var(--ejo-text-muted)]">{hint}</p> : null}
     </>
   );
-  const base = `group relative block min-w-0 overflow-hidden rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-4 ${className}`;
-  return href ? <LoadingLink href={href} className={`${base} ejo-lift hover:border-[var(--ejo-primary)]/50`}>{body}</LoadingLink> : <div className={base}>{body}</div>;
+  // A tile that opens a list is a card with an arrow; a figure that opens
+  // nothing (a rate, an average) is flat, with no card edge, so it never
+  // looks tappable.
+  const base = `group relative block min-w-0 overflow-hidden rounded-[var(--ejo-radius-lg)] p-4 ${className}`;
+  return href
+    ? <LoadingLink href={href} data-tile="link" className={`${base} ejo-lift border border-[var(--ejo-border)] bg-[var(--ejo-surface)] hover:border-[var(--ejo-primary)]/50`}>{body}</LoadingLink>
+    : <div data-tile="figure" className={`${base} border border-transparent bg-[var(--ejo-bg)]`}>{body}</div>;
 }

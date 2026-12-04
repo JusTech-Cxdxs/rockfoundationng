@@ -1,4 +1,4 @@
-import { guardAnyPage, allows } from '@/lib/authz/server';
+import { guardAnyPage, allows, guardRoute } from '@/lib/authz/server';
 import { STORE_COST_PERMISSIONS } from '@/lib/authz/catalogue';
 import { notFound } from 'next/navigation';
 import { humanizeAction } from '@/lib/humanize-action';
@@ -119,6 +119,7 @@ export default async function GoodsReceiptDetailPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; status?: string }>;
 }) {
+  await guardRoute('/inventory/goods-receipts/[id]');
   await guardAnyPage(['store.grn.record', ...STORE_COST_PERMISSIONS], '/inventory/goods-receipts');
   const { id } = await params;
   const { error, status } = await searchParams;

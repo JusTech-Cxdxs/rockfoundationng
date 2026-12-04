@@ -3,11 +3,13 @@ import { redirect } from 'next/navigation';
 import { getMyMailbox } from '@/lib/actions/mail';
 import { PageHeader, EmptyState, HeaderAction } from '@/components/ui';
 import { ConsentChoice } from '@/components/mail/ConsentChoice';
+import { guardRoute } from '@/lib/authz/server';
 
 export const metadata: Metadata = { title: 'Enyo and your email' };
 
 /** Right after connecting: the person decides whether Enyo may read their mail. */
 export default async function MailConsentPage() {
+  await guardRoute('/mail/consent');
   const box = await getMyMailbox();
   if (!box.account) redirect('/mail');
   return (

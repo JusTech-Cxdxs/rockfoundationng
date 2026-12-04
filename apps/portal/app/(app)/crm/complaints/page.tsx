@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { listComplaints } from '@/lib/actions/customer-care';
 import { logComplaintForm } from '@/lib/actions/customer-care-form-handlers';
 import { COMPLAINT_CATEGORIES, COMPLAINT_CHANNELS, COMPLAINT_SEVERITY } from '@/lib/customer-care/rules';
@@ -17,6 +17,7 @@ const field = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-bo
 const label = 'mb-1 block text-sm font-medium text-[var(--ejo-text)]';
 
 export default async function ComplaintsPage({ searchParams }: { searchParams: Promise<{ show?: string; category?: string; error?: string; customer?: string; customerName?: string; jobCardId?: string }> }) {
+  await guardRoute('/crm/complaints');
   await guardPage('support.tickets.manage', '/crm/complaints');
   const sp = await searchParams;
   const data = await listComplaints({ show: sp.show, category: sp.category });

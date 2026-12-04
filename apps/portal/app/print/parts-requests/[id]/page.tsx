@@ -1,5 +1,5 @@
 import { portalBaseUrl } from '@/lib/portal-url';
-import { guardModule } from '@/lib/authz/server';
+import { guardModule, guardRoute } from '@/lib/authz/server';
 import { notFound } from 'next/navigation';
 import { getPartRequestSlip } from '@/lib/actions/sourcing';
 import { getOrganisation } from '@/lib/actions/organisation';
@@ -38,6 +38,7 @@ export default async function PrintPartRequestSlipPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ variant?: string }>;
 }) {
+  await guardRoute('/print/parts-requests/[id]');
   await guardModule('inventory', '/print/parts-requests');
   const { id } = await params;
   const { variant } = await searchParams;

@@ -3,7 +3,7 @@ import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { whatsAppCloudConfig, listWhatsAppTemplates, type MetaTemplate } from '@ejo/utils/whatsapp-cloud';
 import { WHATSAPP_TEMPLATES, isMoneyTemplate, type WhatsAppTemplateDef } from '@ejo/utils/whatsapp-templates';
 import { financeOn } from '@/lib/modules';
-import { guardPage, myOrganisationId } from '@/lib/authz/server';
+import { guardPage, myOrganisationId, guardRoute } from '@/lib/authz/server';
 import { BackLink, PageHeader } from '@/components/ui';
 import { WhatsAppTestForm } from '@/components/WhatsAppTestForm';
 import { formatDateTimeCompact } from '@/lib/utils/format-date';
@@ -26,6 +26,7 @@ export const dynamic = 'force-dynamic';
  * set, the latest messages and failures, and "Send a test template".
  */
 export default async function WhatsAppSettingsPage() {
+  await guardRoute('/settings/whatsapp');
   await guardPage('admin.settings.manage', '/settings/whatsapp');
   const orgId = await myOrganisationId();
   const cfg = whatsAppCloudConfig();

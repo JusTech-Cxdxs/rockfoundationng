@@ -1,6 +1,6 @@
 import { formatDateTime } from '@/lib/utils/format-date';
 import Link from 'next/link';
-import { allows, guardPage } from '@/lib/authz/server';
+import { allows, guardPage, guardRoute } from '@/lib/authz/server';
 import { listExports } from '@/lib/actions/exports';
 import { listMyExportSchedules } from '@/lib/actions/export-schedules';
 import { ScheduleList } from '@/components/data-exchange/ExportSchedules';
@@ -19,6 +19,7 @@ const fileSize = (b: number | null) => (b === null ? '' : b < 1024 * 1024 ? `${M
  * organisation for those who read the audit trail.
  */
 export default async function ExportsPage() {
+  await guardRoute('/data-exchange/exports');
   await guardPage('dataexchange.export.run', '/data-exchange/exports');
   const [{ rows, everyone }, schedules] = await Promise.all([listExports({ take: 200 }), listMyExportSchedules()]);
   const now = Date.now();

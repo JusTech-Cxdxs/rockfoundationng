@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import { whatsAppShareUrl } from '@ejo/utils/whatsapp';
-import { allows, guardAnyPage } from '@/lib/authz/server';
+import { allows, guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getCounterSale } from '@/lib/actions/counter-sales';
 import { formatDateOnly, formatDateTime } from '@/lib/utils/format-date';
 import { naira } from '@/lib/crm';
@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic';
 
 /** One counter sale, as its receipt shows it: the buyer, the parts, VAT, the total and how it was paid. */
 export default async function CounterSalePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ status?: string }> }) {
+  await guardRoute('/inventory/counter-sales/[id]');
   await guardAnyPage(['store.counter.sell', 'workshop.payment.record'], '/inventory/counter-sales');
   const { id } = await params;
   const { status } = await searchParams;

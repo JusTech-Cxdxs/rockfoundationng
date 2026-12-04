@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { listCallbacks, getCareOverview, type CallbackRow } from '@/lib/actions/customer-care';
 import { addCallbackForm, callbackNoAnswerForm, cancelCallbackForm, completeCallbackForm } from '@/lib/actions/customer-care-form-handlers';
 import { FOLLOW_UP_REASONS, FOLLOW_UP_STATUS_LABEL, MANUAL_FOLLOW_UP_REASONS, lagosDay } from '@/lib/customer-care/rules';
@@ -72,6 +72,7 @@ function CallbackCard({ r, returnTo }: { r: CallbackRow; returnTo: string }) {
 }
 
 export default async function CallbacksPage({ searchParams }: { searchParams: Promise<{ show?: string; status?: string; error?: string; customer?: string; customerName?: string; jobCardId?: string }> }) {
+  await guardRoute('/crm/callbacks');
   await guardPage('crm.manage', '/crm/callbacks');
   const sp = await searchParams;
   const [list, overview] = await Promise.all([listCallbacks({ show: sp.show }), getCareOverview()]);

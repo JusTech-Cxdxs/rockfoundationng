@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getPrincipal } from '@/lib/authz/server';
+import { getPrincipal, guardRoute } from '@/lib/authz/server';
 import { guideFor, highlightsFor } from '@/lib/help/features';
 import { ROLE_LABELS } from '@/lib/authz/catalogue';
 import { AskEnyoButton } from '@/components/enyo/AskEnyoButton';
@@ -20,6 +20,7 @@ const TAG_TONE: Record<string, string> = {
  * sees their own list (the Owner sees analytics, a technician the workshop).
  */
 export default async function FeaturesPage() {
+  await guardRoute('/support/features');
   const p = await getPrincipal();
   const highlights = highlightsFor(p);
   const groups = guideFor(p);

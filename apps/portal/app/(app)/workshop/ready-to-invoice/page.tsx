@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { listReadyToInvoice } from '@/lib/actions/job-card-ops';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { EmptyState, PageHeader } from '@/components/ui';
@@ -18,6 +18,7 @@ const STATUS_LABEL: Record<string, string> = { COMPLETED: 'Completed', READY_FOR
  * the invoice number on the Job Card: it leaves this list. Never an amount.
  */
 export default async function ReadyToInvoicePage() {
+  await guardRoute('/workshop/ready-to-invoice');
   await guardPage('workshop.quickbooks_ref.manage', '/workshop/ready-to-invoice');
   const rows = await listReadyToInvoice();
   return (

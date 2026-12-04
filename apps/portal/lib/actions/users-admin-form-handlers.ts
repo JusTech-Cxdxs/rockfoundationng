@@ -2,7 +2,7 @@
 
 import { redirect } from 'next/navigation';
 import { friendlyError } from '@/lib/errors';
-import { assignRole, removeRole, createStaffMember, giveStaffLogin, setStaffActive, signOutEverywhere, resendWelcomeEmail, assignMissingEmployeeIds, deleteStaffToRecycleBin, updateStaffRecord } from './users-admin';
+import { assignRole, removeRole, createStaffMember, giveStaffLogin, setAnalyticsAccess, setStaffActive, signOutEverywhere, resendWelcomeEmail, assignMissingEmployeeIds, deleteStaffToRecycleBin, updateStaffRecord } from './users-admin';
 
 /** A form on a staff member's own page sends `from` = their id: the answer comes back to that page. */
 function staffPage(formData: FormData): string | null {
@@ -130,4 +130,12 @@ export async function giveStaffLoginFormAction(formData: FormData): Promise<void
   let sent = false;
   try { sent = (await giveStaffLogin(String(formData.get('userId') ?? ''), String(formData.get('email') ?? ''))).emailSent; } catch (err) { error = friendlyError(err, 'Could not give the login.', 'users-admin-form-handlers'); }
   back(formData, error, sent ? 'login_given' : 'login_given_no_email');
+}
+
+/** The Owner / GMD gives Workshop Analytics to this person, or takes it back. */
+export async function setAnalyticsAccessFormAction(formData: FormData): Promise<void> {
+  let error = '';
+  const on = String(formData.get('on') ?? '') === 'true';
+  try { await setAnalyticsAccess(String(formData.get('userId') ?? ''), on); } catch (err) { error = friendlyError(err, 'Could not change analytics access.', 'users-admin-form-handlers'); }
+  back(formData, error, on ? 'analytics_given' : 'analytics_removed');
 }

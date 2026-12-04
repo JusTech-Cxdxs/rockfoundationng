@@ -1,3 +1,4 @@
+import { EDITION } from '@ejo/utils/edition';
 /**
  * Staff records: the rules, pure (no database), unit-tested in
  * tests/staff-records.test.ts. lib/actions/users-admin.ts asks these before
@@ -20,7 +21,8 @@
 
 export const OWNER_SLUG = 'owner';
 /** The roles a branch-scoped administrator may not switch on or off. */
-export const ADMIN_ROLE_SLUGS = ['owner', 'chairman', 'administrator'];
+// Only the Owner gives or takes these (Analytics access included: the GMD decides who sees analytics).
+export const ADMIN_ROLE_SLUGS = ['owner', 'chairman', 'administrator', 'analytics-access'];
 
 export type StaffActor = {
   userId: string;
@@ -57,18 +59,30 @@ export function activeChangeRefusal(actor: StaffActor, target: StaffTarget, acti
 
 /** Why this actor may NOT send this person to the Recycle bin — or null when they may. */
 export function deleteRefusal(actor: StaffActor, target: StaffTarget): string | null {
-  if (!actor.isSuperAdmin) return 'Only the platform administrator can delete a staff member.';
+  if (!mayDeleteStaff(actor)) return DELETE_DENIED;
   if (target.deleted) return 'This account is already in the Recycle bin.';
   if (target.id === actor.userId) return 'You cannot delete your own account.';
   if (target.isPlatform) return 'A Platform Administrator cannot be deleted.';
   if (target.isPlatformOwner) return "The platform owner's account cannot be deleted.";
+  if (!isGmd(actor) && target.roleSlugs.some((s) => ADMIN_ROLE_SLUGS.includes(s))) return 'Only the Owner / GMD can delete an Owner, Chairman or Administrator.';
   if (target.isActive) return 'Switch the account off first, then delete it.';
   return null;
 }
 
-/** Whether the Delete button is shown at all: the platform administrator only (the Owner and the Administrator never see it). */
-export function showsDeleteButton(actor: Pick<StaffActor, 'isSuperAdmin'>): boolean {
-  return actor.isSuperAdmin;
+/** The Owner / GMD (or, with EDITION.platformSupportLimited off, the platform team as before). */
+export function isGmd(actor: Pick<StaffActor, 'isSuperAdmin' | 'roleSlugs'>): boolean {
+  return actor.roleSlugs.includes(OWNER_SLUG) || (actor.isSuperAdmin && !EDITION.platformSupportLimited);
+}
+
+/** Delete to the Recycle bin (restorable): the Owner / GMD and the Administrator, who keep the staff records. */
+export function mayDeleteStaff(actor: Pick<StaffActor, 'isSuperAdmin' | 'roleSlugs'>): boolean {
+  return isGmd(actor) || actor.roleSlugs.includes('administrator');
+}
+export const DELETE_DENIED = 'Only the Owner / GMD or the Administrator can delete a staff member.';
+
+/** Whether the Delete button is shown at all. */
+export function showsDeleteButton(actor: Pick<StaffActor, 'isSuperAdmin' | 'roleSlugs'>): boolean {
+  return mayDeleteStaff(actor);
 }
 
 /**
@@ -105,7 +119,7 @@ export function cleanCompanyEmail(raw: unknown): { ok: true; value: string | nul
 // ── Permanent deletion (from the Recycle bin) ─────────────────────────
 
 /** What the Owner, the Administrator and anyone else is told: the action is not theirs. */
-export const PERMANENT_DELETE_DENIED = 'Access denied. Only the platform administrator can delete a staff member permanently.';
+export const PERMANENT_DELETE_DENIED = 'Access denied. Only the Owner / GMD can delete a staff member permanently.';
 
 /** Where the person's Recycle bin entry stands (lib/recycle-bin/rules.ts binState). */
 export type BinEntryState = 'IN_BIN' | 'EXPIRED' | 'RESTORED' | 'PURGED';
@@ -115,8 +129,8 @@ export type BinEntryState = 'IN_BIN' | 'EXPIRED' | 'RESTORED' | 'PURGED';
  * may. The person must be in the Recycle bin (switched off and deleted from
  * Staff first); the restore period may have run out.
  */
-export function permanentDeleteRefusal(actor: Pick<StaffActor, 'userId' | 'isSuperAdmin'>, target: StaffTarget & { erased: boolean }, entry: BinEntryState): string | null {
-  if (!actor.isSuperAdmin) return PERMANENT_DELETE_DENIED;
+export function permanentDeleteRefusal(actor: Pick<StaffActor, 'userId' | 'isSuperAdmin' | 'roleSlugs'>, target: StaffTarget & { erased: boolean }, entry: BinEntryState): string | null {
+  if (!isGmd(actor)) return PERMANENT_DELETE_DENIED;
   if (target.id === actor.userId) return 'You cannot delete your own account.';
   if (target.isPlatform) return 'The Platform support account can never be deleted.';
   if (target.isPlatformOwner) return "The platform owner's account can never be deleted.";

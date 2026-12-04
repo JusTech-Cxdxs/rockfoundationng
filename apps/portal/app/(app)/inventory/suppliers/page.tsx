@@ -1,4 +1,4 @@
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { SOURCE_PARAMS } from '@/lib/source-filter';
 import { SourceFilterBar } from '@/components/SourceFilterBar';
 import { listSuppliersPage } from '@/lib/actions/suppliers';
@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic';
 
 /** The organisation's suppliers, shared by every branch: who they are and how often the Store receives from them. */
 export default async function SuppliersPage({ searchParams }: { searchParams: Promise<{ q?: string; page?: string } & Partial<Record<(typeof SOURCE_PARAMS)[number], string>>> }) {
+  await guardRoute('/inventory/suppliers');
   await guardAnyPage(['store.view'], '/inventory/suppliers');
   const sp = await searchParams;
   const { q, page } = sp;

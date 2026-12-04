@@ -1,5 +1,5 @@
 import { formatWeekdayDate } from '@/lib/utils/format-date';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getSchedulingOverview } from '@/lib/actions/scheduling';
 import { LoadingLink } from '@/components/LoadingLink';
 import { ScheduleNav } from '@/components/ScheduleNav';
@@ -8,6 +8,7 @@ import { dayKind } from '@/lib/nigeria-calendar';
 import { PageHeader } from '@/components/ui';
 
 export default async function AvailabilityPage({ searchParams }: { searchParams: Promise<{ date?: string }> }) {
+  await guardRoute('/schedule/availability');
   // Calendars are for people who keep one (an appointment itself stays open to the people in it).
   await guardAnyPage(['schedule.view', 'schedule.manage'], '/schedule');
   const { date } = await searchParams;

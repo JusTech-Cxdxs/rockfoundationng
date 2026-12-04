@@ -1,4 +1,6 @@
 'use server';
+import { EDITION } from '@ejo/utils/edition';
+import { dateWhere, isDateField, isStageFilter, stageWhere, STAGE_FILTERS } from '@/lib/job-flow';
 import { checkIn, isWashPackage } from '@/lib/workshop/job-types';
 import { carWashLine, carWashNextStatuses, carWashPrice } from '@/lib/workshop/car-wash';
 import { guaranteeAtCheckout, guaranteeRuns, parsePartWarranty, warrantyTerms, type JobTypeKey } from '@/lib/money/warranty';
@@ -147,6 +149,9 @@ export async function currentUserId(): Promise<string> {
 }
 
 async function currentUserIsMasterAdminUncached(): Promise<boolean> {
+  // The platform support account keeps out of the business's own records
+  // (EDITION.platformSupportLimited): it bypasses no workshop rule.
+  if (EDITION.platformSupportLimited) return false;
   const user = await requireUser();
   const match = await prisma.userRole.findFirst({
     where: { userId: user.id, role: { isSuperAdmin: true } },
@@ -878,6 +883,66 @@ export async function listJobCards(status?: JobCardStatus, search?: string, vehi
       assignedTechnician: { select: { fullName: true } },
     },
   });
+}
+
+export type JobCardListFilters = {
+  stage?: string; dateField?: string; from?: string; to?: string;
+  technicianId?: string; supervisorId?: string; createdById?: string; comebacks?: boolean;
+};
+
+/**
+ * The Job Cards list with the stage and date filters every count in the app
+ * links to (lib/job-flow.ts), and the total, so the number on a tile always
+ * equals the list it opens. Up to 300 rows are shown.
+ */
+export async function listJobCardsFiltered(search: string | undefined, vehicleType: 'PASSENGER' | 'COMMERCIAL' | undefined, f: JobCardListFilters) {
+  await requireUser();
+  const q = search?.trim();
+  const reach = await jobCardReach();
+  const and: Prisma.JobCardWhereInput[] = [reach];
+  if (isStageFilter(f.stage)) and.push(stageWhere(f.stage) as Prisma.JobCardWhereInput);
+  if (isDateField(f.dateField)) and.push(dateWhere(f.dateField, f.from, f.to) as Prisma.JobCardWhereInput);
+  if (f.technicianId) and.push({ assignedTechnicianId: f.technicianId });
+  if (f.supervisorId) and.push({ supervisorId: f.supervisorId });
+  if (f.createdById) and.push({ createdById: f.createdById });
+  if (f.comebacks) and.push({ comebackOfId: { not: null } });
+  if (vehicleType) and.push({ vehicle: { vehicleType } });
+  if (q) {
+    and.push({
+      OR: [
+        { jobNumber: { contains: q, mode: 'insensitive' } },
+        { customer: { fullName: { contains: q, mode: 'insensitive' } } },
+        { vehicle: { plateNumber: { contains: q, mode: 'insensitive' } } },
+        { vehicle: { chassisNumber: { contains: q, mode: 'insensitive' } } },
+        { assignedTechnician: { fullName: { contains: q, mode: 'insensitive' } } },
+      ],
+    });
+  }
+  const where: Prisma.JobCardWhereInput = { AND: and };
+  const [rows, total] = await Promise.all([
+    prisma.jobCard.findMany({
+      where,
+      orderBy: { createdAt: 'desc' },
+      take: 300,
+      include: {
+        customer: { select: { fullName: true, phone: true } },
+        vehicle: { select: { id: true, make: true, model: true, plateNumber: true, vehicleType: true } },
+        assignedTechnician: { select: { fullName: true } },
+        inspection: { select: { status: true } },
+      },
+    }),
+    prisma.jobCard.count({ where }),
+  ]);
+  return { rows, total };
+}
+
+/** How many Job Cards are at each stage, within the person's reach (the tabs above the list). */
+export async function countJobCardsByStage(): Promise<Record<string, number>> {
+  await requireUser();
+  const reach = await jobCardReach();
+  const keys = STAGE_FILTERS.map((s) => s.key);
+  const counts = await Promise.all(keys.map((k) => prisma.jobCard.count({ where: { AND: [reach, stageWhere(k) as Prisma.JobCardWhereInput] } })));
+  return Object.fromEntries(keys.map((k, i) => [k, counts[i]!]));
 }
 
 async function getJobCardUnscoped(id: string) {

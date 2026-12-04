@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { listMyHelpRequests } from '@/lib/actions/help';
-import { getPrincipal } from '@/lib/authz/server';
+import { getPrincipal, guardRoute } from '@/lib/authz/server';
 import { guideFor } from '@/lib/help/features';
 import { GuideBrowser } from '@/components/support/GuideBrowser';
 import { AskEnyoButton } from '@/components/enyo/AskEnyoButton';
@@ -20,6 +20,7 @@ const TONE: Record<string, Tone> = { OPEN: 'info', WAITING_ON_CUSTOMER: 'warning
  * requests. From an error screen the reference and page come along.
  */
 export default async function GetHelpPage({ searchParams }: { searchParams: Promise<{ ref?: string; page?: string; subject?: string }> }) {
+  await guardRoute('/support/help');
   const sp = await searchParams;
   const [rows, principal] = await Promise.all([listMyHelpRequests(), getPrincipal()]);
   const groups = guideFor(principal);

@@ -1,4 +1,4 @@
-import { allows, guardAnyPage } from '@/lib/authz/server';
+import { allows, guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { notFound } from 'next/navigation';
 import { getClearedVehicle, getSecurityRoles } from '@/lib/actions/security';
 import { confirmVehicleExitFormAction } from '@/lib/actions/security-form-handlers';
@@ -14,6 +14,7 @@ import { financeOn } from '@/lib/modules';
 /** One released vehicle: check it against what is at the gate, then
  * confirm the exit. */
 export default async function ReleaseVehiclePage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string }> }) {
+  await guardRoute('/security/vehicles/release/[id]');
   await guardAnyPage(['security.view'], '/security/vehicles');
   const { id } = await params;
   const { error } = await searchParams;

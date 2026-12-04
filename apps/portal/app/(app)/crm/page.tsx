@@ -4,7 +4,7 @@ import { SOURCE_PARAMS } from '@/lib/source-filter';
 import { SourceFilterBar } from '@/components/SourceFilterBar';
 import { BinnedNotice } from '@/components/RecycleBinPanel';
 import { getCrmHub, type CrmHubParams } from '@/lib/actions/crm';
-import { allows, guardPage } from '@/lib/authz/server';
+import { allows, guardPage, guardRoute } from '@/lib/authz/server';
 import { profileGaps, naira, nairaShort } from '@/lib/crm';
 import { formatDateOnly } from '@/lib/utils/format-date';
 import { Avatar } from '@/components/Avatar';
@@ -34,6 +34,7 @@ const NOTICES: Record<string, Notice> = {
 };
 
 export default async function CrmHubPage({ searchParams }: { searchParams: Promise<SP> }) {
+  await guardRoute('/crm');
   // Guarded here as well as in the layout: they render together, and the page's own reads must never run for someone refused.
   await guardPage('crm.view', '/crm');
   const sp = await searchParams;

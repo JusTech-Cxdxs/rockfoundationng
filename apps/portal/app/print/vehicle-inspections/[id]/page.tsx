@@ -1,6 +1,6 @@
 import { portalBaseUrl } from '@/lib/portal-url';
 import { notFound } from 'next/navigation';
-import { jobCardVisible } from '@/lib/authz/server';
+import { jobCardVisible, guardRoute } from '@/lib/authz/server';
 import { getJobCard } from '@/lib/actions/workshop';
 import { getVehicleInspection } from '@/lib/actions/vehicle-inspection';
 import { getOrganisation } from '@/lib/actions/organisation';
@@ -103,6 +103,7 @@ export default async function PrintVehicleInspectionPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ variant?: string }>;
 }) {
+  await guardRoute('/print/vehicle-inspections/[id]');
   const { id } = await params;
   const { variant } = await searchParams;
   const isOrgCopy = variant !== 'client';

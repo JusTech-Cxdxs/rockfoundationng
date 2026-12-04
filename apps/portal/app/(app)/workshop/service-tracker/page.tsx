@@ -1,5 +1,5 @@
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
-import { guardAnyPage, allows, getPrincipal } from '@/lib/authz/server';
+import { guardAnyPage, allows, getPrincipal, guardRoute } from '@/lib/authz/server';
 import { prisma } from '@ejo/database';
 import { ServiceIntervalForm } from '@/components/ServiceIntervalForm';
 import { getServiceTracker } from '@/lib/actions/service-tracking';
@@ -35,6 +35,7 @@ export default async function ServiceTrackerPage({
 }: {
   searchParams: Promise<{ filter?: string; q?: string; type?: string; status?: string; error?: string; sent?: string; evaluated?: string; failed?: string; editInterval?: string }>;
 }) {
+  await guardRoute('/workshop/service-tracker');
   await guardAnyPage(['workshop.view'], '/workshop');
   const { filter: rawFilter, q, type: rawType, status, error, sent, evaluated, failed, editInterval } = await searchParams;
   // Customer names link to their Customers (CRM) page for those who may open it.

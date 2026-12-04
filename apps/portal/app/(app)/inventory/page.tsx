@@ -1,4 +1,4 @@
-import { allows, guardAnyPage } from '@/lib/authz/server';
+import { allows, guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { AREAS } from '@/lib/authz/page-areas';
 import { OrgTrail } from '@/components/OrgTrail';
 import { PageHeader, NavCard, type IconName } from '@/components/ui';
@@ -18,6 +18,7 @@ const sections: { name: string; href: string; desc: string; icon: IconName }[] =
 
 /** Inventory landing page: links to each Store area the viewer may open. */
 export default async function InventoryPage() {
+  await guardRoute('/inventory');
   await guardAnyPage(['store.view'], '/inventory');
   // Show only what this person may open (the same rule the pages enforce).
   // The same rules as lib/authz/page-areas.ts: each card only for those who may open it.

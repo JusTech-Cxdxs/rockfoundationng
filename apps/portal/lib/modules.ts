@@ -21,7 +21,7 @@ export const platformModules: PlatformModuleDescriptor[] = [
   { key: 'inventory', name: 'Parts store', status: EDITION.inventory ? 'LIVE' : 'DISABLED', href: '/inventory', icon: 'boxes' },
   { key: 'money', name: 'Money', status: EDITION.money ? 'LIVE' : 'DISABLED', href: '/money/statements', icon: 'money' },
   { key: 'security', name: 'Gate', status: 'LIVE', href: '/security', icon: 'shield' },
-  { key: 'analytics', name: 'Business Analytics', status: 'LIVE', href: '/analytics', icon: 'bar-chart' },
+  { key: 'analytics', name: EDITION.money ? 'Business Analytics' : 'Analytics', status: 'LIVE', href: '/analytics', icon: 'bar-chart' },
   { key: 'notifications', name: 'Notifications', status: 'LIVE', href: '/notifications', icon: 'bell' },
   { key: 'scheduling', name: 'Scheduling', status: 'LIVE', href: '/schedule', icon: 'calendar' },
   { key: 'organisation', name: 'Business details', status: 'LIVE', href: '/organisation', icon: 'building' },

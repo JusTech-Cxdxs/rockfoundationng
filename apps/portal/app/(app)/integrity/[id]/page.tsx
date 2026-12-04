@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { guardPage, NOT_AVAILABLE } from '@/lib/authz/server';
+import { guardPage, NOT_AVAILABLE, guardRoute } from '@/lib/authz/server';
 import { getIntegrityAlert } from '@/lib/actions/integrity';
 import { reviewIntegrityAlertAction } from '@/lib/actions/integrity-form-handlers';
 import { PageHeader, SectionCard } from '@/components/ui';
@@ -18,6 +18,7 @@ const show = (v: unknown): string => (Array.isArray(v) ? v.map(show).join(', ') 
 
 /** One alert: why it was raised, the facts, the record, and the review (with what was found). */
 export default async function IntegrityAlertPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ status?: string; error?: string }> }) {
+  await guardRoute('/integrity/[id]');
   await guardPage('integrity.review', '/integrity/[id]');
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const a = await getIntegrityAlert(id).catch((err: unknown) => {

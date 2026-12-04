@@ -16,6 +16,7 @@ import { join } from 'node:path';
 import * as ts from 'typescript';
 import { PAGE_PERMISSIONS, PERMISSIONS, type Principal } from '../lib/authz/catalogue';
 import { GUIDE, canOpenGuide, guideScore, searchGuide } from '../lib/enyo/guide';
+import { routeAllowed, ruleFor } from '../lib/authz/routes';
 import { jobCardPrefillHref, parseJobCardPrefill } from '../lib/enyo/prefill';
 import { nextStep, paymentPosition } from '../lib/enyo/next-step';
 
@@ -49,13 +50,12 @@ test('the guide covers every live module with 40+ well-formed entries', () => {
 });
 
 test('each guide entry needs what its page needs (the same rule as the page guards)', () => {
-  const AREA: Record<string, string> = { workshop: 'workshop.view', inventory: 'store.view', security: 'security.view' };
+  // A guide entry is offered exactly when its page opens (lib/authz/routes.ts): same table as the menu and guardRoute.
+  const roles = ['owner', 'administrator', 'front-desk', 'workshop-supervisor', 'technician', 'accounts', 'security', 'chairman', 'analytics-access'];
   for (const e of GUIDE) {
-    const top = e.page.split('/')[1] ?? '';
-    const want = PAGE_PERMISSIONS[top] ?? AREA[top];
-    if (!want) continue;
-    if (e.page === '/inventory/analytics' || e.page === '/inventory/pricing' || e.page === '/inventory/goods-receipts') continue; // stricter than the area: checked below
-    assert.ok(e.needs.includes(want as never), `${e.id}: ${e.page} needs ${want}`);
+    const path = e.page.split(/[?#]/)[0]!;
+    if (!ruleFor(path)) continue;
+    for (const r of roles) assert.equal(canOpenGuide(e, who([r])), routeAllowed(who([r]), path), `${e.id} for ${r}`);
   }
   assert.deepEqual(GUIDE.find((e) => e.id === 'inventory-analytics')!.needs, ['analytics.inventory.view']);
   assert.deepEqual(GUIDE.find((e) => e.id === 'pricing-alerts')!.needs, ['store.cost.view'], 'margins: the Owner only');

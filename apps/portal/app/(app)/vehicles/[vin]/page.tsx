@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getVehiclePassport, type VehiclePassport } from '@/lib/actions/vehicle-passport';
 import { LoadingLink } from '@/components/LoadingLink';
 import { EmptyState, Icon, PageHeader, SectionCard } from '@/components/ui';
@@ -14,6 +14,7 @@ export const dynamic = 'force-dynamic';
  * those who may see it.
  */
 export default async function VehiclePassportPage({ params }: { params: Promise<{ vin: string }> }) {
+  await guardRoute('/vehicles/[vin]');
   const { vin: raw } = await params;
   await guardAnyPage(['workshop.view', 'security.view', 'crm.view'], `/vehicles/${raw}`);
   const p = await getVehiclePassport(decodeURIComponent(raw));

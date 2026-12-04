@@ -1,5 +1,5 @@
 import { PERMISSIONS, ROLE_GRANTS, ROLE_LABELS, PLATFORM_ONLY, scopeFor, type PermissionKey } from '@/lib/authz/catalogue';
-import { getPrincipal, guardPage } from '@/lib/authz/server';
+import { getPrincipal, guardPage, guardRoute } from '@/lib/authz/server';
 import { PermissionsMatrix, type MatrixRow } from '@/components/PermissionsMatrix';
 import { PageHeader } from '@/components/ui';
 import { pluralize } from '@/lib/utils/pluralize';
@@ -11,6 +11,7 @@ import { permissionShown, roleShown } from '@/lib/edition';
  * enforces, so it can never disagree with what actually happens.
  */
 export default async function PermissionsPage() {
+  await guardRoute('/permissions');
   await guardPage('admin.roles.manage', '/permissions');
   const me = await getPrincipal();
   // The roles and permissions in use (a switched-off module's are left out; lib/edition.ts).

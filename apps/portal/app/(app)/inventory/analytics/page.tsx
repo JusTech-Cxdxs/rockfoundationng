@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import type { ReactNode } from 'react';
 import { getStoreBranchId } from '@/lib/actions/store';
 import { getInventoryAnalytics } from '@/lib/actions/inventory-analytics';
@@ -79,6 +79,7 @@ function Bars({ rows }: { rows: { label: string; value: number; note: string }[]
 }
 
 export default async function InventoryAnalyticsPage({ searchParams }: { searchParams: Promise<{ lead?: string; service?: string; show?: string; focus?: string; status?: string; error?: string }> }) {
+  await guardRoute('/inventory/analytics');
   await guardPage('analytics.inventory.view', '/inventory/analytics');
   const params = await searchParams;
   const branchId = await getStoreBranchId();

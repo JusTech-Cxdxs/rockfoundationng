@@ -9,6 +9,7 @@ import { pluralize } from '@/lib/utils/pluralize';
 import { LiveSearchInput } from '@/components/LiveSearchInput';
 import { EmptyState, HeaderAction, Icon, PageHeader } from '@/components/ui';
 import { ACTION_ICON, AREA_ICON, CATEGORY_ICON, CATEGORY_TILE } from '@/components/ui/notify-icons';
+import { guardRoute } from '@/lib/authz/server';
 
 /** The areas of this edition (lib/notification-rules.ts). */
 const AREAS = ACTIVITY_AREAS;
@@ -16,6 +17,7 @@ const AREAS = ACTIVITY_AREAS;
 const PAGE = 25;
 
 export default async function NotificationCenter({ searchParams }: { searchParams: Promise<{ tab?: string; show?: string; area?: string; status?: string; q?: string; limit?: string }> }) {
+  await guardRoute('/notifications');
   const { tab, show, area, status, q, limit } = await searchParams;
   const term = q?.trim() ?? '';
   const [summary, activity, allBroadcasts, broadcaster] = await Promise.all([getNotificationSummary(), getActivityFeed({ take: 400, q: term }), getMyBroadcasts(), canBroadcast()]);

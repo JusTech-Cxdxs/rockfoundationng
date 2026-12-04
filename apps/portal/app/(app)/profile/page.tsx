@@ -1,5 +1,5 @@
 import { prisma } from '@ejo/database';
-import { getPrincipal } from '@/lib/authz/server';
+import { getPrincipal, guardRoute } from '@/lib/authz/server';
 import { describeAccess, roleLabel } from '@/lib/authz/describe-access';
 import { STAFF_RULES } from '@/lib/email-templates/staff-access';
 import { Avatar } from '@/components/Avatar';
@@ -15,6 +15,7 @@ const label = 'text-[11px] font-medium uppercase tracking-wide text-[var(--ejo-t
 
 /** My profile — who I am in the organisation, exactly what I can do, and my own settings. */
 export default async function ProfilePage() {
+  await guardRoute('/profile');
   const p = await getPrincipal();
   const u = await prisma.user.findUnique({
     where: { id: p.userId },

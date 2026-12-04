@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { ensureEmployeeIds, listUsersForAdmin, staffPlacementOptions } from '@/lib/actions/users-admin';
 import { assignRoleFormAction, removeRoleFormAction, setStaffActiveFormAction, signOutEverywhereFormAction, resendWelcomeFormAction, assignMissingEmployeeIdsFormAction, deleteStaffFormAction } from '@/lib/actions/users-admin-form-handlers';
 import { LiveSearchInput } from '@/components/LiveSearchInput';
@@ -41,6 +41,7 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: str
 }
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; error?: string; status?: string; id?: string; show?: string; branch?: string; role?: string; add?: string }> }) {
+  await guardRoute('/users');
   await guardPage('admin.users.manage', '/users');
   const sp = await searchParams;
   // Adding a person has its own page (old links still work).
@@ -50,7 +51,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const id = sp.id && /^[A-Z0-9-]{3,24}$/.test(sp.id) ? sp.id : undefined;
   // Everyone in reach gets an employee ID before the list is read (idempotent; one count when nothing is missing).
   await ensureEmployeeIds();
-  const [{ users, roles, me, isPlatformTeam, counts }, placement] = await Promise.all([
+  const [{ users, roles, me, isPlatformTeam, canDelete, counts }, placement] = await Promise.all([
     listUsersForAdmin(q, { status: sp.show, branchId: sp.branch, roleId: sp.role }),
     staffPlacementOptions(),
   ]);
@@ -203,8 +204,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                       <input name="reason" required={u.isActive} minLength={u.isActive ? 3 : 0} maxLength={200} aria-label={u.isActive ? 'Reason for switching off' : 'Note'} placeholder={u.isActive ? 'Reason (e.g. left the company)' : 'Note (optional)'} className="min-w-0 flex-1 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs text-[var(--ejo-text)]" />
                       <SubmitButton label={u.isActive ? 'Switch off and sign out' : 'Switch on'} pendingLabel="…" className={`rounded-[var(--ejo-radius-md)] border px-2 py-1 text-xs font-medium ${u.isActive ? 'border-[var(--ejo-error)]/40 text-[var(--ejo-error)]' : 'border-[var(--ejo-success)]/40 text-[var(--ejo-success)]'}`} />
                     </form>
-                    {/* Delete: the platform administrator only — the Owner and the Administrator switch people off instead. */}
-                    {isPlatformTeam && !u.isActive && !u.roles.some((r) => r.isPlatform) ? (
+                    {/* Delete (to the Recycle bin): the Owner / GMD and the Administrator, once the person is switched off. */}
+                    {canDelete && !u.isActive && !u.roles.some((r) => r.isPlatform) ? (
                       <form action={deleteStaffFormAction} className="mt-1 space-y-1.5 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)]/30 p-2">
                         <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="q" value={q ?? ''} />
                         <p className="text-[11px] text-[var(--ejo-text-muted)]">Delete: they go to the Recycle bin and are hidden from Staff. Their records keep their name, and they can be restored from the bin. Type their {deleteConfirmValue(u).what} to confirm.</p>

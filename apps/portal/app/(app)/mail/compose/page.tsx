@@ -14,6 +14,7 @@ import { MailStyleField } from '@/components/mail/MailStyleField';
 import { RecipientField } from '@/components/mail/RecipientField';
 import { LiveMailPreview } from '@/components/mail/LiveMailPreview';
 import { MAIL_STYLES, type MailStyle } from '@/lib/email-templates/personal-mail-styles';
+import { guardRoute } from '@/lib/authz/server';
 
 export const metadata: Metadata = { title: 'New message' };
 
@@ -27,6 +28,7 @@ const label = 'mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]';
  * Sent through the person's own mail server; nothing is stored here.
  */
 export default async function ComposePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await guardRoute('/mail/compose');
   const sp = await searchParams;
   const box = await getMyMailbox();
   if (box.feature === 'not_set_up' || !box.account) {

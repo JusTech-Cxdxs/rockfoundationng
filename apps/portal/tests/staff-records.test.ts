@@ -1,7 +1,8 @@
 /**
  * Staff records: employee IDs (format, running number, what may be typed),
  * the optional company email, and who may switch a person off or delete
- * them (the platform administrator only, to the Recycle bin). Pure: no
+ * them (the Owner / GMD and the Administrator, to the Recycle bin; only the
+ * Owner / GMD permanently). Pure: no
  * database. The server half is checked by reading its source.
  */
 import { test } from 'node:test';
@@ -104,20 +105,24 @@ test('the last active Owner (and the last Platform Administrator) can never be s
   assert.equal(lastHolderRefusal({ slug: 'technician', isSuperAdmin: false }, 0), null);
 });
 
-test('delete: the platform administrator only — the Owner and the Administrator never see the button', () => {
-  assert.equal(showsDeleteButton(owner), false);
-  assert.equal(showsDeleteButton(administrator), false);
-  assert.equal(showsDeleteButton(platform), true);
+test('delete (to the Recycle bin): the Owner / GMD and the Administrator; never the platform support account', () => {
+  assert.equal(showsDeleteButton(owner), true);
+  assert.equal(showsDeleteButton(administrator), true);
+  assert.equal(showsDeleteButton(platform), false);
   const off = person(['technician'], { isActive: false });
-  assert.match(deleteRefusal(owner, off)!, /Only the platform administrator/);
-  assert.match(deleteRefusal(administrator, off)!, /Only the platform administrator/);
-  assert.equal(deleteRefusal(platform, off), null);
+  assert.equal(deleteRefusal(owner, off), null);
+  assert.equal(deleteRefusal(administrator, off), null);
+  assert.match(deleteRefusal(platform, off)!, /Only the Owner \/ GMD or the Administrator/);
+  assert.match(deleteRefusal(actor(['front-desk']), off)!, /Only the Owner \/ GMD or the Administrator/);
+  // An Owner or Administrator is deleted by the Owner / GMD only.
+  assert.match(deleteRefusal(administrator, person(['administrator'], { isActive: false }))!, /Only the Owner \/ GMD can delete/);
+  assert.equal(deleteRefusal(owner, person(['administrator'], { isActive: false })), null);
   // Switched off first (so the last active Owner never goes this way); never yourself, the platform team or the platform owner.
-  assert.match(deleteRefusal(platform, person(['technician']))!, /Switch the account off first/);
-  assert.match(deleteRefusal(platform, person([], { id: 'me', isActive: false }))!, /your own account/);
-  assert.match(deleteRefusal(platform, person([], { isPlatform: true, isActive: false }))!, /Platform Administrator cannot be deleted/);
-  assert.match(deleteRefusal(platform, person(['owner'], { isPlatformOwner: true, isActive: false }))!, /platform owner/);
-  assert.match(deleteRefusal(platform, person(['technician'], { isActive: false, deleted: true }))!, /already in the Recycle bin/);
+  assert.match(deleteRefusal(owner, person(['technician']))!, /Switch the account off first/);
+  assert.match(deleteRefusal(owner, person([], { id: 'me', isActive: false }))!, /your own account/);
+  assert.match(deleteRefusal(owner, person([], { isPlatform: true, isActive: false }))!, /Platform Administrator cannot be deleted/);
+  assert.match(deleteRefusal(owner, person(['owner'], { isPlatformOwner: true, isActive: false }))!, /platform owner/);
+  assert.match(deleteRefusal(owner, person(['technician'], { isActive: false, deleted: true }))!, /already in the Recycle bin/);
 });
 
 // ── The Recycle bin keeps the account ─────────────────────────────────
@@ -163,37 +168,38 @@ test('server: switching off is audited, signs out everywhere and goes through th
   assert.match(update, /cleanEmployeeId\(input\.employeeId\)/);
   assert.match(update, /cleanCompanyEmail\(input\.companyEmail\)/);
   assert.match(update, /action: 'user\.record_updated'/);
-  // The Staff list shows Delete to the platform team only.
-  assert.match(read('app/(app)/users/page.tsx'), /\{isPlatformTeam && !u\.isActive && !u\.roles\.some\(\(r\) => r\.isPlatform\) \? \(\s*<form action=\{deleteStaffFormAction\}/);
+  // The Staff list shows Delete to the Owner / GMD and the Administrator (showsDeleteButton).
+  assert.match(read('app/(app)/users/page.tsx'), /\{canDelete && !u\.isActive && !u\.roles\.some\(\(r\) => r\.isPlatform\) \? \(\s*<form action=\{deleteStaffFormAction\}/);
+  assert.match(read('lib/actions/users-admin.ts'), /canDelete: showsDeleteButton\(p\)/);
 });
 
 // ── Delete permanently (from the Recycle bin) ─────────────────────────
 
 const inBin = (extra: Partial<StaffTarget> = {}) => ({ ...person(['technician'], { isActive: false, deleted: true, ...extra }), erased: false });
 
-test('delete permanently: only the platform administrator — the Owner and the Administrator get Access denied', () => {
-  assert.equal(permanentDeleteRefusal(platform, inBin(), 'IN_BIN'), null);
-  assert.equal(permanentDeleteRefusal(platform, inBin(), 'EXPIRED'), null, 'also after the restore period ran out');
-  assert.equal(permanentDeleteRefusal(owner, inBin(), 'IN_BIN'), PERMANENT_DELETE_DENIED);
+test('delete permanently: only the Owner / GMD — the Administrator and the platform support account get Access denied', () => {
+  assert.equal(permanentDeleteRefusal(owner, inBin(), 'IN_BIN'), null);
+  assert.equal(permanentDeleteRefusal(owner, inBin(), 'EXPIRED'), null, 'also after the restore period ran out');
+  assert.equal(permanentDeleteRefusal(platform, inBin(), 'IN_BIN'), PERMANENT_DELETE_DENIED);
   assert.equal(permanentDeleteRefusal(administrator, inBin(), 'IN_BIN'), PERMANENT_DELETE_DENIED);
   assert.equal(permanentDeleteRefusal(actor(['branch-admin'], { branchOnly: true }), inBin(), 'IN_BIN'), PERMANENT_DELETE_DENIED);
   assert.match(PERMANENT_DELETE_DENIED, /^Access denied\./);
   // The refusal comes before anything about the person, so nothing is revealed.
-  assert.equal(permanentDeleteRefusal(owner, inBin({ isPlatform: true }), 'PURGED'), PERMANENT_DELETE_DENIED);
+  assert.equal(permanentDeleteRefusal(administrator, inBin({ isPlatform: true }), 'PURGED'), PERMANENT_DELETE_DENIED);
 });
 
 test('delete permanently: the Platform support account and the platform owner can never be deleted', () => {
-  assert.match(permanentDeleteRefusal(platform, inBin({ isPlatform: true }), 'IN_BIN')!, /Platform support account can never be deleted/);
-  assert.match(permanentDeleteRefusal(platform, inBin({ isPlatformOwner: true }), 'IN_BIN')!, /platform owner's account can never be deleted/);
-  assert.match(permanentDeleteRefusal(platform, inBin({ id: 'me' }), 'IN_BIN')!, /your own account/);
+  assert.match(permanentDeleteRefusal(owner, inBin({ isPlatform: true }), 'IN_BIN')!, /Platform support account can never be deleted/);
+  assert.match(permanentDeleteRefusal(owner, inBin({ isPlatformOwner: true }), 'IN_BIN')!, /platform owner's account can never be deleted/);
+  assert.match(permanentDeleteRefusal(owner, inBin({ id: 'me' }), 'IN_BIN')!, /your own account/);
 });
 
 test('delete permanently: only someone in the Recycle bin, and only once', () => {
-  assert.match(permanentDeleteRefusal(platform, inBin({ deleted: false }), 'IN_BIN')!, /in the Recycle bin/);
-  assert.match(permanentDeleteRefusal(platform, inBin({ isActive: true }), 'IN_BIN')!, /in the Recycle bin/);
-  assert.match(permanentDeleteRefusal(platform, inBin(), 'RESTORED')!, /restored/);
-  assert.match(permanentDeleteRefusal(platform, inBin(), 'PURGED')!, /already been deleted permanently/);
-  assert.match(permanentDeleteRefusal(platform, { ...inBin(), erased: true }, 'IN_BIN')!, /already been deleted permanently/);
+  assert.match(permanentDeleteRefusal(owner, inBin({ deleted: false }), 'IN_BIN')!, /in the Recycle bin/);
+  assert.match(permanentDeleteRefusal(owner, inBin({ isActive: true }), 'IN_BIN')!, /in the Recycle bin/);
+  assert.match(permanentDeleteRefusal(owner, inBin(), 'RESTORED')!, /restored/);
+  assert.match(permanentDeleteRefusal(owner, inBin(), 'PURGED')!, /already been deleted permanently/);
+  assert.match(permanentDeleteRefusal(owner, { ...inBin(), erased: true }, 'IN_BIN')!, /already been deleted permanently/);
 });
 
 test('delete permanently: the typed email must match (any case, spaces trimmed)', () => {
@@ -221,10 +227,10 @@ test('delete permanently: the sign-in email becomes a placeholder that can never
   assert.match(read('lib/email.ts'), /isPlaceholderEmail\(x\)/);
 });
 
-test('server: delete permanently refuses everyone but the platform administrator before looking anything up', () => {
+test('server: delete permanently refuses everyone but the Owner / GMD before looking anything up', () => {
   const admin = read('lib/actions/users-admin.ts');
   const fn = admin.slice(admin.indexOf('export async function deleteStaffPermanently('));
-  const denied = fn.indexOf('if (!p.isSuperAdmin) return refuse(');
+  const denied = fn.indexOf('if (!isGmd(p)) return refuse(');
   assert.ok(denied > 0, 'refused (and logged as a denial)');
   assert.ok(denied < fn.indexOf('recycleBinItem.findUnique'), 'before the bin entry is read');
   assert.match(fn, /permanentDeleteRefusal\(p, \{ \.\.\.staffTarget\(user\), erased: isErasedEmail\(user\.email\) \}, binState\(item\)\)/);
@@ -247,15 +253,15 @@ test('server: delete permanently refuses everyone but the platform administrator
   assert.doesNotMatch(fn, /quickbooks|qb[A-Z]|invoice|stock/i);
 });
 
-test('server: the clean-up and "Remove for good" skip staff kept in the bin; the page offers Delete permanently to the platform team only', () => {
+test('server: the clean-up and "Remove for good" skip staff kept in the bin; the page offers Delete permanently to the Owner / GMD only', () => {
   const bin = read('lib/recycle-bin/server.ts');
   const purge = bin.slice(bin.indexOf('export async function purgeItems('), bin.indexOf('export async function purgeExpiredOnSchedule('));
   assert.match(purge, /const kept = await keptAccountItemIds\(found\)/);
   assert.match(purge, /found\.filter\(\(it\) => !kept\.has\(it\.id\)\)/);
   const list = read('lib/actions/recycle-bin.ts');
-  assert.match(list, /const keptEmails = p\.isSuperAdmin && kept\.size/, 'the email is sent to the platform team only');
+  assert.match(list, /const gmd = isGmd\(p\);\s*const keptEmails = gmd && kept\.size/, 'the email is sent to the Owner / GMD only');
   const page = read('app/(app)/recycle-bin/page.tsx');
-  assert.match(page, /const permanent = isPlatform && r\.keptAccount && live/);
+  assert.match(page, /const permanent = gmd && r\.keptAccount && live/);
   assert.match(page, /This cannot be undone\./);
   assert.match(page, /isPlatform && !r\.keptAccount \? \(\s*<form action=\{purgeSelectedFormAction\}/);
 });

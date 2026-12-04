@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { getItControlRoom } from '@/lib/actions/it';
 import { LoadingLink } from '@/components/LoadingLink';
@@ -46,6 +46,7 @@ function SignInBars({ days }: { days: { label: string; ok: number; failed: numbe
  * scheduled job. Read-only; each section opens the page where it is managed.
  */
 export default async function ItControlRoomPage() {
+  await guardRoute('/it');
   await guardPage('it.control_room.view', '/it');
   const it = await getItControlRoom();
   const p = it.pulse;

@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { listRecycleBin, type RecycleBinRow } from '@/lib/actions/recycle-bin';
 import { deleteStaffPermanentlyFormAction, purgeExpiredFormAction, purgeSelectedFormAction, restoreFromRecycleBinFormAction } from '@/lib/actions/recycle-bin-form-handlers';
 import { ERASED_SUMMARY } from '@/lib/staff-rules';
@@ -73,12 +73,12 @@ function DeletePermanently({ r, state, startOpen }: { r: RecycleBinRow; state: s
   );
 }
 
-function Row({ r, isPlatform, selectable, index, state, openId }: { r: RecycleBinRow; isPlatform: boolean; selectable: boolean; index: number; state: string; openId?: string }) {
+function Row({ r, isPlatform, gmd, selectable, index, state, openId }: { r: RecycleBinRow; isPlatform: boolean; gmd: boolean; selectable: boolean; index: number; state: string; openId?: string }) {
   const icon = BIN_KIND[r.entityType].icon as IconName;
   const open = r.state === 'IN_BIN';
   const live = r.state === 'IN_BIN' || r.state === 'EXPIRED';
   // A staff member kept in the bin leaves it only by "Delete permanently", never by "Remove for good".
-  const permanent = isPlatform && r.keptAccount && live && Boolean(r.email);
+  const permanent = gmd && r.keptAccount && live && Boolean(r.email);
   return (
     <li className="ejo-rise px-4 py-4 sm:px-5" style={{ animationDelay: `${Math.min(index, 10) * 30}ms` }} data-testid="bin-row">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -106,7 +106,7 @@ function Row({ r, isPlatform, selectable, index, state, openId }: { r: RecycleBi
               </p>
             ) : null}
             {r.state === 'PURGED' && r.purgedAt ? <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">{r.entityType === 'User' ? 'Deleted permanently' : 'Removed for good'} by {r.purgedBy} · {formatDateTime(r.purgedAt)}</p> : null}
-            {r.keptAccount && live && !isPlatform ? <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">Only the platform administrator can delete a staff member permanently.</p> : null}
+            {r.keptAccount && live && !gmd ? <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">Only the Owner / GMD can delete a staff member permanently.</p> : null}
           </div>
         </div>
         {r.state === 'IN_BIN' || (isPlatform && r.state === 'EXPIRED' && !r.keptAccount) ? (
@@ -148,6 +148,7 @@ function Row({ r, isPlatform, selectable, index, state, openId }: { r: RecycleBi
  * team sees every organisation and removes expired items for good.
  */
 export default async function RecycleBinPage({ searchParams }: { searchParams: Promise<SP> }) {
+  await guardRoute('/recycle-bin');
   await guardPage('admin.recycle_bin.manage', '/recycle-bin');
   const sp = await searchParams;
   const data = await listRecycleBin(sp);
@@ -257,7 +258,7 @@ export default async function RecycleBinPage({ searchParams }: { searchParams: P
         <>
           <p className="mb-2 text-xs text-[var(--ejo-text-muted)]">{pluralize(data.rows.length, 'item')} on this page{sp.cursor ? ' (older)' : ''}</p>
           <ul aria-label="Recycle bin items" className="divide-y divide-[var(--ejo-border)] overflow-hidden rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)]">
-            {data.rows.map((r, i) => <Row key={r.id} r={r} isPlatform={data.isPlatform} selectable={selectable && r.state === 'EXPIRED' && !r.keptAccount} index={i} state={state} openId={sp.open} />)}
+            {data.rows.map((r, i) => <Row key={r.id} r={r} isPlatform={data.isPlatform} gmd={data.canDeletePermanently} selectable={selectable && r.state === 'EXPIRED' && !r.keptAccount} index={i} state={state} openId={sp.open} />)}
           </ul>
         </>
       )}

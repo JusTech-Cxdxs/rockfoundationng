@@ -1,4 +1,4 @@
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { listPartCategories, listPartTypes, getStoreBranchId, searchPartCategoriesForSelect, listAllPartCategoriesForSelect } from '@/lib/actions/store';
 import { createPartCategoryFormAction, createPartTypeFormAction } from '@/lib/actions/store-form-handlers';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -40,6 +40,7 @@ export default async function PartTypesPage({
 }: {
   searchParams: Promise<{ error?: string; status?: string }>;
 }) {
+  await guardRoute('/inventory/part-types');
   await guardAnyPage(['store.view'], '/inventory');
   const { error, status } = await searchParams;
   const branchId = await getStoreBranchId();

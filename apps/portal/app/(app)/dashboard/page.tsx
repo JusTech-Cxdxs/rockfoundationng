@@ -1,9 +1,11 @@
 import { redirect } from 'next/navigation';
+import { EDITION } from '@ejo/utils/edition';
 import { after } from 'next/server';
 import { ensureDemoPulse } from '@/lib/demo/pulse';
 import { prisma } from '@ejo/database';
-import { allows, getBranchView, getPrincipal } from '@/lib/authz/server';
+import { allows, getBranchView, getPrincipal, guardRoute } from '@/lib/authz/server';
 import { hrefInView } from '@/lib/authz/navigation';
+import { routeAllowed } from '@/lib/authz/routes';
 import { OrgTrail } from '@/components/OrgTrail';
 import { getWorkshopDashboardCounts, requireUser } from '@/lib/actions/workshop';
 import { getDashboardTrend, getDashboardNotifications, getPlatformGlance } from '@/lib/actions/dashboard';
@@ -75,6 +77,9 @@ function greeting(): string {
  * and announcement composer are for Platform Administrator and the Owner only.
  */
 export default async function DashboardPage() {
+  await guardRoute('/dashboard');
+  // The platform support account works in the IT control room and the system settings only.
+  if (EDITION.platformSupportLimited && (await getPrincipal()).isSuperAdmin) redirect('/it');
   // What this person works with — the dashboard shows only their areas.
   // A session that just ended (account switched off) goes to sign-in quietly,
   // like the layout does, instead of a render error.
@@ -94,7 +99,7 @@ export default async function DashboardPage() {
   const doesSupport = principal.isSuperAdmin || principal.roleSlugs.includes('front-desk');
   // Tiles and shortcuts only into areas the branch in view has.
   const view = await getBranchView().catch(() => ({}));
-  const inView = (href: string) => hrefInView(principal, href, view);
+  const inView = (href: string) => hrefInView(principal, href, view) && routeAllowed(principal, href);
   const overviews = await overviewsFor();
   const [counts, trend, notifications, myBroadcasts, broadcaster, glance, person, myNumbers, myJobs, waiting] = await Promise.all([
     getWorkshopDashboardCounts(),

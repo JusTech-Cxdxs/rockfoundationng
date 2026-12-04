@@ -108,9 +108,10 @@ test('the Owner approves imports someone else prepared; a second person confirms
   assert.match(src, /if \(!run && !approve && !financeSigned\(job\.entity\)\) throw new DataExchangeError\('This import was not found\.'\);/);
   assert.match(src, /const financeSigned = \(e: string\): boolean => Boolean\(ENTITIES\[asEntity\(e\)\]\.financeSignOff\);/);
   assert.match(src, /You prepared or approved this import, so someone else in Finance confirms its totals\./);
-  // Two people for every import: Front Desk prepares it, the Owner approves and loads it.
+  // Two people for every import: the Administrator prepares it, the Owner approves and loads it.
   for (const [slug, grants] of Object.entries(ROLE_GRANTS)) assert.equal(Boolean(grants['dataexchange.import.approve']), slug === 'owner', `${slug}: approves imports`);
-  assert.equal(ROLE_GRANTS['front-desk']!['dataexchange.import.run'], 'BRANCH');
+  assert.equal(ROLE_GRANTS.administrator!['dataexchange.import.run'], 'ALL');
+  assert.equal(ROLE_GRANTS['front-desk']!['dataexchange.import.run'], undefined, 'Front Desk: check-in, jobs, customers and messages only');
 });
 
 test('the Store’s lists stay fast with a catalogue of any size', () => {

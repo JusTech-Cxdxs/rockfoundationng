@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { PageHeader, SectionCard, StatTile, EmptyState, ResponsiveTable } from '@/components/ui';
 import { getWarrantyReport } from '@/lib/actions/warranty';
 import { naira } from '@/lib/money/rules';
@@ -18,6 +18,7 @@ const pct = (n: number | null) => (n === null ? '—' : `${n}%`);
  * and goodwill work cost, and what is owed back by suppliers.
  */
 export default async function WarrantyReportPage({ searchParams }: { searchParams: Promise<{ days?: string }> }) {
+  await guardRoute('/warranty');
   await guardPage('workshop.warranty.report', '/warranty');
   const sp = await searchParams;
   const days = PERIODS.find((d) => String(d) === sp.days) ?? 90;

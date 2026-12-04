@@ -33,8 +33,11 @@ export function Kpi({ icon, label, value, format = 'number', hint, tone, href, d
       {hint ? <p className="mt-0.5 break-words text-xs text-[var(--ejo-text-muted)]">{hint}</p> : null}
     </>
   );
-  const cls = 'ejo-rise block min-w-0 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] px-4 py-3 transition duration-200 hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none';
-  return href ? <Link href={href} prefetch={false} className={`${cls} hover:border-[var(--ejo-primary)]/50`} style={{ animationDelay: `${delay}ms` }}>{body}</Link> : <div className={cls} style={{ animationDelay: `${delay}ms` }}>{body}</div>;
+  // Linked: a card that lifts. A figure that opens nothing: flat, no card edge, never looks tappable.
+  const cls = 'ejo-rise block min-w-0 rounded-[var(--ejo-radius-lg)] px-4 py-3';
+  return href
+    ? <Link href={href} prefetch={false} data-tile="link" className={`${cls} border border-[var(--ejo-border)] bg-[var(--ejo-surface)] transition duration-200 hover:-translate-y-0.5 hover:border-[var(--ejo-primary)]/50 hover:shadow-md motion-reduce:transform-none motion-reduce:transition-none`} style={{ animationDelay: `${delay}ms` }}>{body}</Link>
+    : <div data-tile="figure" className={`${cls} border border-transparent bg-[var(--ejo-bg)]`} style={{ animationDelay: `${delay}ms` }}>{body}</div>;
 }
 
 export function Section({ icon, title, subtitle, action, children, id, className }: { icon: CrmIconName; title: string; subtitle?: ReactNode; action?: ReactNode; children: ReactNode; id?: string; className?: string }) {

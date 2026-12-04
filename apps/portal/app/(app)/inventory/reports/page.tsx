@@ -1,4 +1,4 @@
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getPartsReport } from '@/lib/actions/parts-report';
 import { REPORT_PERIODS } from '@/lib/inventory/parts-report';
 import { formatDateOnly } from '@/lib/utils/format-date';
@@ -13,6 +13,7 @@ const q = (n: number) => n.toLocaleString('en-NG', { maximumFractionDigits: 3 })
 
 /** The parts store report: sales on jobs and over the counter, low stock, slow movers. Costs and profit for the Owner only. */
 export default async function PartsReportPage({ searchParams }: { searchParams: Promise<{ period?: string }> }) {
+  await guardRoute('/inventory/reports');
   await guardAnyPage(['store.view'], '/inventory/reports');
   const { period } = await searchParams;
   const r = await getPartsReport(period ?? 'this_month');

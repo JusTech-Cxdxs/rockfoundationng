@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { listOptionalRoles, listRolesForEditor } from '@/lib/actions/roles';
 import { setOptionalRoleFormAction } from '@/lib/actions/roles-form-handlers';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -23,6 +23,7 @@ const GROUPS: { title: string; slugs: string[] }[] = [
  * where its permissions are listed and changed on purpose.
  */
 export default async function RolesPage({ searchParams }: { searchParams: Promise<{ error?: string; status?: string }> }) {
+  await guardRoute('/roles');
   await guardPage('admin.roles.manage', '/roles');
   const { error, status } = await searchParams;
   const [roles, optional] = await Promise.all([listRolesForEditor(), listOptionalRoles()]);

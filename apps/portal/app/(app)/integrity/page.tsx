@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getIntegrityOverview } from '@/lib/actions/integrity';
 import { runIntegrityScanAction } from '@/lib/actions/integrity-form-handlers';
 import { PageHeader, SectionCard, EmptyState, StatTile } from '@/components/ui';
@@ -28,6 +28,7 @@ const select = 'min-h-10 rounded-[var(--ejo-radius-md)] border border-[var(--ejo
 const SHOWN_RULES = rulesShown(financeOn());
 
 export default async function IntegrityPage({ searchParams }: { searchParams: Promise<{ status?: string; severity?: string; rule?: string; found?: string; new?: string; error?: string }> }) {
+  await guardRoute('/integrity');
   await guardPage('integrity.review', '/integrity');
   const sp = await searchParams;
   const o = await getIntegrityOverview({ status: sp.status === 'scanned' ? undefined : sp.status, severity: sp.severity, rule: sp.rule });

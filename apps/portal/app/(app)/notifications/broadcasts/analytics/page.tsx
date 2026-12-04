@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getBroadcastAnalytics } from '@/lib/actions/notifications';
 import { LoadingLink } from '@/components/LoadingLink';
 import { AUDIENCE_LABEL, BROADCAST_CATEGORY } from '@/lib/notification-rules';
@@ -11,6 +11,7 @@ const AUDIENCE = AUDIENCE_LABEL;
 const pct = (n: number | null) => (n === null ? '—' : `${n}%`);
 
 export default async function BroadcastAnalyticsPage() {
+  await guardRoute('/notifications/broadcasts/analytics');
   await guardPage('notifications.broadcast.send', '/notifications/broadcasts/analytics');
   const a = await getBroadcastAnalytics();
   const t = a.totals;

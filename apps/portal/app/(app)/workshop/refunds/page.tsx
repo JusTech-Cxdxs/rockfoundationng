@@ -1,5 +1,5 @@
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
-import { guardModule } from '@/lib/authz/server';
+import { guardModule, guardRoute } from '@/lib/authz/server';
 import { guardAnyPage, allows } from '@/lib/authz/server';
 import { listAllRefunds } from '@/lib/actions/refunds';
 import { LoadingLink } from '@/components/LoadingLink';
@@ -16,6 +16,7 @@ function naira(n: number): string {
 
 /** Refunds register: every refund paid to a customer, with its printable receipt. */
 export default async function RefundsRegisterPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  await guardRoute('/workshop/refunds');
   await guardModule('money', '/workshop/refunds');
   await guardAnyPage(['workshop.view'], '/workshop');
   const { q } = await searchParams;
