@@ -33,7 +33,8 @@ async function demoOrgId(): Promise<string> {
 
 test('the demo is in place, in its own organisation: records registered, job cards at every status, services and repairs, invoices and receipts (or, Money off, parts needed and QuickBooks numbers); the real organisation holds none of it', async () => {
   const org = await demoOrgId();
-  expect(await db().demoRecord.count({ where: { organisationId: org } })).toBeGreaterThan(2_000);
+  // Money off, there are no estimates, invoices, payments or receipts: about half the records.
+  expect(await db().demoRecord.count({ where: { organisationId: org } })).toBeGreaterThan(FINANCE_ON ? 2_000 : 1_000);
   const statuses = await db().jobCard.groupBy({ by: ['status'], where: { customer: { organisationId: org, externalSource: 'EJO-DEMO' } }, _count: true });
   // Money off: no estimate to wait on, so no job sits at Awaiting Customer Approval.
   const expected = ['CHECKED_IN', ...(FINANCE_ON ? ['AWAITING_CUSTOMER_APPROVAL'] : []), 'IN_PROGRESS', 'AWAITING_PARTS', 'QUALITY_CHECK', 'COMPLETED', 'READY_FOR_COLLECTION', 'CLOSED', 'CHECKED_OUT', 'CANCELLED'];
