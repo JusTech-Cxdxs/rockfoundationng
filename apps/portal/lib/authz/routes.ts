@@ -43,7 +43,7 @@ export const ROUTE_RULES: RouteRule[] = [
   { pattern: '/support/help', everyone: true, platform: true },
   { pattern: '/support/help/[id]', everyone: true, platform: true },
   { pattern: '/support/features', everyone: true },
-  { pattern: '/coming-soon/[module]', everyone: true },
+  { pattern: '/coming-soon/[module]', everyone: true, platform: true },
   { pattern: '/approvals', needs: APPROVAL_PERMISSIONS },
   // Mail: the people who write to customers and staff
   { pattern: '/mail', needs: ['mail.use'] },
