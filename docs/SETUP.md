@@ -10,6 +10,10 @@ The trial starts on **Monday 07/12/2026**. Everything below is done on
 
 ## Sunday 06/12/2026 at a glance
 
+The trial week runs on the **free plans**: Supabase Free and Vercel Hobby.
+§0 says what they lack. §11 is the move to Supabase Pro and Vercel Pro when
+the workshop signs, with no data lost.
+
 1. Create the database (§1).
 2. Set the environment variables in the two Vercel projects (§2).
 3. Apply the schema: deploy the staff portal, then the customer portal (§3).
@@ -20,16 +24,81 @@ The trial starts on **Monday 07/12/2026**. Everything below is done on
 6. The Owner adds the other staff (§4.4) and checks the roles in use (§4.5).
 7. Import the customers from QuickBooks Desktop (§9.1).
 8. Scheduled jobs (§6), then the checks in §10.
+9. Every evening of the trial: take a copy of the database (§0.1).
 
 The custom addresses (`portal.rockfoundationng.com` and
 `my.rockfoundationng.com`) can come later (§7); everything works on the
 Vercel addresses until then.
 
+## 0. The free plans for the trial week
+
+Everything in this guide works on the free plans. What they lack, and what
+to do about it:
+
+**Supabase Free**
+
+| What | On the free plan | What to do |
+|---|---|---|
+| Backups | **None.** Supabase keeps no daily backup of a free project, and none can be restored | Take your own copy every evening (§0.1) |
+| Pausing | The project **pauses after 7 days without activity**. The portals then cannot reach the database and show errors | In daily use during the trial it does not pause. If it pauses later: Supabase dashboard → the project → **Restore project** (a few minutes). The data is kept while it is paused, for a limited time: Supabase shows how long on the paused project |
+| Space | **500 MB** of database | Set `DATABASE_SPACE_LIMIT_MB="500"` (§2): EJO refuses an import that would not fit and pauses a load near the limit. The trial week and the QuickBooks customer list fit easily |
+| Computer | The smallest size (shared processor, little memory) | Fine for a small team; a page can be slower at a busy moment |
+| Support | Community only | — |
+
+**Vercel Hobby**
+
+| What | On Hobby | What to do |
+|---|---|---|
+| Use | Vercel's terms allow Hobby for **personal, non-commercial use** only. A workshop using the system is business use | Treat Hobby as a short trial and move to Pro as soon as the workshop signs (§11), or sooner if Vercel asks |
+| Scheduled jobs | Vercel's own jobs run **once a day**, at a minute Vercel picks within the hour | The morning job (`0 7 * * *`, 07:00 UTC) runs between 08:00 and 08:59 Lagos time. The jobs that run every few minutes (Support centre, reminders) come from Supabase (§6), so Hobby does not limit them |
+| People | One person on the account, no team members | Only the account holder sees deployments, logs and settings |
+| Requests | A limit on how long one request may run | Every request in this system asks for 60 seconds or less, within Hobby's limit |
+| Protection | Fewer firewall rules, shorter logs, no spending controls | Enough for a week; the Pro items in [OPERATIONS_CHECKLIST.md](OPERATIONS_CHECKLIST.md) §2 come with the move |
+| Addresses | Custom domains work on Hobby | §7 is the same on both plans |
+
+Plan limits change: on Sunday, check the figures above against
+supabase.com/pricing and vercel.com/pricing (they could not be checked
+from here when this was written).
+
+### 0.1 A copy of the database every evening (Supabase Free has no backups)
+
+On the set-up computer (§4.1), once:
+
+1. Install the PostgreSQL client tools (`pg_dump`, `pg_restore`), the same
+   major version as the database or newer (Supabase shows the version under
+   **Project Settings → Infrastructure**).
+2. Create a file named `.env.backup` in the `rockfoundationng` folder (never
+   committed) with one line, the Session pooler string from §1:
+   `DIRECT_URL="…"`.
+
+Every evening after closing (and always before the upgrade in §11):
+
+```bash
+set -a; . ./.env.backup; set +a
+pg_dump --format=custom --compress=9 --no-owner --no-privileges --dbname="$DIRECT_URL" --file="rf-$(date +%Y-%m-%d).dump"
+```
+
+Keep the `.dump` files on an encrypted disk or drive and nowhere public:
+they hold customers' names, phone numbers and vehicles. Keep at least the
+last seven.
+
+To put a copy back (only into a **new, empty** database, never over the live
+one), with that database's Session pooler string:
+
+```bash
+pg_restore --no-owner --no-privileges --exit-on-error --dbname="<the new database's DIRECT_URL>" rf-YYYY-MM-DD.dump
+```
+
+then point both Vercel projects' `DATABASE_URL` and `DIRECT_URL` at it and
+redeploy. (The nightly encrypted copy to Cloudflare R2,
+`.github/workflows/backup.yml`, does the same automatically once GitHub
+Actions run on the account; see [DEPLOY.md](DEPLOY.md), "Backups".)
+
 ## 1. The database (Supabase)
 
-1. Create a Supabase organisation for the workshop on the **Pro** plan
-   (daily backups), and a **new project** in an EU region (Frankfurt is
-   closest to Vercel's `fra1`). Keep the database password it shows in a
+1. Create a Supabase organisation for the workshop on the **Free** plan for
+   the trial (§0; the move to Pro is §11 and keeps everything), and a **new
+   project** in an EU region (Frankfurt is closest to Vercel's `fra1`). Keep the database password it shows in a
    password manager; you need it in the two connection strings below.
    A new project is an empty database: never reuse a database that held the
    demo or test data.
@@ -52,7 +121,8 @@ on for each one and closes the public API
 
 ## 2. Vercel: the two apps and their settings
 
-Create two Vercel projects from this repository, both on the **Pro** plan:
+Create two Vercel projects from this repository. For the trial both are on
+the **Hobby** plan (§0); the move to Pro is §11:
 
 | Project | Root directory | Build | Address now | Address later (§7) |
 |---|---|---|---|---|
@@ -92,9 +162,9 @@ running on the previous version.
 |---|---|---|
 | `BETTER_AUTH_URL` | yes | The staff portal's own address; **the same as `NEXT_PUBLIC_PORTAL_URL`** |
 | `CRON_SECRET` | yes | A long random secret the scheduled jobs send (§6) |
-| `PLATFORM_OWNER_EMAIL` | recommended | The platform owner's account (JusTech); also the default copy address for outgoing email |
+| `PLATFORM_OWNER_EMAIL` | recommended | The platform owner's account (JusTech): the same address as `SETUP_PLATFORM_EMAIL` in §4.1, so only that account can change itself. Also the default copy address for outgoing email (`MAIL_OBSERVER_BCC`) |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | recommended | Instant updates on open screens (§1 step 4) |
-| `DATABASE_SPACE_LIMIT_MB` | recommended | The database plan's size in MB (`8000` on Supabase Pro): imports that would not fit are refused |
+| `DATABASE_SPACE_LIMIT_MB` | yes | The database plan's size in MB: **`500` for the trial on Supabase Free**, `8000` after the move to Pro (§11). Imports that would not fit are refused |
 | `MAILBOX_ENCRYPTION_KEY` | for Mail and the Support centre | 32 random bytes, base64 (`openssl rand -base64 32`); encrypts connected mailboxes |
 | `MAIL_OBSERVER_BCC` | optional | A copy of every outgoing email to these addresses, or `off` |
 | `RECYCLE_BIN_DAYS` | optional | Days a deleted record can be restored (default 30) |
@@ -122,7 +192,7 @@ running on the previous version.
 |---|---|
 | `MASTER_ADMIN_EMAIL`, `MASTER_ADMIN_PASSWORD`, `MASTER_ADMIN_NAME`, `RESET_MASTER_ADMIN_PASSWORD` | With them set, every staff portal build runs the old first-sign-in seed, which adds a platform administrator (and its own departments) to the organisation. The set-up script (§4.1) replaces it |
 | `DEMO_STAFF_PASSWORD`, `DEMO_CUSTOMER_PASSWORD`, `DEMO_ORG_SLUG`, `RESET_DEMO_PASSWORDS`, `DEMO_RESET_CONFIRM`, `DEMO_LOAD`, `DEMO_DAILY_ACTIVITY`, `DEMO_STRICT` | With `DEMO_STAFF_PASSWORD` set, every build makes the demo organisation and its demo people. The set-up script refuses to run while any demo setting is present |
-| `SETUP_OWNER_NAME`, `SETUP_OWNER_EMAIL`, `SETUP_BRANCH_*`, `SETUP_PORTAL_URL` | These belong only in the private file on the computer that runs the set-up script (§4.1), never in Vercel |
+| `SETUP_OWNER_NAME`, `SETUP_OWNER_EMAIL`, `SETUP_PLATFORM_NAME`, `SETUP_PLATFORM_EMAIL`, `SETUP_BRANCH_*`, `SETUP_PORTAL_URL` | These belong only in the private file on the computer that runs the set-up script (§4.1), never in Vercel |
 | `TEST_DATABASE_URL`, `MAILBOX_ALLOW_INSECURE`, `EXPORT_BLOCK_ROWS`, `EXPORT_PART_MAX_ROWS` | Tests only |
 
 `NEXT_PUBLIC_*` values are read when the app is built: after changing one,
@@ -178,16 +248,25 @@ creates, in **one transaction** (all or nothing):
 - the roles, as the portal defines them;
 - **one Owner account** (Owner / GMD role, the whole business, employee ID
   `RFA-0001`), with no usable password;
+- when `SETUP_PLATFORM_EMAIL` and `SETUP_PLATFORM_NAME` are set, **one
+  platform support account** for the platform team (JusTech), with no usable
+  password. It holds the platform team's role (every permission, as the
+  platform administrator always has), has no employee ID and no branch. The
+  workshop sees it as **"Platform support"**: it is not on the Staff list or
+  in Enyo's staff directory, its entries in the Job Card history, the audit
+  trail and notifications read "Platform support", and nobody in the
+  workshop can switch it off, change it or delete it;
 
-and prints a **one-time link** with which the Owner chooses their own
-password (it works once, for 72 hours). It creates **no customers, vehicles,
-job cards, other staff or sample records**, and it never reads, stores or
-prints a password.
+and prints a **one-time link** for each account, with which that person
+chooses their own password (it works once, for 72 hours). It creates **no
+customers, vehicles, job cards, other staff or sample records**, and it never
+reads, stores or prints a password. This is not the old `MASTER_ADMIN_*`
+build seed, which stays off (§2, "Do NOT set these").
 
 It **refuses, changing nothing**, when a variable is missing or wrong, when
-any demo setting is present, when `SETUP_OWNER_PASSWORD` is set, when the
-schema has not been applied, or when the database already has an
-organisation. (`--allow-existing` adds only what is missing to Rock
+any demo setting is present, when `SETUP_OWNER_PASSWORD` or
+`SETUP_PLATFORM_PASSWORD` is set, when the schema has not been applied, or
+when the database already has an organisation. (`--allow-existing` adds only what is missing to Rock
 Foundation Automobile and never changes what is there; use it only if a run
 was interrupted.)
 
@@ -209,6 +288,8 @@ Windows with Git Bash), on a network you trust:
    | `SETUP_OWNER_NAME` | the Owner's full name, as it should appear in the portal |
    | `SETUP_OWNER_EMAIL` | the email address the Owner will sign in with |
    | `NEXT_PUBLIC_PORTAL_URL` | the staff portal's address today, e.g. `https://<project>.vercel.app` |
+   | `SETUP_PLATFORM_EMAIL` | optional, with the next line: your own email address for the platform support account (not the Owner's) |
+   | `SETUP_PLATFORM_NAME` | optional, with the line above: your full name (the workshop sees only "Platform support") |
    | `SETUP_BRANCH_NAME` | optional; default `Ota Workshop` |
    | `SETUP_BRANCH_ADDRESS` | optional; the branch's address (the business address prints on documents anyway) |
    | `SETUP_BRANCH_CODE`, `SETUP_BRANCH_CITY`, `SETUP_BRANCH_STATE` | optional; defaults `OTA`, `Ota`, `Ogun State` |
@@ -219,23 +300,35 @@ Windows with Git Bash), on a network you trust:
    SETUP_OWNER_NAME="Chinedu Okafor"
    SETUP_OWNER_EMAIL="gmd@example.com"
    NEXT_PUBLIC_PORTAL_URL="https://rockfoundation-staff.vercel.app"
+   SETUP_PLATFORM_EMAIL="support@example.com"
+   SETUP_PLATFORM_NAME="Ngozi Eze"
    ```
 3. Run:
    ```bash
    npm run setup:production -- --env-file .env.setup
    ```
-   It prints what it created and the **set-your-password link**. Give the link
-   only to the Owner, in person or by a private message: it is a key to the
-   account until it is used.
+   It prints what it created and the **set-your-password links**: first the
+   Owner's, then (when asked for) the platform support account's. Give the
+   Owner's link only to the Owner, in person or by a private message. Open
+   the platform support link yourself and never pass it to the workshop. Each
+   is a key to its account until it is used.
 4. Delete `.env.setup` (it holds the database password).
 
 Running it a second time is refused ("This database already has an
 organisation"), so it can never make a second organisation.
 
 **The link expired, or was lost?** Put the same file back and run
-`npm run setup:production -- --env-file .env.setup --new-owner-link`: a new
-link, the old one stops working, nothing else changes. Once email works, the
-Owner can also use **Forgot password** on the sign-in page.
+`npm run setup:production -- --env-file .env.setup --new-owner-link` (the
+Owner) or `… --new-platform-link` (the platform support account): a new
+link, the old one stops working, nothing else changes. Once email works,
+either person can also use **Forgot password** on the sign-in page.
+
+**The platform support account later?** If you left the two
+`SETUP_PLATFORM_` lines out on Sunday, add them to the file and run
+`npm run setup:production -- --env-file .env.setup --allow-existing`: it adds
+only what is missing (here, that account and its link) and changes nothing
+that is there. It makes only one platform support account; it refuses if
+one with another address exists.
 
 ### 4.2 The Owner's first sign-in
 
@@ -422,7 +515,8 @@ first, then `production`). Redeploy, then the Owner connects it in
 ## 6. Scheduled jobs
 
 - **Vercel** runs the daily morning job by itself (`apps/portal/vercel.json`),
-  sending `CRON_SECRET` automatically.
+  sending `CRON_SECRET` automatically. On Hobby it runs once a day at a minute
+  Vercel picks between 08:00 and 08:59 Lagos time; on Pro, at 08:00.
 - **Supabase scheduler** runs the Support centre every few minutes. In
   Supabase → **Database → Extensions**, enable `pg_cron` and `pg_net`, then
   in the **SQL Editor** (replace `<staff portal>` with the staff portal's
@@ -628,6 +722,57 @@ to Excel**; the same steps from C.
 - Sign in as each kind of user once (Owner, Administrator, Front Desk,
   Accounts) and check what each sees.
 - Customers: a few imported customers open with the right phone and email.
+- The platform support account (if made) signs in, and the Owner's Staff
+  list does not show it.
+- Take the first evening copy of the database (§0.1) and check the file is
+  there and not empty.
 - Work through [OPERATIONS_CHECKLIST.md](OPERATIONS_CHECKLIST.md) (firewall,
   deployment protection, backups, MFA) and the drills in
-  [RUNBOOKS.md](RUNBOOKS.md).
+  [RUNBOOKS.md](RUNBOOKS.md). On the free plans, the Pro-only items wait for
+  §11.
+
+## 11. Upgrade when they sign (Supabase Pro, Vercel Pro)
+
+All the data is in the Supabase database; Vercel holds none. Supabase's
+upgrade is **in place**: the same project, the same data, the same
+connection strings. Nothing is copied or moved, so nothing is lost. Do it
+after closing time.
+
+**Supabase Free → Pro**
+
+1. Take a copy of the database first (§0.1), and check the file is there.
+2. Supabase → the workshop's organisation → **Billing** → change the plan to
+   **Pro**, with the workshop's payment card.
+3. Pro starts at a bigger computer size than Free. If Supabase moves the
+   project to it, the database restarts: a minute or two when the portals
+   cannot reach it. That is why after closing.
+4. Nothing changes in Vercel: `DATABASE_URL` and `DIRECT_URL` stay the same.
+5. Staff portal project → `DATABASE_SPACE_LIMIT_MB` → `8000` (Pro's included
+   space), then **Redeploy** the staff portal.
+6. The next day, **Database → Backups** shows the first daily backup (kept 7
+   days). Point-in-time recovery is an add-on
+   ([OPERATIONS_CHECKLIST.md](OPERATIONS_CHECKLIST.md), "Backups and
+   restore"). Keep taking the evening copy until the nightly R2 copy runs.
+
+If the project was made in your own Supabase organisation and the workshop
+wants it in theirs: Project → **Settings → General → Transfer project**. The
+project, its data and its connection strings stay the same (Supabase may ask
+for the receiving organisation to be on Pro first).
+
+**Vercel Hobby → Pro**
+
+1. Upgrade the account to **Pro** (Vercel → **Settings → Billing**), or create
+   a Pro team in the workshop's name and move both projects into it (each
+   project → **Settings → General → Transfer Project**). A project keeps its
+   settings, environment variables, domains and deployments when it moves.
+2. Check both projects: **Settings → Environment Variables** are all there,
+   **Settings → Domains** shows `portal.rockfoundationng.com` and
+   `my.rockfoundationng.com` with **Valid Configuration** (if §7 is done).
+3. **Redeploy** both projects, check `/api/health` answers `ok` on both, and
+   sign in on both.
+4. Then the Pro items in [OPERATIONS_CHECKLIST.md](OPERATIONS_CHECKLIST.md)
+   §2 (spending limits, firewall rules, deployment protection), and add the
+   workshop's people to the team if they should see the projects.
+
+Afterwards the morning job runs at 08:00 Lagos time, and the free-plan rows
+in §0 no longer apply.

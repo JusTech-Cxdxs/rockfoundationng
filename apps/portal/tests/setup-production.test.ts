@@ -11,10 +11,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEFAULT_OPTIONAL_ROLES } from '@ejo/utils/edition';
 import {
-  DEFAULT_BRANCH_NAME, SETUP_ORG_NAME, SETUP_ORG_SLUG, demoSettingsFound, existingDataRefusal, lagosDateTime, organisationCreateData,
+  DEFAULT_BRANCH_NAME, PLATFORM_ROLE_NAME, PLATFORM_ROLE_SLUG, SETUP_ORG_NAME, SETUP_ORG_SLUG, demoSettingsFound, existingDataRefusal, lagosDateTime, organisationCreateData,
   readSetupEnv, setPasswordIdentifier, setPasswordUrl, setupFlags, setupPortalUrl,
 } from '../lib/setup/production-core';
 import { REAL_ORG_SLUG } from '../lib/demo/organisation';
+import { PLATFORM_SUPPORT_LABEL } from '../lib/authz/catalogue';
 
 const OK = {
   DIRECT_URL: 'postgresql://user:secret@localhost:5432/fresh',
@@ -83,14 +84,50 @@ test('the portal address: SETUP_PORTAL_URL, then NEXT_PUBLIC_PORTAL_URL, then BE
   assert.equal(setupPortalUrl({}), '');
 });
 
-test('the command line: three options and an env file; anything else is refused', () => {
-  assert.deepEqual(setupFlags([]), { allowExisting: false, newOwnerLink: false, envFile: null, unknown: [] });
-  assert.deepEqual(setupFlags(['--allow-existing', '--env-file', '.env.setup']), { allowExisting: true, newOwnerLink: false, envFile: '.env.setup', unknown: [] });
+test('the command line: four options and an env file; anything else is refused', () => {
+  assert.deepEqual(setupFlags([]), { allowExisting: false, newOwnerLink: false, newPlatformLink: false, envFile: null, unknown: [] });
+  assert.deepEqual(setupFlags(['--allow-existing', '--env-file', '.env.setup']), { allowExisting: true, newOwnerLink: false, newPlatformLink: false, envFile: '.env.setup', unknown: [] });
+  assert.equal(setupFlags(['--new-platform-link']).newPlatformLink, true);
   assert.equal(setupFlags(['--env-file=/tmp/x.env']).envFile, '/tmp/x.env');
   assert.equal(setupFlags(['--new-owner-link']).newOwnerLink, true);
   assert.deepEqual(setupFlags(['--force', '--env-file']).unknown, ['--force', '--env-file']);
   // A link for an existing Owner needs only the address and the email.
   assert.deepEqual(readSetupEnv({ ...OK, SETUP_OWNER_NAME: '' }, { newOwnerLink: true }).problems, []);
+});
+
+test('the platform support account: optional, both settings or neither, its own address, never a password', () => {
+  assert.equal(readSetupEnv(OK).plan!.platform, null, 'not asked for: none is made');
+  const withPlatform = readSetupEnv({ ...OK, SETUP_PLATFORM_EMAIL: ' Support@Example.com ', SETUP_PLATFORM_NAME: '  Platform   Person ' });
+  assert.deepEqual(withPlatform.problems, []);
+  assert.deepEqual(withPlatform.plan!.platform, { name: 'Platform Person', email: 'support@example.com' });
+  const onlyEmail = readSetupEnv({ ...OK, SETUP_PLATFORM_EMAIL: 'support@example.com' });
+  assert.equal(onlyEmail.plan, null);
+  assert.match(onlyEmail.problems.join(' '), /SETUP_PLATFORM_NAME is not/);
+  assert.match(readSetupEnv({ ...OK, SETUP_PLATFORM_NAME: 'Platform Person' }).problems.join(' '), /SETUP_PLATFORM_EMAIL is not/);
+  assert.match(readSetupEnv({ ...OK, SETUP_PLATFORM_EMAIL: 'not-an-email', SETUP_PLATFORM_NAME: 'Platform Person' }).problems.join(' '), /SETUP_PLATFORM_EMAIL is not a valid/);
+  assert.match(readSetupEnv({ ...OK, SETUP_PLATFORM_EMAIL: 'gmd@example.com', SETUP_PLATFORM_NAME: 'Platform Person' }).problems.join(' '), /the Owner's address/);
+  assert.match(readSetupEnv({ ...OK, SETUP_PLATFORM_EMAIL: 'x@demo.rockfoundation.example.com', SETUP_PLATFORM_NAME: 'Platform Person' }).problems.join(' '), /demo address/);
+  const pw = readSetupEnv({ ...OK, SETUP_PLATFORM_EMAIL: 'support@example.com', SETUP_PLATFORM_NAME: 'Platform Person', SETUP_PLATFORM_PASSWORD: 'Never-Taken-1' });
+  assert.equal(pw.plan, null);
+  assert.match(pw.problems.join(' '), /SETUP_PLATFORM_PASSWORD/);
+  assert.ok(!pw.problems.join(' ').includes('Never-Taken-1'));
+  // A fresh link for it needs only its address (no Owner details).
+  assert.deepEqual(readSetupEnv({ DIRECT_URL: OK.DIRECT_URL, NEXT_PUBLIC_PORTAL_URL: OK.NEXT_PUBLIC_PORTAL_URL, SETUP_PLATFORM_EMAIL: 'support@example.com' }, { newPlatformLink: true }).problems, []);
+  assert.match(readSetupEnv(OK, { newPlatformLink: true }).problems.join(' '), /--new-platform-link needs/);
+  assert.match(readSetupEnv(OK, { newOwnerLink: true, newPlatformLink: true }).problems.join(' '), /one at a time/);
+  // The platform team's role (the slug every "platform team" check finds), named as the workshop sees it.
+  assert.equal(PLATFORM_ROLE_SLUG, 'master-administrator');
+  assert.equal(PLATFORM_ROLE_NAME, PLATFORM_SUPPORT_LABEL);
+  assert.equal(PLATFORM_SUPPORT_LABEL, 'Platform support');
+});
+
+test('the set-up script makes the platform account itself and never brings back the MASTER_ADMIN_* seed', () => {
+  const file = [join(__dirname, '..', 'scripts', 'setup-production.ts'), join(__dirname, '..', '..', 'scripts', 'setup-production.ts')].find((f) => existsSync(f))!;
+  const script = readFileSync(file, 'utf8');
+  assert.ok(!/process\.env\.MASTER_ADMIN/.test(script), 'no MASTER_ADMIN_* setting is read');
+  assert.ok(!/packages\/database\/prisma\/seed|from '.*seed'/.test(script), 'the build seed is not run');
+  assert.ok(script.includes("accountType: 'ADMIN'") && script.includes('isSuperAdmin: true'), 'the platform team\'s role and account type');
+  assert.ok(script.includes("printLink(r.platform.link, 'platform')"), 'its own one-time link is printed');
 });
 
 test('an empty database goes ahead; one with an organisation is refused unless --allow-existing, which only completes Rock Foundation Automobile', () => {
@@ -107,6 +144,8 @@ test('an empty database goes ahead; one with an organisation is refused unless -
   // --new-owner-link needs the organisation, and nothing else.
   assert.match(existingDataRefusal({ organisations: [] }, { ...none, newOwnerLink: true })!, /no Rock Foundation Automobile organisation/);
   assert.equal(existingDataRefusal({ organisations: [real] }, { ...none, newOwnerLink: true }), null);
+  assert.match(existingDataRefusal({ organisations: [] }, { ...none, newPlatformLink: true })!, /no platform support account/);
+  assert.equal(existingDataRefusal({ organisations: [real] }, { ...none, newPlatformLink: true }), null);
 });
 
 test('the organisation: the real slug, never a demo, Accounts the only optional role on', () => {
@@ -133,4 +172,14 @@ test('the set-password link is Better Auth\'s reset route on the portal, opening
 
 test('dates are DD/MM/YYYY, Lagos time', () => {
   assert.equal(lagosDateTime(new Date('2026-12-07T08:30:00Z')), '07/12/2026 09:30');
+});
+
+test('the workshop sees the platform team as "Platform support" in the Job Card and vehicle histories and on the audit trail', () => {
+  const read = (...parts: string[]) => readFileSync([join(__dirname, '..', ...parts), join(__dirname, '..', '..', ...parts)].find((f) => existsSync(f))!, 'utf8');
+  const workshop = read('lib', 'actions', 'workshop.ts');
+  assert.equal((workshop.match(/const userById = await historyNames\(userIds\);/g) ?? []).length, 2, 'both histories use the masked names');
+  assert.ok(/async function historyNames[\s\S]{0,700}!viewerIsPlatform && u\.roles\.some\([\s\S]{0,80}isSuperAdmin\) \? PLATFORM_SUPPORT_LABEL : u\.fullName/.test(workshop));
+  const audit = read('lib', 'actions', 'audit-logs.ts');
+  assert.ok(audit.includes('hiddenPlatform.has(id) ? []'), 'an entry about the platform account names no record');
+  assert.ok(audit.includes('!viewerPlatform && u.roles.some((r) => r.role.isSuperAdmin) ? PLATFORM_SUPPORT_LABEL : u.fullName'), 'nor does a changed value');
 });

@@ -9,6 +9,13 @@
  * business unit, ONE branch and ONE Owner account on a new, empty database.
  * Never a demo record, never a password: the Owner chooses their own from a
  * one-time link.
+ *
+ * Optionally (SETUP_PLATFORM_EMAIL and SETUP_PLATFORM_NAME) also ONE platform
+ * support account for the platform team (JusTech), with its own one-time
+ * link. The workshop sees it as "Platform support": it is left out of the
+ * Staff list and Enyo's staff directory, and its entries in the histories
+ * read "Platform support". It is not the old MASTER_ADMIN_* build seed, which
+ * stays off for the trial.
  */
 
 /** The real organisation (the same slug as lib/demo/organisation.ts REAL_ORG_SLUG and the customer portal's WEBSITE_ORGANISATION_SLUG). */
@@ -19,6 +26,11 @@ export const DEFAULT_BRANCH_CITY = 'Ota';
 export const DEFAULT_BRANCH_STATE = 'Ogun State';
 /** The same validity as the welcome email's set-password link (lib/staff-onboarding.ts). */
 export const SET_PASSWORD_LINK_HOURS = 72;
+/** The platform team's role: the same slug the build seed uses, so every "platform team" check finds it. */
+export const PLATFORM_ROLE_SLUG = 'master-administrator';
+/** The platform role's name in this organisation: how the workshop sees the platform team (lib/authz/catalogue.ts PLATFORM_SUPPORT_LABEL). */
+export const PLATFORM_ROLE_NAME = 'Platform support';
+export const PLATFORM_ROLE_DESCRIPTION = 'The platform team (JusTech), for support. Holds every permission; shown to the workshop as "Platform support" and left out of the Staff list.';
 
 export type SetupEnv = Record<string, string | undefined>;
 
@@ -27,6 +39,8 @@ export type SetupFlags = {
   allowExisting: boolean;
   /** --new-owner-link: only issue a fresh set-password link for the Owner (the organisation must exist). */
   newOwnerLink: boolean;
+  /** --new-platform-link: only issue a fresh set-password link for the platform support account. */
+  newPlatformLink: boolean;
   /** --env-file <path>: read the variables from this file first. */
   envFile: string | null;
   /** Anything else on the command line (refused, so a typing mistake never runs). */
@@ -44,15 +58,18 @@ export type SetupPlan = {
   branchState: string;
   /** The staff portal's public address, no trailing slash: the set-password link starts here. */
   portalUrl: string;
+  /** The platform support account (SETUP_PLATFORM_*), or null when not asked for. */
+  platform: { name: string; email: string } | null;
 };
 
 /** Reads the command line. */
 export function setupFlags(argv: readonly string[]): SetupFlags {
-  const flags: SetupFlags = { allowExisting: false, newOwnerLink: false, envFile: null, unknown: [] };
+  const flags: SetupFlags = { allowExisting: false, newOwnerLink: false, newPlatformLink: false, envFile: null, unknown: [] };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i]!;
     if (a === '--allow-existing') flags.allowExisting = true;
     else if (a === '--new-owner-link') flags.newOwnerLink = true;
+    else if (a === '--new-platform-link') flags.newPlatformLink = true;
     else if (a === '--env-file' && argv[i + 1] && !argv[i + 1]!.startsWith('--')) flags.envFile = argv[++i]!;
     else if (a.startsWith('--env-file=') && a.length > '--env-file='.length) flags.envFile = a.slice('--env-file='.length);
     else flags.unknown.push(a);
@@ -95,21 +112,42 @@ const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\])$/;
  * Checks the environment. Returns the plan, or every problem at once (in
  * plain words, never a value), so one run lists everything to fix.
  */
-export function readSetupEnv(env: SetupEnv, flags: Pick<SetupFlags, 'newOwnerLink'> = { newOwnerLink: false }): { plan: SetupPlan | null; problems: string[] } {
+export function readSetupEnv(env: SetupEnv, flags: Partial<Pick<SetupFlags, 'newOwnerLink' | 'newPlatformLink'>> = {}): { plan: SetupPlan | null; problems: string[] } {
   const problems: string[] = [];
+  const newOwnerLink = Boolean(flags.newOwnerLink);
+  const newPlatformLink = Boolean(flags.newPlatformLink);
 
+  if (newOwnerLink && newPlatformLink) problems.push('--new-owner-link and --new-platform-link are separate runs: use one at a time.');
   if (!value(env, 'DATABASE_URL') && !value(env, 'DIRECT_URL')) problems.push('DATABASE_URL (or DIRECT_URL) is not set: the script does not know which database to set up.');
 
+  // A fresh link for the platform account needs nothing about the Owner.
   const ownerName = value(env, 'SETUP_OWNER_NAME').replace(/\s+/g, ' ');
   const ownerEmail = value(env, 'SETUP_OWNER_EMAIL').toLowerCase();
-  if (!ownerName && !flags.newOwnerLink) problems.push('SETUP_OWNER_NAME is not set: the Owner\'s full name, as it should appear in the portal.');
+  if (!ownerName && !newOwnerLink && !newPlatformLink) problems.push('SETUP_OWNER_NAME is not set: the Owner\'s full name, as it should appear in the portal.');
   else if (ownerName && (ownerName.length < 2 || ownerName.length > 120)) problems.push('SETUP_OWNER_NAME should be the Owner\'s full name (2 to 120 characters).');
-  if (!ownerEmail) problems.push('SETUP_OWNER_EMAIL is not set: the email address the Owner signs in with.');
+  if (!ownerEmail) { if (!newPlatformLink) problems.push('SETUP_OWNER_EMAIL is not set: the email address the Owner signs in with.'); }
   else if (!EMAIL.test(ownerEmail)) problems.push('SETUP_OWNER_EMAIL is not a valid email address.');
   else if (/@demo\.rockfoundation\.example\.com$/.test(ownerEmail)) problems.push('SETUP_OWNER_EMAIL is a demo address: use the Owner\'s real email address.');
 
-  // No password is ever taken: the Owner sets their own from the one-time link.
+  // No password is ever taken: each person sets their own from a one-time link.
   if (value(env, 'SETUP_OWNER_PASSWORD')) problems.push('SETUP_OWNER_PASSWORD is set: remove it. The script never takes a password; it prints a one-time link with which the Owner chooses their own.');
+  if (value(env, 'SETUP_PLATFORM_PASSWORD')) problems.push('SETUP_PLATFORM_PASSWORD is set: remove it. The script never takes a password; it prints a one-time link for the platform support account too.');
+
+  // The platform support account: optional, both settings or neither.
+  const platformName = value(env, 'SETUP_PLATFORM_NAME').replace(/\s+/g, ' ');
+  const platformEmail = value(env, 'SETUP_PLATFORM_EMAIL').toLowerCase();
+  let platform: SetupPlan['platform'] = null;
+  if (newPlatformLink && !platformEmail) problems.push('SETUP_PLATFORM_EMAIL is not set: --new-platform-link needs the platform support account\'s email address.');
+  else if (platformEmail || platformName) {
+    const before = problems.length;
+    if (!platformEmail) problems.push('SETUP_PLATFORM_NAME is set but SETUP_PLATFORM_EMAIL is not: set both for the platform support account, or neither.');
+    else if (!EMAIL.test(platformEmail)) problems.push('SETUP_PLATFORM_EMAIL is not a valid email address.');
+    else if (/@demo\.rockfoundation\.example\.com$/.test(platformEmail)) problems.push('SETUP_PLATFORM_EMAIL is a demo address: use your own email address.');
+    else if (platformEmail === ownerEmail) problems.push('SETUP_PLATFORM_EMAIL is the Owner\'s address: the platform support account needs an address of its own.');
+    if (!platformName && !newPlatformLink) problems.push('SETUP_PLATFORM_EMAIL is set but SETUP_PLATFORM_NAME is not: set both for the platform support account, or neither.');
+    else if (platformName && (platformName.length < 2 || platformName.length > 120)) problems.push('SETUP_PLATFORM_NAME should be a full name (2 to 120 characters).');
+    if (problems.length === before) platform = { name: platformName, email: platformEmail };
+  }
 
   const portalUrl = setupPortalUrl(env);
   if (!portalUrl) problems.push('The staff portal\'s address is not set (NEXT_PUBLIC_PORTAL_URL, or SETUP_PORTAL_URL): the set-password link starts with it, for example https://portal.example.com.');
@@ -132,7 +170,7 @@ export function readSetupEnv(env: SetupEnv, flags: Pick<SetupFlags, 'newOwnerLin
   const branchState = value(env, 'SETUP_BRANCH_STATE') || DEFAULT_BRANCH_STATE;
 
   if (problems.length) return { plan: null, problems };
-  return { plan: { ownerName, ownerEmail, branchName, branchCode, branchAddress, branchCity, branchState, portalUrl }, problems };
+  return { plan: { ownerName, ownerEmail, branchName, branchCode, branchAddress, branchCity, branchState, portalUrl, platform }, problems };
 }
 
 /**
@@ -177,11 +215,14 @@ export type ExistingState = {
  * otherwise the reason (the script prints it and exits non-zero, having
  * changed nothing).
  */
-export function existingDataRefusal(state: ExistingState, flags: Pick<SetupFlags, 'allowExisting' | 'newOwnerLink'>): string | null {
+export function existingDataRefusal(state: ExistingState, flags: Pick<SetupFlags, 'allowExisting' | 'newOwnerLink'> & Partial<Pick<SetupFlags, 'newPlatformLink'>>): string | null {
   const orgs = state.organisations;
   const real = orgs.find((o) => o.slug === SETUP_ORG_SLUG);
   if (flags.newOwnerLink) {
     return real ? null : `There is no ${SETUP_ORG_NAME} organisation in this database yet, so there is no Owner to send a link to. Run the set-up without --new-owner-link first.`;
+  }
+  if (flags.newPlatformLink) {
+    return real ? null : `There is no ${SETUP_ORG_NAME} organisation in this database yet, so there is no platform support account to send a link to. Run the set-up without --new-platform-link first.`;
   }
   if (real?.isDemo) return `The organisation "${real.name}" (${real.slug}) is marked as a demo. The real organisation is never a demo; nothing was changed.`;
   if (orgs.some((o) => o.isDemo)) return `This database holds a demo organisation (${orgs.filter((o) => o.isDemo).map((o) => o.name).join(', ')}). Set up the real organisation on a new, empty database; nothing was changed.`;

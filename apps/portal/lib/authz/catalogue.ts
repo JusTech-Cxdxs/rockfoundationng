@@ -293,6 +293,9 @@ export const ROLE_LABELS: Record<string, string> = {
   'store-keeper': 'Store Keeper', accounts: 'Accounts', security: 'Security',
 };
 
+/** How the platform team (the Platform Administrator role) is shown to an organisation's own people. */
+export const PLATFORM_SUPPORT_LABEL = 'Platform support';
+
 /** The role a person is shown with (their most senior one), e.g. "Ada Obi (Front Desk)". */
 const ROLE_SENIORITY = ['chairman', 'owner', 'administrator', 'workshop-supervisor', 'accounts', 'front-desk', 'store-keeper', 'technician', 'security'];
 export function primaryRoleLabel(slugs: string[], isSuperAdmin = false): string | null {

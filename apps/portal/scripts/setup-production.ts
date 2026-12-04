@@ -21,27 +21,32 @@
  *   NEXT_PUBLIC_PORTAL_URL       the staff portal's address (or SETUP_PORTAL_URL)
  * Optional: SETUP_BRANCH_NAME (default "Ota Workshop"), SETUP_BRANCH_CODE,
  *   SETUP_BRANCH_ADDRESS, SETUP_BRANCH_CITY (Ota), SETUP_BRANCH_STATE (Ogun State).
+ * Optional, both or neither: SETUP_PLATFORM_EMAIL and SETUP_PLATFORM_NAME, for
+ *   ONE platform support account (the platform team's role, shown to the
+ *   workshop as "Platform support"), with its own one-time link. This is not
+ *   the MASTER_ADMIN_* build seed, which stays off.
  *
  * Refuses, changing nothing, when: a variable is missing or wrong; any demo
  * setting is present; the database already has an organisation (unless
  * --allow-existing, which only adds what is missing to Rock Foundation
  * Automobile and never changes what is there); the schema is not applied.
  *
- *   --new-owner-link   only a fresh set-password link for the Owner (the
- *                      previous link stops working). Nothing else changes.
+ *   --new-owner-link     only a fresh set-password link for the Owner (the
+ *                        previous link stops working). Nothing else changes.
+ *   --new-platform-link  the same for the platform support account.
  */
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { PrismaClient, type ModuleStatus, type Prisma } from '@prisma/client';
+import { Prisma, PrismaClient, type ModuleStatus } from '@prisma/client';
 import { hashPassword } from 'better-auth/crypto';
 import { DEFAULT_OPTIONAL_ROLES } from '@ejo/utils/edition';
-import { CORE_ROLES, OPTIONAL_ROLES, ROLE_DESCRIPTIONS, ROLE_LABELS } from '../lib/authz/catalogue';
+import { CORE_ROLES, OPTIONAL_ROLES, PLATFORM_SUPPORT_LABEL, ROLE_DESCRIPTIONS, ROLE_LABELS } from '../lib/authz/catalogue';
 import { platformModules } from '../lib/modules';
 import { SYSTEM_DEPARTMENTS } from '../lib/structure-rules';
 import { branchCode as derivedBranchCode } from '../lib/employee-id';
 import { nextEmployeeIdIn } from '../lib/staff-ids';
 import {
-  SETUP_BRANDING, SETUP_ORG_NAME, SETUP_ORG_SLUG, SET_PASSWORD_LINK_HOURS,
+  PLATFORM_ROLE_DESCRIPTION, PLATFORM_ROLE_NAME, PLATFORM_ROLE_SLUG, SETUP_BRANDING, SETUP_ORG_NAME, SETUP_ORG_SLUG, SET_PASSWORD_LINK_HOURS,
   existingDataRefusal, lagosDateTime, organisationCreateData, readSetupEnv, setPasswordIdentifier, setPasswordUrl, setupFlags,
   type SetupPlan,
 } from '../lib/setup/production-core';
@@ -66,6 +71,19 @@ async function issueLink(tx: Tx, userId: string, portalUrl: string): Promise<{ u
   return { url: setPasswordUrl(portalUrl, token), expiresAt };
 }
 
+/** The sign-in row, as the Staff page makes it: a password nobody knows until the person sets their own from the link. Returns whether it was missing. */
+async function ensureCredential(tx: Tx, userId: string, unusableHash: string): Promise<boolean> {
+  const account = await tx.account.findFirst({ where: { userId, providerId: 'credential' }, select: { id: true } });
+  if (account) return false;
+  await tx.account.create({ data: { userId, accountId: userId, providerId: 'credential', password: unusableHash } });
+  return true;
+}
+
+/** Whether the person has signed in before (then no link is made: "Forgot password" or the --new-…-link options). */
+async function hasSignedIn(tx: Tx, user: { id: string; lastLoginAt: Date | null }): Promise<boolean> {
+  return Boolean(user.lastLoginAt) || (await tx.session.count({ where: { userId: user.id } })) > 0;
+}
+
 type Outcome = {
   organisation: { id: string; created: boolean; optionalRoles: string[] };
   branch: { name: string; created: boolean };
@@ -73,6 +91,7 @@ type Outcome = {
   rolesCreated: number;
   owner: { id: string; created: boolean; employeeId: string | null; name: string };
   link: { url: string; expiresAt: Date } | null;
+  platform: { name: string; email: string; created: boolean; link: { url: string; expiresAt: Date } | null } | null;
   notes: string[];
 };
 
@@ -151,14 +170,48 @@ async function setUp(prisma: PrismaClient, plan: SetupPlan, unusableHash: string
       notes.push(`The Owner's account (${plan.ownerEmail}) already existed; its name and details were left as they are.`);
     }
     await tx.userRole.upsert({ where: { userId_roleId: { userId: owner.id, roleId: ownerRole.id } }, update: {}, create: { userId: owner.id, roleId: ownerRole.id } });
-    // The sign-in row, as the Staff page makes it: a password nobody knows until the Owner sets their own from the link.
-    const account = await tx.account.findFirst({ where: { userId: owner.id, providerId: 'credential' }, select: { id: true } });
-    if (!account) await tx.account.create({ data: { userId: owner.id, accountId: owner.id, providerId: 'credential', password: unusableHash } });
+    const ownerAccountAdded = await ensureCredential(tx, owner.id, unusableHash);
 
     // The link, unless the Owner has already signed in (then "Forgot password" or --new-owner-link).
-    const signedInBefore = Boolean(owner.lastLoginAt) || (await tx.session.count({ where: { userId: owner.id } })) > 0;
-    const link = ownerCreated || !account || !signedInBefore ? await issueLink(tx, owner.id, plan.portalUrl) : null;
+    const link = ownerCreated || ownerAccountAdded || !(await hasSignedIn(tx, owner)) ? await issueLink(tx, owner.id, plan.portalUrl) : null;
     if (!link) notes.push('The Owner has signed in before, so no set-password link was made. Use "Forgot password" on the sign-in page, or run again with --new-owner-link.');
+
+    // The platform support account (SETUP_PLATFORM_*): ONE, for the platform team. It holds the platform
+    // team's role (every permission), sits at headquarters with no employee ID, and the workshop sees it
+    // as "Platform support" (left out of the Staff list and Enyo's directory). Never the MASTER_ADMIN_* seed.
+    let platform: Outcome['platform'] = null;
+    if (plan.platform) {
+      const role = await tx.role.upsert({
+        where: { organisationId_slug: { organisationId: org.id, slug: PLATFORM_ROLE_SLUG } },
+        update: {},
+        create: { organisationId: org.id, slug: PLATFORM_ROLE_SLUG, name: PLATFORM_ROLE_NAME, description: PLATFORM_ROLE_DESCRIPTION, isSystem: true, isSuperAdmin: true },
+        select: { id: true, isSuperAdmin: true },
+      });
+      if (!role.isSuperAdmin) throw new Refusal(`${SETUP_ORG_NAME} has a role "${PLATFORM_ROLE_SLUG}" that is not the platform team's role.`);
+      const fields = { id: true, organisationId: true, fullName: true, lastLoginAt: true, isActive: true } as const;
+      let person = await tx.user.findUnique({ where: { email: plan.platform.email }, select: fields });
+      if (person?.organisationId && person.organisationId !== org.id) throw new Refusal(`${plan.platform.email} already belongs to another organisation.`);
+      if (person && person.id === owner.id) throw new Refusal('The platform support account cannot be the Owner\'s account.');
+      const created = !person;
+      if (!person) {
+        // Only one: a second platform account is added by the platform team in the portal, not here.
+        const others = await tx.user.findMany({ where: { organisationId: org.id, deletedAt: null, roles: { some: { role: { isSuperAdmin: true } } } }, select: { email: true } });
+        if (others.length) throw new Refusal(`${SETUP_ORG_NAME} already has a platform support account (${others.map((o) => o.email).join(', ')}); the set-up makes only one. Set SETUP_PLATFORM_EMAIL to that address, or remove both SETUP_PLATFORM_ lines.`);
+        person = await tx.user.create({
+          data: { organisationId: org.id, branchId: null, accountType: 'ADMIN', fullName: plan.platform.name, email: plan.platform.email, emailVerified: true, isActive: true },
+          select: fields,
+        });
+      } else {
+        if (!person.organisationId) await tx.user.update({ where: { id: person.id }, data: { organisationId: org.id } });
+        notes.push(`The platform support account (${plan.platform.email}) already existed; its name and details were left as they are.`);
+        if (!person.isActive) notes.push('The platform support account is switched off; switch it on in the portal before using it.');
+      }
+      await tx.userRole.upsert({ where: { userId_roleId: { userId: person.id, roleId: role.id } }, update: {}, create: { userId: person.id, roleId: role.id } });
+      const added = await ensureCredential(tx, person.id, unusableHash);
+      const platformLink = created || added || !(await hasSignedIn(tx, person)) ? await issueLink(tx, person.id, plan.portalUrl) : null;
+      if (!platformLink) notes.push('The platform support account has signed in before, so no link was made for it. Use "Forgot password", or run again with --new-platform-link.');
+      platform = { name: person.fullName, email: plan.platform.email, created, link: platformLink };
+    }
 
     await tx.auditLog.create({
       data: {
@@ -167,7 +220,12 @@ async function setUp(prisma: PrismaClient, plan: SetupPlan, unusableHash: string
         action: 'organisation.set_up',
         entityType: 'Organisation',
         entityId: org.id,
-        metadata: { by: 'npm run setup:production', organisationCreated: orgCreated, branch: branch.name, branchCreated, owner: plan.ownerEmail, ownerCreated, employeeId: owner.employeeId, optionalRoles: org.optionalRoles, setPasswordLink: link ? 'issued' : 'not issued' },
+        metadata: {
+          by: 'npm run setup:production', organisationCreated: orgCreated, branch: branch.name, branchCreated, owner: plan.ownerEmail, ownerCreated, employeeId: owner.employeeId, optionalRoles: org.optionalRoles, setPasswordLink: link ? 'issued' : 'not issued',
+          // Named as the workshop sees it; the address stays out of the organisation's own audit trail.
+          platformSupport: platform ? (platform.created ? 'created' : 'already there') : 'not asked for',
+          ...(platform ? { platformSupportLink: platform.link ? 'issued' : 'not issued' } : {}),
+        },
       },
     });
 
@@ -178,6 +236,7 @@ async function setUp(prisma: PrismaClient, plan: SetupPlan, unusableHash: string
       rolesCreated,
       owner: { id: owner.id, created: ownerCreated, employeeId: owner.employeeId, name: owner.fullName },
       link,
+      platform,
       notes,
     };
   }, { maxWait: 15_000, timeout: 120_000 });
@@ -197,23 +256,47 @@ async function newOwnerLink(prisma: PrismaClient, plan: SetupPlan): Promise<void
     return { owner, link };
   });
   say(`A new set-password link for ${result.owner.fullName} (${plan.ownerEmail}). Any earlier link no longer works.`);
-  printLink(result.link);
+  printLink(result.link, 'owner');
 }
 
-function printLink(link: { url: string; expiresAt: Date }): void {
+/** --new-platform-link: a fresh link for the platform support account, nothing else. */
+async function newPlatformLink(prisma: PrismaClient, plan: SetupPlan): Promise<void> {
+  const email = plan.platform!.email;
+  const result = await prisma.$transaction(async (tx) => {
+    const person = await tx.user.findFirst({
+      where: { email, organisation: { slug: SETUP_ORG_SLUG }, deletedAt: null, roles: { some: { role: { isSuperAdmin: true } } } },
+      select: { id: true, fullName: true, isActive: true },
+    });
+    if (!person) throw new Refusal(`${email} is not the platform support account of ${SETUP_ORG_NAME} in this database.`);
+    if (!person.isActive) throw new Refusal(`${email} is switched off; switch the account on first.`);
+    const link = await issueLink(tx, person.id, plan.portalUrl);
+    await tx.auditLog.create({ data: { userId: null, action: 'user.set_password_link_issued', entityType: 'User', entityId: person.id, metadata: { by: 'npm run setup:production -- --new-platform-link', person: PLATFORM_SUPPORT_LABEL } } });
+    return { person, link };
+  });
+  say(`A new set-password link for the platform support account (${email}). Any earlier link no longer works.`);
+  printLink(result.link, 'platform');
+}
+
+function printLink(link: { url: string; expiresAt: Date }, who: 'owner' | 'platform'): void {
   say();
-  say('  Set-your-password link (works once, until ' + lagosDateTime(link.expiresAt) + ' Lagos time):');
+  say(`  ${who === 'owner' ? 'The Owner\'s set-your-password link' : 'Platform support: your set-your-password link'} (works once, until ${lagosDateTime(link.expiresAt)} Lagos time):`);
   say();
   say(`  ${link.url}`);
   say();
-  say('  Give it only to the Owner, in person or by a private message. It is a key to the');
-  say('  account until it is used. If it expires, run this again with --new-owner-link, or');
-  say('  use "Forgot password" on the sign-in page once email is set up.');
+  if (who === 'owner') {
+    say('  Give it only to the Owner, in person or by a private message. It is a key to the');
+    say('  account until it is used. If it expires, run this again with --new-owner-link, or');
+    say('  use "Forgot password" on the sign-in page once email is set up.');
+  } else {
+    say('  This one is for you (the platform team): open it yourself and never pass it to the');
+    say('  workshop. It is a key to an account that can do everything until it is used. If it');
+    say('  expires, run this again with --new-platform-link, or use "Forgot password".');
+  }
 }
 
 async function main(): Promise<void> {
   const flags = setupFlags(process.argv.slice(2));
-  if (flags.unknown.length) refuse(`unknown option${flags.unknown.length === 1 ? '' : 's'}: ${flags.unknown.join(' ')}. Use --env-file <file>, --allow-existing or --new-owner-link.`, 2);
+  if (flags.unknown.length) refuse(`unknown option${flags.unknown.length === 1 ? '' : 's'}: ${flags.unknown.join(' ')}. Use --env-file <file>, --allow-existing, --new-owner-link or --new-platform-link.`, 2);
   if (flags.envFile) {
     if (!existsSync(flags.envFile)) refuse(`the file ${flags.envFile} does not exist.`, 2);
     process.loadEnvFile(flags.envFile);
@@ -231,9 +314,10 @@ async function main(): Promise<void> {
     try {
       organisations = await prisma.organisation.findMany({ select: { slug: true, name: true, isDemo: true }, orderBy: { createdAt: 'asc' } });
     } catch (err) {
-      const code = (err as { code?: string })?.code;
+      // Query errors carry `code`; a database that cannot be reached carries `errorCode`.
+      const code = (err as { code?: string })?.code ?? (err as { errorCode?: string })?.errorCode;
       if (code === 'P2021' || code === 'P2022') refuse('the database has no tables yet (or an older schema). Apply the schema first: docs/SETUP.md, "Apply the schema".');
-      if (code === 'P1000' || code === 'P1001' || code === 'P1003') refuse(`the database could not be reached (${code}). Check DIRECT_URL / DATABASE_URL.`);
+      if (code === 'P1000' || code === 'P1001' || code === 'P1003' || err instanceof Prisma.PrismaClientInitializationError) refuse(`the database could not be reached, or does not exist${code ? ` (${code})` : ''}. Check DIRECT_URL / DATABASE_URL.`);
       throw err;
     }
     const refusal = existingDataRefusal({ organisations }, flags);
@@ -241,6 +325,10 @@ async function main(): Promise<void> {
 
     if (flags.newOwnerLink) {
       await newOwnerLink(prisma, p);
+      return;
+    }
+    if (flags.newPlatformLink) {
+      await newPlatformLink(prisma, p);
       return;
     }
 
@@ -255,9 +343,12 @@ async function main(): Promise<void> {
     say(`  Branch             ${r.branch.name}${r.branch.created ? '' : ', already there'} (${r.departments} department${r.departments === 1 ? '' : 's'} added)`);
     say(`  Roles added        ${r.rolesCreated}`);
     say(`  Owner              ${r.owner.name} <${p.ownerEmail}>, employee ID ${r.owner.employeeId ?? 'none'}${r.owner.created ? '' : ', already there'}`);
+    if (r.platform) say(`  Platform support   ${r.platform.name} <${r.platform.email}>, shown to the workshop as "${PLATFORM_SUPPORT_LABEL}"${r.platform.created ? '' : ', already there'}`);
+    else say('  Platform support   not asked for (SETUP_PLATFORM_EMAIL and SETUP_PLATFORM_NAME not set)');
     say('  No customers, vehicles, job cards, other staff or sample records were created.');
     for (const n of r.notes) say(`  Note: ${n}`);
-    if (r.link) printLink(r.link);
+    if (r.link) printLink(r.link, 'owner');
+    if (r.platform?.link) printLink(r.platform.link, 'platform');
     say();
     say(`Then the Owner signs in at ${p.portalUrl}/login with ${p.ownerEmail} and the password they chose.`);
   } catch (err) {

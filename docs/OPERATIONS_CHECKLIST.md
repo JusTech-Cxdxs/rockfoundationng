@@ -33,7 +33,7 @@ variable, with an example and a note, is in [.env.example](../.env.example).
 | `PLATFORM_OWNER_EMAIL` | yes | The platform owner account (JusTech) |
 | `MASTER_ADMIN_NAME`, `MASTER_ADMIN_EMAIL`, `MASTER_ADMIN_PASSWORD` | first deploy | The first sign-in; remove the password once the account exists |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | recommended | Instant notifications; also cuts each open tab's regular checks |
-| `DATABASE_SPACE_LIMIT_MB` | recommended | The database plan's size in MB (`8000` on Supabase Pro). Imports that would not fit are refused and a load near the limit pauses; `0` switches the checks off |
+| `DATABASE_SPACE_LIMIT_MB` | recommended | The database plan's size in MB (`500` on Supabase Free, `8000` on Supabase Pro). Imports that would not fit are refused and a load near the limit pauses; `0` switches the checks off |
 | `BETTER_AUTH_TRUSTED_ORIGINS` | optional | Extra addresses allowed to sign in (e.g. the `vercel.app` address next to the custom domain) |
 | `SERVER_ACTIONS_ALLOWED_ORIGINS` | optional | Only if a proxy in front changes the host name |
 | `AUTH_SIGNIN_PER_MINUTE`, `AUTH_RESET_REQUESTS_PER_5_MIN` | optional | Sign-in limits per address (defaults 20 and 5) |

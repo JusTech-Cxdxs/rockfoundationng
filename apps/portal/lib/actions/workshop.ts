@@ -53,6 +53,7 @@ import { pluralize } from '@/lib/utils/pluralize';
 import { getSelectableJobCardStatuses, isReworkTransition as isReworkMove, needsOnBehalf } from '@/lib/job-card-status-rules';
 import { checkReason, coverLabel, onBehalfLine, statusStepRole, type OnBehalf, type StepRole } from '@/lib/workshop/on-behalf';
 import type { PermissionKey } from '@/lib/authz/catalogue';
+import { PLATFORM_SUPPORT_LABEL } from '@/lib/authz/catalogue';
 import { serviceJobCardCycle } from '@/lib/vehicle-service-cycle';
 import { custodyReminderState, notDueYetMessage, type CustodyReminderKind } from '@/lib/custody-reminders';
 import { estimatePdfFor } from '@/lib/document-pdfs';
@@ -768,6 +769,23 @@ export async function getLastEditInfo(entityType: string, entityId: string, acti
   return { userName: user?.fullName ?? 'Unknown', at: entry.createdAt };
 }
 
+/**
+ * The names a record's history shows. The platform team is shown to the
+ * workshop as "Platform support", as on the audit trail and notifications;
+ * the platform team itself sees the names.
+ */
+async function historyNames(userIds: string[]): Promise<Map<string, { id: string; fullName: string }>> {
+  if (!userIds.length) return new Map();
+  const [users, viewerIsPlatform] = await Promise.all([
+    prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true, roles: { select: { role: { select: { isSuperAdmin: true } } } } } }),
+    currentUserIsMasterAdmin(),
+  ]);
+  return new Map(users.map((u: (typeof users)[number]) => [u.id, {
+    id: u.id,
+    fullName: !viewerIsPlatform && u.roles.some((r: { role: { isSuperAdmin: boolean } }) => r.role.isSuperAdmin) ? PLATFORM_SUPPORT_LABEL : u.fullName,
+  }]));
+}
+
 export type VehicleAuditEntry = {
   id: string;
   action: string;
@@ -787,10 +805,7 @@ export async function getVehicleAuditTrail(vehicleId: string): Promise<VehicleAu
   const userIds = [
     ...new Set(entries.map((e: (typeof entries)[number]) => e.userId).filter((id: string | null): id is string => Boolean(id))),
   ];
-  const users = userIds.length
-    ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true } })
-    : [];
-  const userById = new Map(users.map((u: (typeof users)[number]) => [u.id, u]));
+  const userById = await historyNames(userIds);
   return entries.map((e: (typeof entries)[number]) => ({
     id: e.id,
     action: e.action,
@@ -929,10 +944,7 @@ export async function getJobCardAuditTrail(jobCardId: string): Promise<JobCardAu
       entries.map((e: (typeof entries)[number]) => e.userId).filter((id: string | null): id is string => Boolean(id)),
     ),
   ];
-  const users = userIds.length
-    ? await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, fullName: true } })
-    : [];
-  const userById = new Map(users.map((u: (typeof users)[number]) => [u.id, u]));
+  const userById = await historyNames(userIds);
   return entries.map((e: (typeof entries)[number]) => ({
     id: e.id,
     action: e.action,
