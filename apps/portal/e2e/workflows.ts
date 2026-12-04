@@ -148,8 +148,10 @@ async function optionLabel(select: Locator, name: string): Promise<string> {
 
 /** Operations only: skip the optional inspection from the job flow, with a reason (if it is still the current step). */
 export async function skipInspection(page: Page, reason = 'Not needed for this visit') {
+  // Wait for the flow (the page may still be loading after the last step), then skip only if the inspection is the current step.
+  await expect(page.getByTestId('job-flow')).toBeVisible();
   const skip = page.getByTestId('flow-skip-inspection');
-  if (!(await skip.isVisible())) return;
+  if ((await page.locator('[data-testid="flow-step"][data-key="inspection"]').getAttribute('data-state')) !== 'current' || !(await skip.isVisible())) return;
   await test.step('inspection skipped, with a reason', async () => {
     await skip.locator('input[name="reason"]').fill(reason);
     await skip.getByRole('button', { name: 'Skip inspection' }).click();

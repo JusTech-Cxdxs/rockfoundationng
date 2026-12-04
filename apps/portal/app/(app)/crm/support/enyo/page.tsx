@@ -50,7 +50,7 @@ export default async function EnyoRepliesPage({ searchParams }: { searchParams: 
       </nav>
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <StatTile icon="sparkles" label="Answered by Enyo" value={m.measures.answered} />
+        <StatTile icon="sparkles" label="Answered by Enyo" value={m.measures.answered} href={href({ filter: 'sent' })} />
         <StatTile icon="check-circle" label="Checked by a person" value={pct(m.measures.reviewedShare)} />
         <StatTile icon="check-circle" label="Right when checked" value={pct(m.measures.accuracy)} />
         <StatTile icon="mail" label="Drafts used" value={pct(m.measures.draftAcceptance)} />

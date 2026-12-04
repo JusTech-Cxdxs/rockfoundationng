@@ -61,7 +61,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const roleSlugs = (user.roles ?? []).map((r: { role: { slug: string } }) => r.role.slug);
   const isMaster = (user.roles ?? []).some((r: { role: { isSuperAdmin: boolean } }) => r.role.isSuperAdmin);
   const roleLabel = primaryRoleLabel(roleSlugs, isMaster) ?? user.roles[0]?.role.name ?? 'No role assigned';
-  const where = isMaster || isOwnerRole(roleSlugs) ? null : user.department?.name ?? user.branch?.name ?? null;
+  // One workshop: the department only, never the branch's name.
+  const where = isMaster || isOwnerRole(roleSlugs) ? null : user.department?.name ?? (EDITION.multiBranch ? user.branch?.name : null) ?? null;
   const roleName = where ? `${roleLabel} · ${where}` : roleLabel;
 
   // The menu folded to icons (desktop), remembered on this browser — read here so it never flickers.

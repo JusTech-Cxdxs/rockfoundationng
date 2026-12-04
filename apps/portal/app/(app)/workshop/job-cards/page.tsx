@@ -7,7 +7,7 @@ import { getJobCardOutcomes } from '@/lib/actions/visit-outcomes';
 import { OutcomeFilterTabs } from '@/components/OutcomeFilterTabs';
 import { matchesOutcomeFilter, outcomeBadge, parseOutcomeFilter, OUTCOME_FILTERS } from '@/lib/visit-outcome';
 import { countJobCardsByStage, listJobCardsFiltered } from '@/lib/actions/workshop';
-import { DATE_FIELDS, isDateField, isStageFilter, lagosDayStart, STAGE_FILTERS } from '@/lib/job-flow';
+import { DATE_FIELDS, DATE_LABELS, isDateField, isStageFilter, lagosDayStart, STAGE_FILTERS } from '@/lib/job-flow';
 import { formatDateOnly } from '@/lib/utils/format-date';
 import { createJobCardFormAction } from '@/lib/actions/workshop-form-handlers';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -76,7 +76,7 @@ export default async function WorkshopJobCardsPage({
     const t = u.toString();
     return `/workshop/job-cards${t ? `?${t}` : ''}`;
   };
-  const dateLabel = dateField ? `${{ checked_in: 'Checked in', collected: 'Collected', ready: 'Ready for collection' }[dateField]} ${[sp.from && lagosDayStart(sp.from) ? `from ${formatDateOnly(lagosDayStart(sp.from)!)}` : '', sp.to && lagosDayStart(sp.to) ? `to ${formatDateOnly(lagosDayStart(sp.to)!)}` : ''].filter(Boolean).join(' ')}` : null;
+  const dateLabel = dateField ? `${DATE_LABELS[dateField]} ${[sp.from && lagosDayStart(sp.from) ? `from ${formatDateOnly(lagosDayStart(sp.from)!)}` : '', sp.to && lagosDayStart(sp.to) ? `to ${formatDateOnly(lagosDayStart(sp.to)!)}` : ''].filter(Boolean).join(' ')}` : null;
   const narrowed = Boolean(sp.technician || sp.supervisor || sp.openedBy || sp.comebacks === '1');
   void DATE_FIELDS;
   // How each Job Card ended — completed normally, or cancelled (refunded or

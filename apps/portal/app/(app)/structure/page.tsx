@@ -1,4 +1,5 @@
-import { guardPage, guardRoute } from '@/lib/authz/server';
+import { getPrincipal, guardPage, guardRoute } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { getBranchDepartments, getStructure } from '@/lib/actions/structure';
 import { DepartmentsPanel } from '@/components/DepartmentsPanel';
 import { createBusinessUnitFormAction, renameBusinessUnitFormAction, createBranchFormAction, createDepartmentFormAction } from '@/lib/actions/structure-form-handlers';
@@ -17,13 +18,20 @@ const input = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-bo
 const label = 'mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]';
 const primary = 'rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90';
 
-function Stat({ value, name }: { value: number; name: string }) {
-  return (
-    <div className={`${card} px-5 py-4`}>
+/**
+ * A headcount. With `href` (the Staff list it counts, when the viewer may
+ * open it) a card that lifts; without, a flat figure that never looks tappable.
+ */
+function Stat({ value, name, href }: { value: number; name: string; href?: string }) {
+  const body = (
+    <>
       <p className="text-2xl font-bold text-[var(--ejo-text)]">{value}</p>
       <p className="text-xs font-medium uppercase tracking-wide text-[var(--ejo-text-muted)]">{name}</p>
-    </div>
+    </>
   );
+  return href
+    ? <LoadingLink href={href} data-tile="link" className={`${card} ejo-lift block px-5 py-4 hover:border-[var(--ejo-primary)]/50`}>{body}</LoadingLink>
+    : <div data-tile="figure" className="rounded-[var(--ejo-radius-lg)] border border-transparent bg-[var(--ejo-bg)] px-5 py-4">{body}</div>;
 }
 
 /**
@@ -34,7 +42,12 @@ export default async function StructurePage({ searchParams }: { searchParams: Pr
   await guardRoute('/structure');
   await guardPage('admin.structure.manage', '/structure');
   const { error, status } = await searchParams;
-  const s = await getStructure();
+  const [s, principal] = await Promise.all([getStructure(), getPrincipal()]);
+  // Headcounts open the Staff list of the same people, for those who may open it.
+  const staffHref = (branchId?: string) => {
+    const href = `/users?show=active${branchId ? `&branch=${branchId}` : ''}`;
+    return routeAllowed(principal, href) ? href : undefined;
+  };
   const branches = s.units.flatMap((u) => u.branches);
   const departments = branches.flatMap((b) => b.departments.filter((d) => d.isActive));
   const people = branches.reduce((n, b) => n + b.people, 0);
@@ -57,7 +70,7 @@ export default async function StructurePage({ searchParams }: { searchParams: Pr
 
         <div className="mt-6 grid grid-cols-2 gap-3">
           <Stat value={active.length} name={active.length === 1 ? 'Department' : 'Departments'} />
-          <Stat value={b?.people ?? 0} name="Active people" />
+          <Stat value={b?.people ?? 0} name="Active people" href={b ? staffHref(b.id) : undefined} />
         </div>
 
         {b ? (

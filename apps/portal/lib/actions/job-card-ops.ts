@@ -116,13 +116,13 @@ export type PartsNeededRow = {
 };
 
 /**
- * The parts-needed lists, one per Job Card still in the workshop (Accounts,
- * the Owner and Front Desk): what to put on the QuickBooks estimate and buy.
+ * The parts-needed lists, one per Job Card still in the workshop (Accounts
+ * and the Owner): what to put on the QuickBooks estimate and buy.
  * Oldest first, within the person's reach. Names and quantities only.
  */
 export async function listPartsNeeded(): Promise<PartsNeededRow[]> {
-  await authorize('workshop.parts_needed.view', undefined, 'workshop.listPartsNeeded');
-  const reach = await reachWhere('workshop.parts_needed.view');
+  await authorize('workshop.quickbooks_ref.manage', undefined, 'workshop.listPartsNeeded');
+  const reach = await reachWhere('workshop.quickbooks_ref.manage');
   const rows = await prisma.jobCard.findMany({
     where: { ...reach, status: { notIn: [...PARTS_LOCKED] }, partsNeeded: { some: {} } },
     orderBy: [{ createdAt: 'asc' }],

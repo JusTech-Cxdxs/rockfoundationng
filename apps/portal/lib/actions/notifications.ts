@@ -16,6 +16,7 @@ import { securityActionLabel, securityActionDetail } from '@/lib/security-labels
 import {
   entityTypesForRoles, recordUrl, areaOf, HIDDEN_ACTIONS_IN_EDITION, describeApiEntry, BROADCAST_CATEGORIES, DURATIONS,
   broadcastEnd, durationLabel, broadcastState, reaches, isCustomerAudience, type BroadcastState,
+  BROADCAST_ANALYTICS_PERIOD, broadcastAnalyticsSince,
 } from '@/lib/notification-rules';
 import { deliverDueBroadcastEmails } from '@/lib/broadcast-delivery';
 import { resolveRecords } from '@/lib/record-resolver';
@@ -369,22 +370,30 @@ export async function deleteBroadcast(id: string): Promise<void> {
 }
 
 const BC_TABS = ['live', 'scheduled', 'ended', 'all'] as const;
-export async function listBroadcasts(q?: string, tab?: string, category?: string) {
+/**
+ * `period: '12m'` keeps broadcasts created in the last 12 months (the
+ * analytics window); `state: 'ended' | 'stopped'` splits the Ended tab into
+ * ended on schedule or stopped early, as the analytics figures count them.
+ */
+export async function listBroadcasts(q?: string, tab?: string, category?: string, opts: { period?: string; state?: string } = {}) {
   // The full list (every audience, scheduled and stopped ones too) is for the
   // people who send broadcasts; everyone else sees theirs in the bell (E2E-02).
   const m = await requireBroadcaster();
   const t = q?.trim();
+  const period = opts.period === BROADCAST_ANALYTICS_PERIOD ? BROADCAST_ANALYTICS_PERIOD : null;
+  const endedState = opts.state === 'ended' || opts.state === 'stopped' ? opts.state : null;
   const rows = await prisma.broadcast.findMany({
-    where: { organisationId: m.organisationId ?? '', ...(category && BROADCAST_CATEGORIES.includes(category) ? { category: category as never } : {}), ...(t ? { OR: [{ broadcastNumber: { contains: t, mode: 'insensitive' } }, { title: { contains: t, mode: 'insensitive' } }, { message: { contains: t, mode: 'insensitive' } }] } : {}) },
+    where: { organisationId: m.organisationId ?? '', ...(period ? { createdAt: { gte: broadcastAnalyticsSince() } } : {}), ...(category && BROADCAST_CATEGORIES.includes(category) ? { category: category as never } : {}), ...(t ? { OR: [{ broadcastNumber: { contains: t, mode: 'insensitive' } }, { title: { contains: t, mode: 'insensitive' } }, { message: { contains: t, mode: 'insensitive' } }] } : {}) },
     orderBy: { createdAt: 'desc' },
-    take: 500,
+    take: period ? 5000 : 500,
     include: { createdBy: { select: { fullName: true } } },
   });
   const now = new Date();
   const withState = rows.map((b: (typeof rows)[number]) => ({ ...b, state: broadcastState(b, now) as BroadcastState }));
-  const is: Record<(typeof BC_TABS)[number], (b: (typeof withState)[number]) => boolean> = { live: (b) => b.state === 'LIVE', scheduled: (b) => b.state === 'SCHEDULED', ended: (b) => b.state === 'ENDED' || b.state === 'STOPPED', all: () => true };
+  const ended = (b: (typeof withState)[number]) => (endedState === 'ended' ? b.state === 'ENDED' : endedState === 'stopped' ? b.state === 'STOPPED' : b.state === 'ENDED' || b.state === 'STOPPED');
+  const is: Record<(typeof BC_TABS)[number], (b: (typeof withState)[number]) => boolean> = { live: (b) => b.state === 'LIVE', scheduled: (b) => b.state === 'SCHEDULED', ended, all: () => true };
   const current = ((BC_TABS as readonly string[]).includes(tab ?? '') ? tab : 'live') as (typeof BC_TABS)[number];
-  return { tab: current, counts: Object.fromEntries(BC_TABS.map((k) => [k, withState.filter(is[k]).length])) as Record<(typeof BC_TABS)[number], number>, rows: withState.filter(is[current]) };
+  return { tab: current, period, endedState, counts: Object.fromEntries(BC_TABS.map((k) => [k, withState.filter(is[k]).length])) as Record<(typeof BC_TABS)[number], number>, rows: withState.filter(is[current]) };
 }
 
 export async function getBroadcast(id: string) {
@@ -431,7 +440,7 @@ export async function getBroadcastAnalytics() {
   // Reach, read rates and email failures are for the people who send broadcasts.
   await authorize('notifications.broadcast.send', undefined, 'broadcasts.analytics');
   const m = await me();
-  const since = new Date(Date.now() - 365 * 86400000);
+  const since = broadcastAnalyticsSince();
   const [rows, users, emails] = await Promise.all([
     prisma.broadcast.findMany({ where: { organisationId: m.organisationId ?? '', createdAt: { gte: since } }, orderBy: { createdAt: 'desc' }, select: { id: true, broadcastNumber: true, category: true, title: true, audience: true, audienceIds: true, startsAt: true, endsAt: true, isActive: true, stoppedAt: true, sendEmail: true, createdAt: true } }),
     prisma.user.findMany({ where: { organisationId: m.organisationId ?? '', isActive: true }, select: { branchId: true, departmentId: true, roles: { select: { role: { select: { slug: true } } } } } }),

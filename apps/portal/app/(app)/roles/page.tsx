@@ -81,7 +81,8 @@ export default async function RolesPage({ searchParams }: { searchParams: Promis
           { label: 'Permissions added here', value: added },
           { label: 'Approval steps covered', value: APPROVAL_PERMISSIONS.filter((k) => permissionShown(k)).length },
         ].map((s) => (
-          <div key={s.label} className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] px-4 py-3">
+          // Figures, not lists (the roles are the cards below): flat, so they never look tappable.
+          <div key={s.label} data-tile="figure" className="rounded-[var(--ejo-radius-lg)] border border-transparent bg-[var(--ejo-bg)] px-4 py-3">
             <dd className="text-2xl font-bold tabular-nums text-[var(--ejo-text)]">{s.value}</dd>
             <dt className="text-[11px] font-medium uppercase tracking-wide text-[var(--ejo-text-muted)]">{s.label}</dt>
           </div>

@@ -5,8 +5,8 @@ import { logFailure } from '@/lib/log';
 
 import { countOpenIntegrityAlerts } from './integrity';
 import { ageingReport } from '@/lib/money/statements-server';
-import { prisma } from '@ejo/database';
-import { jobCardActive } from '@/lib/custody';
+import { prisma, type Prisma } from '@ejo/database';
+import { stageWhere } from '@/lib/job-flow';
 import { allows, getPrincipal, myOrganisationId, reachWhere, jobCardReach } from '@/lib/authz/server';
 import { STORE_COST_PERMISSIONS } from '@/lib/authz/catalogue';
 import { reaches } from '@/lib/notification-rules';
@@ -307,7 +307,7 @@ export async function getPlatformGlance(): Promise<GlanceTile[]> {
   const storeOn = moduleIsOn('inventory');
   const off = Promise.resolve(0);
   const [jcActive, prsOpen, broadcasts, grnsToday] = await Promise.all([
-    n(prisma.jobCard.count({ where: { ...work, ...jobCardActive() } })),
+    n(prisma.jobCard.count({ where: { AND: [work, stageWhere('open') as Prisma.JobCardWhereInput] } })),
     storeOn ? n(prisma.partRequestSlip.count({ where: { ...store, status: { in: ['PENDING_HOD_APPROVAL', 'PENDING_STORE_APPROVAL', 'APPROVED'] } } })) : off,
     // Only the broadcasts addressed to this person (never customers' ones),
     // matching what their bell shows.
@@ -329,19 +329,19 @@ export async function getPlatformGlance(): Promise<GlanceTile[]> {
   const [bookedToday, toConfirm, readyNow, paidToday, pastDue] = await Promise.all([
     cbook && me?.organisationId ? n(prisma.appointment.count({ where: { organisationId: me.organisationId, day: today, status: { in: ['REQUESTED', 'CONFIRMED', 'ARRIVED'] } } })) : off,
     cbook && me?.organisationId ? n(prisma.appointment.count({ where: { organisationId: me.organisationId, status: 'REQUESTED', day: { gte: today } } })) : off,
-    cdesk ? n(prisma.jobCard.count({ where: { ...work, status: 'READY_FOR_COLLECTION', checkedOutAt: null } })) : off,
+    cdesk ? n(prisma.jobCard.count({ where: { AND: [work, stageWhere('ready') as Prisma.JobCardWhereInput] } })) : off,
     ctakings ? n(prisma.payment.count({ where: { recordedAt: { gte: dayStart, lt: dayEnd }, jobCard: work } })) : off,
     // Customers with money past its due date (the statement's own rule: invoice less payments and credit notes).
     ctakings && me?.organisationId ? n(ageingReport({ organisationId: me.organisationId }).then((r) => r.customers.filter((c) => c.overdue > 0.004).length)) : off,
   ]);
-  const NEED: Record<string, boolean> = { '/workshop/bookings': cbook, '/workshop/custody?filter=ready_for_collection': cdesk, '/money/statements': ctakings, '/workshop/custody': cw, '/workshop/parts-requests': cs && storeOn, '/inventory/goods-receipts': (ccost || cgrn) && storeOn, '/notifications?tab=broadcasts': true, '/crm/callbacks': ccare, '/crm/complaints': ccomplaints };
+  const NEED: Record<string, boolean> = { '/workshop/bookings': cbook, '/workshop/job-cards?stage=ready': cdesk, '/money/statements': ctakings, '/workshop/job-cards?stage=open': cw, '/workshop/parts-requests': cs && storeOn, '/inventory/goods-receipts': (ccost || cgrn) && storeOn, '/notifications?tab=broadcasts': true, '/crm/callbacks': ccare, '/crm/complaints': ccomplaints };
   const tiles: GlanceTile[] = [
     { label: 'Bookings today', value: bookedToday, hint: toConfirm ? `${toConfirm} to confirm` : 'All confirmed', href: '/workshop/bookings', tone: toConfirm ? 'warning' : 'info' },
-    { label: 'Ready for collection', value: readyNow, hint: 'Call the customer to collect', href: '/workshop/custody?filter=ready_for_collection', tone: readyNow ? 'success' : 'muted' },
+    { label: 'Ready for collection', value: readyNow, hint: 'Call the customer to collect', href: '/workshop/job-cards?stage=ready', tone: readyNow ? 'success' : 'muted' },
     { label: 'Payments today', value: paidToday, hint: pastDue ? `${pastDue} customer${pastDue === 1 ? '' : 's'} past due` : 'Nobody past due', href: '/money/statements', tone: pastDue ? 'warning' : 'success' },
     { label: 'Calls due today', value: callsDue, hint: 'Callbacks, overdue included', href: '/crm/callbacks', tone: callsDue ? 'warning' : 'muted' },
     { label: 'Open complaints', value: complaintsOpen, hint: 'Being put right', href: '/crm/complaints', tone: complaintsOpen ? 'error' : 'muted' },
-    { label: 'Job Cards in progress', value: jcActive, hint: 'Open, not yet checked out', href: '/workshop/custody', tone: 'primary' },
+    { label: 'Job Cards in the workshop', value: jcActive, hint: 'Checked in, not yet collected', href: '/workshop/job-cards?stage=open', tone: 'primary' },
     { label: 'Parts requests open', value: prsOpen, hint: 'Awaiting approval or release', href: '/workshop/parts-requests', tone: prsOpen ? 'warning' : 'muted' },
     { label: 'Goods received today', value: grnsToday, hint: p(grnsToday, 'goods receipt', 'goods receipts'), href: '/inventory/goods-receipts', tone: 'success' },
     { label: 'Live broadcasts', value: broadcasts, hint: 'Running now', href: '/notifications?tab=broadcasts', tone: 'success' },

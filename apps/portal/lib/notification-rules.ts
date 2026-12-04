@@ -179,6 +179,16 @@ export function broadcastState(b: { isActive: boolean; startsAt: Date; endsAt: D
   if (b.endsAt && +new Date(b.endsAt) <= +now) return 'ENDED';
   return 'LIVE';
 }
+/**
+ * Broadcast analytics covers broadcasts created in the last 12 months. Its
+ * figures open the Broadcasts list with ?period=12m, which filters with the
+ * same date, so each figure equals the list it opens.
+ */
+export const BROADCAST_ANALYTICS_PERIOD = '12m';
+export function broadcastAnalyticsSince(now: Date = new Date()): Date {
+  return new Date(now.getTime() - 365 * 86400000);
+}
+
 export const BROADCAST_STATE_LABEL: Record<BroadcastState, string> = { SCHEDULED: 'Scheduled', LIVE: 'Live', ENDED: 'Ended', STOPPED: 'Stopped' };
 
 /** Who a broadcast is for, in words (lists, analytics, detail pages). */

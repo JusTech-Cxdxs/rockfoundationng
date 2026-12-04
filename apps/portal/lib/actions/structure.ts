@@ -76,7 +76,8 @@ export async function getStructure() {
         },
       },
     }),
-    prisma.user.groupBy({ by: ['branchId', 'departmentId'], where: { isActive: true, ...(o.isPlatform && !o.organisationId ? {} : { organisationId: o.organisationId ?? '__none__' }) }, _count: { _all: true } }),
+    // Counted as the Staff page lists "Active" people (not in the Recycle bin; the platform team only for itself), so a headcount opens a list of the same size.
+    prisma.user.groupBy({ by: ['branchId', 'departmentId'], where: { isActive: true, deletedAt: null, ...(o.isPlatform ? {} : { NOT: { roles: { some: { role: { isSuperAdmin: true } } } } }), ...(o.isPlatform && !o.organisationId ? {} : { organisationId: o.organisationId ?? '__none__' }) }, _count: { _all: true } }),
   ]);
   const inBranch = new Map<string, number>();
   const inDept = new Map<string, number>();

@@ -58,7 +58,7 @@ export default async function SupportAnalyticsPage({ searchParams }: { searchPar
       ) : (
         <>
           <div className="mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-            <StatTile icon="inbox" label="Requests" value={m.total} hint={`${m.open + m.onHold} still open`} />
+            <StatTile icon="inbox" label="Requests" value={m.total} hint={`${m.open + m.onHold} still open`} href={`/crm/support?${new URLSearchParams({ filter: 'all', opened: String(a.days), ...(a.queueId ? { queue: a.queueId } : {}) }).toString()}`} />
             <StatTile icon="clock" label="First answer (median)" value={minutesLabel(m.firstResponseMedianMin)} hint={`9 in 10 within ${minutesLabel(m.firstResponseP90Min)}`} />
             <StatTile icon="check-circle" label="First-answer target met" value={pct(m.slaAttainment)} hint={`${m.slaBreached} late`} tone={m.slaAttainment !== null && m.slaAttainment < 0.8 ? 'warning' : 'success'} />
             <StatTile icon="sparkles" label="Resolved by Enyo" value={pct(m.aiResolutionRate)} hint={`${m.aiConfirmed} confirmed · ${m.aiAssumed} no further question · ${m.aiEscalated} needed a person`} />

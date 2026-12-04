@@ -100,7 +100,8 @@ export const ROUTE_RULES: RouteRule[] = [
   { pattern: '/workshop/custody', needs: DESK },
   { pattern: '/workshop/service-tracker', needs: DESK },
   { pattern: '/workshop/bookings', needs: ['workshop.appointment.view'] },
-  { pattern: '/workshop/parts-needed', needs: ['workshop.parts_needed.view'] },
+  // Accounts' list to estimate and buy from (Front Desk lists the parts on each Job Card).
+  { pattern: '/workshop/parts-needed', needs: ['workshop.quickbooks_ref.manage'] },
   { pattern: '/workshop/ready-to-invoice', needs: ['workshop.quickbooks_ref.manage'] },
   { pattern: '/workshop/parts-requests', needs: ['store.view'] },
   { pattern: '/workshop/parts-requests/[id]', needs: ['store.view'] },

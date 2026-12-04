@@ -39,6 +39,21 @@ export const SUPPORT_FILTER_LABEL: Record<SupportFilter, string> = {
   open: 'Open', unassigned: 'Unassigned', mine: 'Mine', late: 'Late or due soon', waiting: 'Waiting on customer', on_hold: 'On hold', resolved: 'Resolved', all: 'All',
 };
 
+/** The periods the Support numbers page offers (days). */
+export const SUPPORT_PERIODS = [7, 30, 90, 365] as const;
+export function supportPeriod(v: unknown): number | null {
+  const n = Number(v);
+  return (SUPPORT_PERIODS as readonly number[]).includes(n) ? n : null;
+}
+/**
+ * Requests opened in the last `days` days. The Support numbers page counts
+ * with this and its "Requests" tile opens the inbox with ?opened=<days>, which
+ * filters with this too, so the two always agree.
+ */
+export function openedWithinWhere(days: number, now = new Date()): Record<string, unknown> {
+  return { createdAt: { gte: new Date(now.getTime() - days * 86_400_000) } };
+}
+
 /** The status / assignee condition for one inbox tab. */
 export function filterWhere(f: SupportFilter, userId: string, now = new Date()): Record<string, unknown> {
   switch (f) {

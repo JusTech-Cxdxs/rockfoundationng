@@ -242,16 +242,18 @@ creates, in **one transaction** (all or nothing):
   always on, Accounts on**; Workshop Supervisor, Technician, Store Keeper and
   Security **off**;
 - its business unit (Automobile Services), Nigeria, the state and the city;
-- **one branch** (default **Ota Workshop**) with the workshop's standard
-  departments (Workshop, Mechanical, Electrical and diagnostics, Body and
-  spraying, Car wash);
-- the roles, as the portal defines them;
+- **the one workshop** (default **Ota Workshop**; it is a branch row in the
+  database, but no screen shows branches while `multiBranch` is off) with the
+  simple departments **Workshop, Front Office and Accounts**;
+- the roles, as the portal defines them, including **Analytics access** (the
+  Owner / GMD gives it to a person to let them see Workshop Analytics);
 - **one Owner account** (Owner / GMD role, the whole business, employee ID
   `RFA-0001`), with no usable password;
 - when `SETUP_PLATFORM_EMAIL` and `SETUP_PLATFORM_NAME` are set, **one
   platform support account** for the platform team (JusTech), with no usable
-  password. It holds the platform team's role (every permission, as the
-  platform administrator always has), has no employee ID and no branch. The
+  password. It holds the platform team's role, limited in this edition to the
+  IT control room and system settings (no workshop, customer or staff
+  record), and has no employee ID and no branch. The
   workshop sees it as **"Platform support"**: it is not on the Staff list or
   in Enyo's staff directory, its entries in the Job Card history, the audit
   trail and notifications read "Platform support", and nobody in the
@@ -347,8 +349,8 @@ one with another address exists.
    Owner's address, and check the email arrives (then sign in again).
    **Settings** shows sent and failed emails, with the reason. The welcome
    emails in 4.4 need email working (§5).
-3. **Departments** (`/structure`): the Ota Workshop and its departments are
-   there; add teams if you want them.
+3. **Departments** (`/structure`): Workshop, Front Office and Accounts are
+   there.
 4. **Settings → Estimates, car wash and warranty** (`/settings/money`) and
    **Settings → Bookings**: the car wash prices, the guarantee per job type
    and the days and places for bookings.
@@ -357,16 +359,18 @@ one with another address exists.
 
 **Staff** (`/users`) → **Add staff member**, one person at a time:
 
-1. **Who they are**: full name and the work email they will sign in with
-   (phone optional).
-2. **Where they work**: the branch (Ota Workshop) and, for workshop people,
-   the department.
+1. **Who they are**: full name, phone and, if they will sign in, the work
+   email. Every staff member gets a staff record; a login is optional
+   (*Give this person a login*). People without a login can still be put on
+   Job Cards as supervisor or technician, and get no notifications.
+2. **Department**: Workshop, Front Office or Accounts (no branch is asked:
+   everyone works in the one workshop).
 3. **What they may do**: the role, for this trial **Administrator**, **Front
-   Desk / Customer Care** or **Accounts**. Only the Owner can give the
-   Owner / GMD role.
-4. **Add**: the portal gives the employee ID (`RFA-OTA-0001`, `RFA-OTA-0002`,
-   …) and emails a welcome with a link to set their own password, valid 72
-   hours. No password is ever typed by you or emailed.
+   Desk** or **Accounts**. Only the Owner can give the Owner / GMD role.
+4. **Add**: the portal gives the employee ID (`RFA-0001`, `RFA-0002`, …;
+   IDs already issued are never changed) and, for someone with a login,
+   emails a welcome with a link to set their own password, valid 72 hours.
+   No password is ever typed by you or emailed.
 
 If the welcome email does not arrive, check the email list on **Settings**,
 then use **Send the welcome email again** on the person's card (any earlier
@@ -380,7 +384,9 @@ link stops working).
 For the trial: **Accounts is on**; Workshop Supervisor, Technician and
 Security are **off** (the Store Keeper is not offered while the parts store is
 kept in QuickBooks). While a role is off, its holders get nothing from it and
-Front Desk covers its steps. Switch one on when there is a person for it; the
+Front Desk covers its steps. Supervisors and technicians do not need the role
+or a login to be written on a Job Card: Front Desk picks them from the staff
+list. Switch one on when there is a person for it; the
 change takes effect within a minute
 ([ROLES_AND_ACCESS.md](ROLES_AND_ACCESS.md)).
 

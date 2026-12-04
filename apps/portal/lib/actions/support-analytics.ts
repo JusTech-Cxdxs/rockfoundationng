@@ -2,7 +2,8 @@
 
 import { prisma, type Prisma } from '@ejo/database';
 import { allows, authorize, myOrganisationId, reachWhere } from '@/lib/authz/server';
-import { ticketReachWhere } from '@/lib/support-rules';
+import { openedWithinWhere, supportPeriod, ticketReachWhere } from '@/lib/support-rules';
+import { fenceStaffHelp } from '@/lib/support/reach';
 import { lagosParts, measures, type MeasureRow, type Measures } from '@/lib/support/core';
 import { TOPIC_LABEL, asTopic } from '@/lib/support/ai-core';
 
@@ -23,13 +24,13 @@ export type SupportAnalytics = {
 
 export async function getSupportAnalytics(input: { days?: number; queueId?: string } = {}): Promise<SupportAnalytics> {
   await authorize('support.tickets.manage', undefined, 'getSupportAnalytics');
-  const days = [7, 30, 90, 365].includes(Number(input.days)) ? Number(input.days) : 30;
+  const days = supportPeriod(input.days) ?? 30;
   const queueId = typeof input.queueId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(input.queueId) ? input.queueId : null;
   const organisationId = await myOrganisationId();
-  const reach = ticketReachWhere(await reachWhere('support.tickets.manage'), organisationId) as Prisma.SupportTicketWhereInput;
-  const since = new Date(Date.now() - days * 86_400_000);
+  // The same reach as the inbox (staff-help requests fenced off for those who may not see them), so "Requests" equals the inbox list it opens.
+  const reach = (await fenceStaffHelp(ticketReachWhere(await reachWhere('support.tickets.manage'), organisationId))) as Prisma.SupportTicketWhereInput;
   const rows = await prisma.supportTicket.findMany({
-    where: { AND: [reach, { createdAt: { gte: since } }, queueId ? { queueId } : {}] },
+    where: { AND: [reach, openedWithinWhere(days) as Prisma.SupportTicketWhereInput, queueId ? { queueId } : {}] },
     take: 20_000,
     select: { createdAt: true, firstResponseAt: true, resolvedAt: true, dueFirstResponseAt: true, status: true, channel: true, queueId: true, priority: true, aiOutcome: true, handoverReason: true, reopenCount: true, csatScore: true, assignedToId: true, topic: true },
   });

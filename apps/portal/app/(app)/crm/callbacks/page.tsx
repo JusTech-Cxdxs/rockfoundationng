@@ -91,8 +91,8 @@ export default async function CallbacksPage({ searchParams }: { searchParams: Pr
       {sp.error ? <p role="alert" className="mb-4 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)]/30 bg-[var(--ejo-error)]/10 px-4 py-3 text-sm text-[var(--ejo-text)]">{sp.error}</p> : null}
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile icon="alert" label="Overdue" value={overview.callbacksOverdue} tone={overview.callbacksOverdue ? 'error' : 'neutral'} />
-        <StatTile icon="phone" label="Due today" value={overview.callbacksToday} tone={overview.callbacksToday ? 'warning' : 'neutral'} />
+        <StatTile icon="alert" label="Overdue" value={overview.callbacksOverdue} tone={overview.callbacksOverdue ? 'error' : 'neutral'} href="/crm/callbacks#cb-overdue" />
+        <StatTile icon="phone" label="Due today" value={overview.callbacksToday} tone={overview.callbacksToday ? 'warning' : 'neutral'} href="/crm/callbacks#cb-today" />
         <StatTile icon="star" label="Rating (30 days)" value={overview.average30 ?? '–'} suffix={overview.average30 ? ' / 5' : undefined} decimals={1} />
         <StatTile icon="chat" label="Open complaints" value={overview.openComplaints} href="/crm/complaints" />
       </div>
@@ -137,7 +137,7 @@ export default async function CallbacksPage({ searchParams }: { searchParams: Pr
       ) : (
         <div className="mt-6 space-y-6">
           {groups.map((g) => (
-            <section key={g.key} aria-labelledby={`cb-${g.key}`}>
+            <section key={g.key} aria-labelledby={`cb-${g.key}`} className="scroll-mt-6">
               <h2 id={`cb-${g.key}`} className="mb-3 text-base font-semibold text-[var(--ejo-text)]">{g.title} <span className="text-sm font-normal text-[var(--ejo-text-muted)]">({g.rows.length})</span></h2>
               {g.rows.length ? <ul className="space-y-3">{g.rows.map((r) => <CallbackCard key={r.id} r={r} returnTo={returnTo} />)}</ul> : <p className="rounded-[var(--ejo-radius-md)] border border-dashed border-[var(--ejo-border)] px-4 py-6 text-center text-sm text-[var(--ejo-text-muted)]">{g.key === 'overdue' ? 'Nothing overdue. Well done.' : 'Nothing here.'}</p>}
             </section>

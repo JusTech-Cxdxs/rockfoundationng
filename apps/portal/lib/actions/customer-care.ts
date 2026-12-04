@@ -291,22 +291,38 @@ export async function logComplaint(input: LogComplaintInput): Promise<{ id: stri
 export type RatingsSummary = {
   average: number | null; answered: number; sent: number; distribution: { score: number; label: string; count: number }[];
   recent: { id: string; score: number; label: string; comment: string | null; respondedAt: Date; customer: { id: string; name: string }; job: { id: string; number: string }; complaint: string | null }[];
+  /** `show: 'asked'` only: every "How did we do?" sent in the 90 days (the "Asked" figure), newest first. */
+  asked: { id: string; sentAt: Date; respondedAt: Date | null; score: number | null; label: string | null; customer: { id: string; name: string }; job: { id: string; number: string } }[] | null;
 };
 
-export async function getRatings(): Promise<RatingsSummary> {
+/**
+ * `show: 'answered'` returns every answer behind the "Answered" figure (not
+ * just the latest 40); `show: 'asked'` adds the list behind "Asked". The
+ * figure and its list read the same where-clause.
+ */
+export async function getRatings(input: { show?: string } = {}): Promise<RatingsSummary> {
   await authorize('crm.view', undefined, 'getRatings');
   const organisationId = await org();
   const since = new Date(Date.now() - 90 * 86_400_000);
   const reach = await reachWhere('crm.view', { lens: false });
   const jobFence: Prisma.JobRatingWhereInput = reach.branchId ? { jobCard: { branchId: reach.branchId } } : {};
-  const [sent, answered] = await Promise.all([
-    prisma.jobRating.count({ where: { AND: [jobFence, { organisationId, sentAt: { gte: since } }] } }),
+  const askedWhere: Prisma.JobRatingWhereInput = { AND: [jobFence, { organisationId, sentAt: { gte: since } }] };
+  const [sent, answered, askedRows] = await Promise.all([
+    prisma.jobRating.count({ where: askedWhere }),
     prisma.jobRating.findMany({
       where: { AND: [jobFence, { organisationId, respondedAt: { gte: since }, score: { not: null } }] },
       orderBy: { respondedAt: 'desc' },
       take: 500,
       select: { id: true, score: true, comment: true, respondedAt: true, ticketId: true, customer: { select: { id: true, fullName: true } }, jobCard: { select: { id: true, jobNumber: true } } },
     }),
+    input.show === 'asked'
+      ? prisma.jobRating.findMany({
+          where: askedWhere,
+          orderBy: { sentAt: 'desc' },
+          take: 5000,
+          select: { id: true, sentAt: true, respondedAt: true, score: true, customer: { select: { id: true, fullName: true } }, jobCard: { select: { id: true, jobNumber: true } } },
+        })
+      : Promise.resolve(null),
   ]);
   const scores = answered.map((a) => a.score!);
   const tickets = answered.filter((a) => a.ticketId).map((a) => a.ticketId!);
@@ -315,10 +331,14 @@ export async function getRatings(): Promise<RatingsSummary> {
     sent, answered: answered.length,
     average: scores.length ? Math.round((scores.reduce((a, b) => a + b, 0) / scores.length) * 10) / 10 : null,
     distribution: [5, 4, 3, 2, 1].map((score) => ({ score, label: RATING_WORDS[score]!, count: scores.filter((s) => s === score).length })),
-    recent: answered.slice(0, 40).map((a) => ({
+    recent: (input.show === 'answered' ? answered : answered.slice(0, 40)).map((a) => ({
       id: a.id, score: a.score!, label: RATING_WORDS[a.score!]!, comment: a.comment, respondedAt: a.respondedAt!, customer: { id: a.customer.id, name: a.customer.fullName },
       job: { id: a.jobCard.id, number: a.jobCard.jobNumber }, complaint: a.ticketId ? numbers.get(a.ticketId) ?? null : null,
     })),
+    asked: askedRows ? askedRows.map((a) => ({
+      id: a.id, sentAt: a.sentAt, respondedAt: a.respondedAt, score: a.score, label: a.score ? RATING_WORDS[a.score] ?? null : null,
+      customer: { id: a.customer.id, name: a.customer.fullName }, job: { id: a.jobCard.id, number: a.jobCard.jobNumber },
+    })) : null,
   };
 }
 

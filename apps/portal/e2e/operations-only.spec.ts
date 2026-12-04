@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { as, open, uniq, waitOutcome } from './helpers';
 import { PORTAL_CUSTOMER, who } from './people';
-import { openJobCard, supervisorApproves, assignTechnician, technicianAccepts, nextStep, expectStatus, jobNumber, jcForm, statusPanel } from './workflows';
+import { openJobCard, supervisorApproves, assignTechnician, technicianAccepts, expectStatus, jobNumber, jcForm, flowStep, setJobPeople, skipInspection } from './workflows';
 import { websiteUp, customerSignedIn, portal } from './customer';
 import { FINANCE_ON, STORE_ON } from './edition';
 import { db, freshVehicle } from './db';
@@ -46,7 +46,7 @@ const ROLES = ['front-desk', 'workshop-supervisor', 'technician', 'store-keeper'
 async function expectDenied(page: Page, url: string, role: string) {
   await page.goto(url);
   await expect(page, `${role}: ${url}`).toHaveURL(/\/access-denied/);
-  await expect(page.getByRole('heading', { level: 1, name: 'Access denied' }), `${role}: ${url}`).toBeVisible();
+  await expect(page.getByRole('heading', { level: 1, name: "You don't have access to this page" }), `${role}: ${url}`).toBeVisible();
 }
 
 const AMOUNT = /₦\s?\d|NGN\s?\d/;
@@ -115,8 +115,12 @@ test.describe.serial('the Job Card and QuickBooks', () => {
     await parts.getByRole('button', { name: 'Add part' }).click();
     await page.waitForURL(/status=part_added/);
     await expect(page.getByTestId('parts-needed-panel').getByText(name)).toBeVisible();
-    // The work starts straight from check-in: no estimate, no deposit.
-    await nextStep(page, 'Start the work', 'In Progress');
+    // The work starts once the inspection is done or skipped: no estimate, no deposit.
+    await expect(page.getByTestId('flow-step').and(page.locator('[data-key="inspection"]'))).toHaveAttribute('data-state', 'current');
+    await skipInspection(page, 'Brake noise only: no inspection needed');
+    await expect(page.locator('[data-testid="flow-step"][data-key="inspection"]')).toHaveAttribute('data-state', 'skipped');
+    await flowStep(page, 'Start the work', { status: 'In Progress' });
+    await expect(page.locator('[data-testid="flow-step"][data-key="work"]')).toHaveAttribute('data-state', 'current');
     await expect(page.locator('main')).not.toContainText(AMOUNT);
     await expect(page.getByTestId('quickbooks-panel')).toHaveCount(0);
   });
@@ -125,10 +129,13 @@ test.describe.serial('the Job Card and QuickBooks', () => {
     test.setTimeout(240_000);
     await as(page, 'technician');
     await open(page, S.url);
-    await nextStep(page, 'Work done — send to quality check', 'Quality Check');
+    // The technician's own last step; the supervisor (or the desk) marks it ready.
+    await expect(page.getByTestId('job-flow').getByRole('button', { name: 'Ready for collection' })).toHaveCount(0);
+    await flowStep(page, 'Work done: ready for the final checks', { status: 'Quality Check' });
     await as(page, 'workshop-supervisor');
     await open(page, S.url);
-    await nextStep(page, 'Passed quality check — mark Completed', 'Completed');
+    await flowStep(page, 'Ready for collection', { status: 'Ready for Collection' });
+    await expect(page.locator('[data-testid="flow-step"][data-key="invoice"]')).toHaveAttribute('data-state', 'current');
 
     // Front Desk, the supervisor, the technician, the store keeper and security: no Ready to invoice.
     for (const role of ['front-desk', 'workshop-supervisor', 'technician', 'store-keeper', 'security'] as const) {
@@ -166,29 +173,20 @@ test.describe.serial('the Job Card and QuickBooks', () => {
     await open(page, S.url);
     await expect(page.getByTestId('quickbooks-panel')).toHaveCount(0);
     await expect(page.locator('main')).not.toContainText('INV-9001');
-    await expectStatus(page, 'Completed');
+    await expectStatus(page, 'Ready for Collection');
   });
 
-  test('ready for collection, Front Desk closes it (no Owner step), the vehicle is checked out and leaves through the gate; no money step', async ({ page }) => {
+  test('invoiced: Front Desk records the collection in one step (no Owner step), and the vehicle leaves through the gate; no money step', async ({ page }) => {
     test.setTimeout(240_000);
-    await as(page, 'workshop-supervisor');
-    await open(page, S.url);
-    await nextStep(page, 'Mark Ready for Collection', 'Ready for Collection');
-    await expect(page.getByText(/collect the balance/i)).toHaveCount(0);
-    // The supervisor may still ask for the close; Front Desk closes it.
-    await page.getByRole('button', { name: 'Request close' }).click();
-    await expect(page.getByText('Close requested — Front Desk or the Owner closes it.')).toBeVisible();
     await as(page, 'front-desk');
     await open(page, S.url);
-    await page.locator('#close-at-desk').getByRole('button', { name: 'Close Job Card' }).click();
-    await expectStatus(page, 'Closed');
-    // Recorded as an approved close (the supervisor's request is settled by it).
-    expect(await db().closeRequest.count({ where: { jobCardId: S.id, status: 'APPROVED' } })).toBe(1);
+    await expect(page.getByText(/collect the balance/i)).toHaveCount(0);
+    // The QuickBooks invoice number is on: no reason is asked.
+    const collect = page.getByTestId('flow-collect');
+    await expect(collect.locator('input[name="reason"]')).toHaveCount(0);
+    await flowStep(page, 'Collected and closed', { collectedBy: 'Ada Customer (driver)', status: 'Checked Out' });
+    await expect(page.getByTestId('flow-closed')).toContainText('Collected by Ada Customer (driver)');
     expect(await db().closeRequest.count({ where: { jobCardId: S.id, status: 'PENDING' } })).toBe(0);
-    await open(page, S.url);
-    const checkout = jcForm(page, 'Check out vehicle');
-    await checkout.getByRole('button', { name: 'Check out vehicle' }).click();
-    await expect(statusPanel(page).locator('span').first()).toHaveText('Checked Out', { timeout: 30_000 });
     await expect(page.locator('main')).not.toContainText(AMOUNT);
     await as(page, 'security');
     await page.goto(`/security/vehicles?q=${encodeURIComponent(S.plate)}`);
@@ -317,58 +315,39 @@ test('old money records stay in the database and never show (hide, do not destro
 /**
  * Front Desk runs the whole job, even with the Workshop Supervisor and
  * Technician roles switched on: every step that is theirs asks Front Desk
- * for a short reason and is recorded as done on their behalf.
+ * for a short reason and is recorded as done on their behalf. Nobody else
+ * signs in.
  */
 test('Front Desk does every step on behalf of the supervisor and technician, with reasons in the history', async ({ page }) => {
   test.setTimeout(300_000);
   const tech = who('technician');
+  const sup = who('workshop-supervisor');
   await as(page, 'front-desk');
   const plate = (await freshVehicle('FDC')).plate;
   const url = await openJobCard(page, { plate, complaint: 'Car pulls to the left' });
   const id = url.split('/').pop()!;
-  const behalf = (form: ReturnType<Page['locator']>, reason: string) => form.getByTestId('on-behalf-reason').fill(reason);
+  // No approval and nothing to accept: the desk writes their names on the Job Card.
+  await expect(page.locator('#review-approval')).toHaveCount(0);
+  await expect(page.locator('#technician-response')).toHaveCount(0);
+  await setJobPeople(page, { supervisor: sup, technician: tech });
+  await expect(page.getByTestId('job-people').locator('select[name="technicianId"]')).toHaveValue(/.+/);
 
-  // Approve for the supervisor: the reason is asked.
-  const review = page.locator('#review-approval');
-  await behalf(review.locator('form').filter({ has: page.getByRole('button', { name: 'Approve' }) }), 'supervisor at the dealer today');
-  await review.getByRole('button', { name: 'Approve' }).click();
-  await expect(review).toHaveCount(0);
-
-  // Assign the technician for the supervisor.
-  const assign = page.locator('form').filter({ has: page.locator('select[name="technicianId"]') });
-  const value = await assign.locator('select[name="technicianId"] option', { hasText: tech.name }).first().getAttribute('value');
-  await assign.locator('select[name="technicianId"]').selectOption(value!);
-  await behalf(assign, 'supervisor away');
-  await assign.getByRole('button', { name: 'Assign' }).click();
-  await expect(page.getByText(`Currently: ${tech.name}`)).toBeVisible();
-
-  // Accept for the technician, who has not logged in.
-  const answer = page.locator('#technician-response');
-  await behalf(answer.locator('form').first(), 'told me by phone');
-  await answer.getByRole('button', { name: 'Accept' }).click();
-  await expect(answer).toHaveCount(0);
-
-  // Every status step, each with its reason.
-  const step = async (button: string, status: string) => {
-    const form = statusPanel(page).locator('form').filter({ has: page.getByRole('button', { name: button }) });
-    await behalf(form, `covering: ${button}`);
-    await nextStep(page, button, status);
-  };
-  await step('Start the work', 'In Progress');
-  await step('Work done — send to quality check', 'Quality Check');
-  await step('Passed quality check — mark Completed', 'Completed');
-  await step('Mark Ready for Collection', 'Ready for Collection');
-  // A step with no reason is refused by the browser (required field) and never reaches the server.
-  await page.locator('#close-at-desk').getByRole('button', { name: 'Close Job Card' }).click();
-  await expectStatus(page, 'Closed');
-  await open(page, url);
-  await jcForm(page, 'Check out vehicle').getByRole('button', { name: 'Check out vehicle' }).click();
-  await expect(statusPanel(page).locator('span').first()).toHaveText('Checked Out', { timeout: 30_000 });
+  await skipInspection(page, 'customer in a hurry');
+  // Each step of theirs asks for a reason naming whose step it is.
+  await expect(page.getByTestId('job-flow').getByText(`Reason (you are doing this for ${tech.name})`)).toBeVisible();
+  await flowStep(page, 'Start the work', { reason: 'technician on another job', status: 'In Progress' });
+  await flowStep(page, 'Waiting for parts', { reason: 'covering: parts', status: 'Awaiting Parts' });
+  await flowStep(page, 'Parts arrived: carry on with the work', { reason: 'covering: parts arrived', status: 'In Progress' });
+  await expect(page.getByTestId('job-flow').getByText(`Reason (you are doing this for ${sup.name})`)).toBeVisible();
+  await flowStep(page, 'Ready for collection', { reason: 'supervisor at the dealer today', status: 'Ready for Collection' });
+  // Collected before Accounts' QuickBooks invoice number: the desk says why.
+  await flowStep(page, 'Collected and closed', { collectedBy: 'Ada Customer (driver)', reason: 'fleet customer, invoiced monthly', status: 'Checked Out' });
 
   // The history says who did it, for whom, and why.
   const audit = await db().auditLog.findMany({ where: { entityType: 'JobCard', entityId: id }, select: { action: true, metadata: true } });
   const covered = audit.filter((a) => a.metadata && typeof a.metadata === 'object' && 'onBehalf' in (a.metadata as object));
-  expect(covered.map((a) => a.action)).toEqual(expect.arrayContaining(['job_card.approved', 'job_card.technician_assigned', 'assignment.accepted', 'job_card.status_updated']));
+  expect(covered.map((a) => a.action)).toEqual(expect.arrayContaining(['job_card.status_updated', 'job_card.collected_before_invoice']));
+  expect(audit.map((a) => a.action)).toEqual(expect.arrayContaining(['job_card.people_set', 'vehicle_inspection.skipped']));
   await open(page, url);
   // The history shows the latest entries first; open it all.
   const more = page.getByText(/Show all \d+ entries/);
@@ -376,6 +355,7 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
   await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Technician');
   await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Workshop Supervisor');
   await expect(page.locator('main')).toContainText('supervisor at the dealer today');
+  await expect(page.locator('main')).toContainText('fleet customer, invoiced monthly');
 
   // A technician who logs in sees only their own jobs.
   await as(page, 'front-desk');
@@ -388,3 +368,24 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
   await expect(page.locator('main')).not.toContainText(otherNumber);
 });
 
+
+/** Staff with no login can be put on a job (as on the paper job card); their steps need no reason and nobody is emailed. */
+test('a technician with no login: picked from the staff list, steps taken at the desk with no reason asked', async ({ page }) => {
+  test.setTimeout(240_000);
+  const prisma = db();
+  const owner = await prisma.user.findUniqueOrThrow({ where: { email: who('owner').email }, select: { organisationId: true, branchId: true } });
+  const name = `Musa Workshop ${uniq()}`;
+  await prisma.user.create({ data: { fullName: name, email: `nologin-${uniq().replace(/[^a-z0-9]/gi, '')}@staff.invalid`, organisationId: owner.organisationId, branchId: owner.branchId, accountType: 'EMPLOYEE', isActive: true } });
+  await as(page, 'front-desk');
+  const url = await openJobCard(page, { plate: (await freshVehicle('NLG')).plate, complaint: 'Oil change' });
+  const id = url.split('/').pop()!;
+  const people = page.getByTestId('job-people');
+  await people.locator('summary').click();
+  await expect(people.locator('select[name="technicianId"] option', { hasText: `${name}` })).toContainText('(no login)');
+  await setJobPeople(page, { technician: { ...who('technician'), name } });
+  await skipInspection(page);
+  await expect(page.getByTestId('job-flow').locator('input[name="reason"]')).toHaveCount(0);
+  await flowStep(page, 'Start the work', { status: 'In Progress' });
+  const row = await prisma.auditLog.findFirst({ where: { entityType: 'JobCard', entityId: id, action: 'job_card.status_updated' }, orderBy: { createdAt: 'desc' }, select: { metadata: true } });
+  expect(JSON.stringify(row?.metadata ?? {})).toContain('Recorded at the desk (no login)');
+});

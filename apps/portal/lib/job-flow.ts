@@ -128,7 +128,9 @@ export function lagosYmdOf(d: Date): string {
 }
 
 /** Which date a "from/to" range on the Job Cards list reads. */
-export const DATE_FIELDS = { checked_in: 'createdAt', collected: 'checkedOutAt', ready: 'readyForCollectionAt' } as const;
+export const DATE_FIELDS = { checked_in: 'createdAt', collected: 'checkedOutAt', ready: 'readyForCollectionAt', completed: 'completedAt', closed: 'closedAt' } as const;
+/** How each date filter reads on the list. */
+export const DATE_LABELS: Record<keyof typeof DATE_FIELDS, string> = { checked_in: 'Checked in', collected: 'Collected', ready: 'Ready for collection', completed: 'Work completed', closed: 'Closed' };
 export type DateField = keyof typeof DATE_FIELDS;
 export const isDateField = (v: unknown): v is DateField => typeof v === 'string' && v in DATE_FIELDS;
 

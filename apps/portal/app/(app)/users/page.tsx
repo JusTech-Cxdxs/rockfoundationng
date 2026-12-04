@@ -32,12 +32,13 @@ function NoticeBox({ n }: { n: Notice }) {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
+/** A count that opens the list it counts (the same filter). */
+function Stat({ label, value, tone, href }: { label: string; value: number; tone?: string; href: string }) {
   return (
-    <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] px-4 py-3">
+    <Link href={href} className="ejo-lift block rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] px-4 py-3 hover:border-[var(--ejo-primary)]/40" data-testid="staff-count">
       <p className="text-2xl font-bold" style={{ color: tone ?? 'var(--ejo-text)' }}>{value}</p>
       <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--ejo-text-muted)]">{label}</p>
-    </div>
+    </Link>
   );
 }
 
@@ -90,10 +91,10 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       {notice ? <NoticeBox n={notice} /> : null}
 
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="People" value={counts.total} />
-        <Stat label="Active" value={counts.active} tone="var(--ejo-success-text)" />
-        <Stat label="Switched off" value={counts.off} tone={counts.off ? 'var(--ejo-text-muted)' : undefined} />
-        <Stat label="Without employee ID" value={counts.withoutId} tone={counts.withoutId ? 'var(--ejo-warning-text)' : undefined} />
+        <Stat label="People" value={counts.total} href="/users" />
+        <Stat label="Active" value={counts.active} tone="var(--ejo-success-text)" href="/users?show=active" />
+        <Stat label="Switched off" value={counts.off} tone={counts.off ? 'var(--ejo-text-muted)' : undefined} href="/users?show=off" />
+        <Stat label="Without employee ID" value={counts.withoutId} tone={counts.withoutId ? 'var(--ejo-warning-text)' : undefined} href="/users?show=noid" />
       </div>
 
       {/* Find people */}
@@ -104,7 +105,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         </div>
         <div><label className={labelCls} htmlFor="show">Status</label>
           <select id="show" name="show" defaultValue={sp.show ?? ''} className={field}>
-            <option value="">Everyone</option><option value="active">Active</option><option value="off">Switched off</option>
+            <option value="">Everyone</option><option value="active">Active</option><option value="off">Switched off</option><option value="noid">Without employee ID</option>
           </select>
         </div>
         {placement.branchLocked || !EDITION.multiBranch ? null : (

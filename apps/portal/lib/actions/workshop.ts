@@ -19,7 +19,7 @@ import { allows, authorize, authorizeOnJobCard, getPrincipal, canSeeRecord, inMy
 import { cleanEmail, cleanName, cleanPhone, cleanPrimaryAddress, normaliseTags } from '@/lib/crm';
 import { sendCustomerAccessEmail } from '@/lib/customer-access';
 import { withdrawOpenSourcing } from '@/lib/sourcing-lifecycle';
-import { jobCardActive, jobCardInside } from '@/lib/custody';
+import { jobCardInside } from '@/lib/custody';
 
 
 import { bankDetailsFor } from '@/lib/workshop-core';
@@ -2383,7 +2383,8 @@ export async function getWorkshopDashboardCounts() {
   // reach (a branch-scoped person counts their branch).
   const reach = await jobCardReach();
   const [activeJobCards, totalCustomers, totalVehicles, inWorkshop] = await Promise.all([
-    prisma.jobCard.count({ where: { ...reach, ...jobCardActive() } }),
+    // "In the workshop": exactly the Job Cards list's stage filter, which the tile opens.
+    prisma.jobCard.count({ where: { AND: [reach, stageWhere('open') as Prisma.JobCardWhereInput] } }),
     prisma.customer.count({ where: await orgWhere() }),
     prisma.customerVehicle.count({ where: { customer: await orgWhere() } }),
     prisma.jobCard.count({ where: { ...reach, ...jobCardInside() } }),

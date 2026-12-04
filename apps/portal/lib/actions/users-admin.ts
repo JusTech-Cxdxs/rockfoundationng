@@ -67,7 +67,8 @@ export async function listUsersForAdmin(q?: string, filters: UserFilters = {}): 
   // Everyone this administrator manages (the platform team is invisible to organisations).
   // People in the Recycle bin are not listed (they are restored from the bin).
   const scope = { deletedAt: null, ...(organisationId ? { organisationId } : {}), ...(branchOnly ? { branchId: branchOnly } : {}), ...(p.isSuperAdmin ? {} : { NOT: { roles: { some: { role: { isSuperAdmin: true } } } } }) };
-  const status = filters.status === 'active' ? { isActive: true } : filters.status === 'off' ? { isActive: false } : {};
+  // "noid": the people counted under "Without employee ID" (the same rule), so the count opens exactly them.
+  const status = filters.status === 'active' ? { isActive: true } : filters.status === 'off' ? { isActive: false } : filters.status === 'noid' ? { AND: [missingEmployeeIdWhere()] } : {};
   // A branch asked for, or the branch lens (headquarters looking at one branch).
   const wanted = filters.branchId || p.lensBranchId || '';
   const branch = wanted && !branchOnly ? { branchId: wanted.slice(0, 40) } : {};
