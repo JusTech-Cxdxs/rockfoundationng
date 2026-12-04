@@ -6,7 +6,7 @@
  * data. Server-only.
  */
 import { asData } from '@ejo/enyo';
-import { draftResult, type StaffTool, type StaffCtx } from '../types';
+import { draftResult, type StaffTool } from '../types';
 import { briefMyRecentMail, getMessageForCompose, getMyMailDigest, listMyMail, myWritingExamples } from '@/lib/actions/mail';
 import { composeHref, parseAddressList, replySubject } from '@/lib/mail/rules';
 import { formatLagos, plural } from '@/lib/reminders-rules';
@@ -14,7 +14,7 @@ import { formatLagos, plural } from '@/lib/reminders-rules';
 type Gate = { ok: true } | { ok: false; refused?: boolean; message: string };
 
 /** Mailbox connected, consent given, and Enyo for email on. */
-async function gate(ctx: StaffCtx): Promise<Gate & { unread?: number }> {
+async function gate(): Promise<Gate & { unread?: number }> {
   const d = await getMyMailDigest();
   if (!d.connected) return { ok: false, message: 'This person has not connected a work mailbox. They can connect it at /mail/connect.' };
   if (!d.aiAvailable) return { ok: false, refused: true, message: 'Enyo for email is switched off for this organisation, so their email cannot be read. They can still open it at /mail.' };
@@ -36,8 +36,8 @@ export const mailTools: StaffTool[] = [
     status: 'Looking at your mail…',
     description: "The person's own work email at a glance, briefed by Enyo: unread count, what needs them today, and the latest messages each with a one-line summary, category and link. Use for \"anything important in my email?\", \"what's in my inbox\", \"summarise my mail\", \"brief me on my emails\". Group the answer by what needs action first.",
     parameters: { type: 'object', properties: { days: { type: 'integer', minimum: 1, maximum: 14, description: 'How many days of mail to cover (default 3).' } }, additionalProperties: false },
-    run: async (args, ctx) => {
-      const g = await gate(ctx);
+    run: async (args) => {
+      const g = await gate();
       if (!g.ok) return g;
       // Brief what has not been briefed yet (a few at a time, within the answer's time).
       await briefMyRecentMail({ limit: 4, budgetMs: 10_000, from: 'enyo' }).catch(() => null);
@@ -77,8 +77,8 @@ export const mailTools: StaffTool[] = [
       required: ['query'],
       additionalProperties: false,
     },
-    run: async (args, ctx) => {
-      const g = await gate(ctx);
+    run: async (args) => {
+      const g = await gate();
       if (!g.ok) return g;
       const { items } = await listMyMail({ q: String(args.query), view: args.unread_only === true ? 'unread' : 'inbox' });
       const top = items.slice(0, 8);
@@ -101,8 +101,8 @@ export const mailTools: StaffTool[] = [
     status: 'Looking at how you usually write…',
     description: "The person's own past emails most like the one they want now (from emails they sent from the portal, kept with their consent): how they greet, sign off, lay out and phrase things. Call it BEFORE draft_mail_reply and write the draft in the same voice and layout — never copy facts, names, dates or amounts from the examples.",
     parameters: { type: 'object', properties: { about: { type: 'string', minLength: 2, maxLength: 300, description: 'What the new email is about, in a few words.' } }, required: ['about'], additionalProperties: false },
-    run: async (args, ctx) => {
-      const g = await gate(ctx);
+    run: async (args) => {
+      const g = await gate();
       if (!g.ok) return g;
       const rows = await myWritingExamples(String(args.about ?? '')).catch(() => []);
       if (!rows.length) return { ok: true, data: { examples: [], note: 'No examples yet (they build up as the person sends email from the portal with Enyo allowed to read their mail). Write politely and briefly.' } };
@@ -126,8 +126,8 @@ export const mailTools: StaffTool[] = [
       required: ['body'],
       additionalProperties: false,
     },
-    run: async (args, ctx) => {
-      const g = await gate(ctx);
+    run: async (args) => {
+      const g = await gate();
       if (!g.ok) return g;
       const body = String(args.body ?? '').trim();
       const id = messageIdFrom(args.message);

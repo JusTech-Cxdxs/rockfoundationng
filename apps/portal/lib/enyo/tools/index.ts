@@ -34,6 +34,7 @@ import { integrityTools } from './integrity';
 import { organisationTools } from './organisation';
 import { leadershipTools } from './leadership';
 import { peopleTools } from './people';
+import { withoutMoney } from '../../money-off';
 
 export function staffTools(): StaffTool[] {
   const all: StaffTool[] = [
@@ -55,7 +56,8 @@ export function staffTools(): StaffTool[] {
     ...(webLookupEnabled() ? [webLookupTool<StaffCtx>()] : []),
   ];
   // Only the modules switched on, with the wording that fits.
-  return all.filter((t) => toolOn(t.name)).map((t) => ({ ...t, description: editionDescription(t.name, t.description) }));
+  // Operations-only edition: whatever a tool returns, no amount reaches the model (lib/money-off.ts).
+  return all.filter((t) => toolOn(t.name)).map((t) => ({ ...t, description: editionDescription(t.name, t.description), run: async (args: Parameters<typeof t.run>[0], ctx: Parameters<typeof t.run>[1]) => withoutMoney(await t.run(args, ctx)) }));
 }
 
 /**

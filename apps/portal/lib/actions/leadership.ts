@@ -9,6 +9,7 @@ import { schemaHealth } from '@/lib/schema-health';
 import { enyoReady } from '@/lib/enyo/settings';
 import type { SchemaVerdict } from '@/lib/schema-health-core';
 import { moduleIsOn } from '@/lib/modules';
+import { isOffPermission } from '@/lib/edition';
 
 /**
  * The two overview panels on the dashboard for the people who run the
@@ -178,5 +179,6 @@ export async function overviewsFor(): Promise<{ leadership: boolean; it: boolean
   // Headquarters only: a branch manager keeps the branch dashboard (no branch-comparison panels).
   const orgWide = (k: 'analytics.business.view' | 'audit.view') => p.isSuperAdmin || scopeFor(p, k) === 'ALL';
   const [audit, users] = await Promise.all([allows('audit.view'), allows('admin.users.manage')]);
-  return { leadership: orgWide('analytics.business.view'), it: audit && users && orgWide('audit.view') };
+  // Revenue, collections and profit are switched off with Money in this edition (lib/edition.ts).
+  return { leadership: !isOffPermission('analytics.business.view') && orgWide('analytics.business.view'), it: audit && users && orgWide('audit.view') };
 }

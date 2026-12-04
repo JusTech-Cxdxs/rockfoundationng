@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { as, expectHealthy, expectNoUrlError, readStock, uniq, visitHealthy, waitOutcome } from './helpers';
 import { jcForm, pickSearchable, reveal } from './workflows';
+import { STORE_ON, STORE_OFF } from './edition';
+
+test.skip(!STORE_ON, STORE_OFF);
 
 /**
  * The Store's own day: a new category and part type, a new part in the

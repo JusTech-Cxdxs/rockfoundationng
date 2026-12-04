@@ -1,4 +1,5 @@
 import { portalBaseUrl } from '@/lib/portal-url';
+import { guardModule } from '@/lib/authz/server';
 import { notFound } from 'next/navigation';
 import { getInvoice } from '@/lib/actions/invoices';
 import { billToName, invoiceDate, invoiceLines, paidTowards } from '@/lib/invoices';
@@ -34,6 +35,7 @@ function Field({ label, value, sub }: { label: string; value: string; sub?: (str
  * and "Balance due" show the payments as they are today.
  */
 export default async function PrintInvoicePage({ params }: { params: Promise<{ id: string }> }) {
+  await guardModule('money', '/print/invoices');
   const { id } = await params;
   const inv = await getInvoice(id);
   if (!inv) notFound();

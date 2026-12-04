@@ -14,9 +14,11 @@ const ROUND_TRIP: readonly string[] = ROUND_TRIP_ENTITIES;
 import { IMPORT_STEPS, bytesText, importStatus } from '@/lib/data-exchange/status';
 
 import { Icon, SectionCard, StatusChip } from '@/components/ui';
+import { financeOn } from '@/lib/modules';
 
 const nf = (n: number) => n.toLocaleString('en-NG');
-const naira = (n: number) => `₦${n.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+// Operations-only edition: no amount is shown (finance is in QuickBooks).
+const naira = (n: number) => (financeOn() ? `₦${n.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '(amount kept in QuickBooks)');
 const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-NG', { dateStyle: 'medium' });
 const qf = (n: number) => n.toLocaleString('en-NG', { maximumFractionDigits: 3 });
 const btn = 'inline-flex items-center gap-2 rounded-[var(--ejo-radius-md)] px-4 py-2 text-sm font-medium disabled:opacity-50';

@@ -1,3 +1,4 @@
+import { prisma } from '@ejo/database';
 import { jobCardVisible, guardAnyPage, can, allows } from '@/lib/authz/server';
 import { PAYMENT_METHOD_LABEL } from '@/lib/money/rules';
 import { JobCardPhotos } from '@/components/JobCardPhotos';
@@ -51,7 +52,9 @@ import { IdempotencyKey } from '@/components/IdempotencyKey';
 import { PageTitle, StatusChip } from '@/components/ui';
 import { CustomerLink } from '@/components/CustomerLink';
 import { RefineTextButton } from '@/components/enyo/RefineTextButton';
-import { moduleIsOn } from '@/lib/modules';
+import { financeOn, moduleIsOn } from '@/lib/modules';
+import { addPartNeededFormAction, removePartNeededFormAction, setQuickbooksNumbersFormAction } from '@/lib/actions/job-card-ops';
+import { quantityText } from '@/lib/job-card-ops-core';
 import { getVehicleInspection } from '@/lib/actions/vehicle-inspection';
 import { serviceJobCardCycle } from '@/lib/vehicle-service-cycle';
 import { JobTypeBadge } from '@/components/JobTypeBadge';
@@ -65,6 +68,8 @@ import { customerLinks } from '@/lib/customer-links-core';
 
 // The Store is switched in Settings: with it off, parts requests are hidden.
 const STORE_ON = moduleIsOn('inventory');
+/** Operations-only edition (lib/modules.ts): no estimate, invoice, payment or amount on a Job Card. */
+const FINANCE_ON = financeOn();
 
 
 const STATUS_LABEL: Record<string, string> = {
@@ -299,8 +304,8 @@ function formatNaira(value: unknown): string {
 
 /** One plain line: what is happening at this stage. */
 const STAGE_HINT: Record<string, string> = {
-  CHECKED_IN: 'Vehicle received — the estimate is being prepared.',
-  AWAITING_CUSTOMER_APPROVAL: 'Estimate sent — waiting on the customer’s approval (and their deposit, when one applies).',
+  CHECKED_IN: FINANCE_ON ? 'Vehicle received — the estimate is being prepared.' : 'Vehicle received — the technician lists the parts needed and starts the work.',
+  AWAITING_CUSTOMER_APPROVAL: FINANCE_ON ? 'Estimate sent — waiting on the customer’s approval (and their deposit, when one applies).' : 'Waiting to start the work.',
   IN_PROGRESS: 'Work is under way.',
   AWAITING_PARTS: 'Work paused — waiting on parts.',
   QUALITY_CHECK: 'Work done — being checked (inspection and road test) before sign-off.',
@@ -313,6 +318,9 @@ const STAGE_HINT: Record<string, string> = {
 
 /** Button wording for each forward step. */
 const NEXT_STEP_LABEL: Record<string, string> = {
+  // Operations only (no estimate in EJO): the work starts straight from check-in.
+  'CHECKED_IN>IN_PROGRESS': 'Start the work',
+  'AWAITING_CUSTOMER_APPROVAL>IN_PROGRESS': 'Start the work',
   'IN_PROGRESS>AWAITING_PARTS': 'Pause — waiting on parts',
   'IN_PROGRESS>QUALITY_CHECK': 'Work done — send to quality check',
   'AWAITING_PARTS>IN_PROGRESS': 'Parts arrived — resume work',
@@ -491,6 +499,16 @@ export default async function JobCardDetailPage({
   // A quick car wash (lib/workshop/car-wash.ts): from the wash to completed, then checked out once paid.
   const quickWash = jobCard.jobType === 'CAR_WASH' && estimate?.customerApprovedVia === 'COUNTER';
   const canFrontDesk = isCancelled || quickWash ? (await can('workshop.job_card.create', { branchId: jobCard.branchId })).allowed : false;
+  // Operations-only edition: the links to QuickBooks (lib/actions/job-card-ops.ts).
+  const jobRecord = { branchId: jobCard.branchId, assigneeIds: [jobCard.supervisorId, jobCard.assignedTechnicianId], ownerIds: [jobCard.createdById] };
+  const [qbDecision, partsEditDecision, partsViewDecision] = await Promise.all([
+    can('workshop.quickbooks_ref.manage', jobRecord), can('workshop.parts_needed.edit', jobRecord), can('workshop.parts_needed.view', jobRecord),
+  ]);
+  const mayQuickbooks = qbDecision.allowed;
+  const mayEditParts = partsEditDecision.allowed && !['CLOSED', 'CHECKED_OUT', 'CANCELLED'].includes(jobCard.status);
+  const mayViewParts = partsEditDecision.allowed || partsViewDecision.allowed;
+  const partsNeeded = mayViewParts ? await prisma.jobCardPartNeed.findMany({ where: { jobCardId: jobCard.id }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, quantity: true, note: true, createdAt: true } }) : [];
+  const quickbooks = mayQuickbooks ? await prisma.jobCard.findUnique({ where: { id: jobCard.id }, select: { quickbooksEstimateNo: true, quickbooksInvoiceNo: true, quickbooksUpdatedAt: true } }) : null;
   const washSteps = quickWash && (canFrontDesk || isApprover || isAssignedTechnician || isEligibleManager) ? carWashNextStatuses(jobCard.status) : [];
   const withWash = (xs: string[]) => [...new Set([...washSteps, ...xs])];
   const nextSteps = isCancelled
@@ -562,6 +580,11 @@ export default async function JobCardDetailPage({
           <FormFeedbackBanner kind="success" message="Outside cost saved." />
         </div>
       ) : null}
+      {status === 'quickbooks_saved' || status === 'part_added' || status === 'part_removed' ? (
+        <div className="mb-6 max-w-xl">
+          <FormFeedbackBanner kind="success" message={status === 'quickbooks_saved' ? 'QuickBooks numbers saved.' : status === 'part_added' ? 'Part added to the list.' : 'Part taken off the list.'} />
+        </div>
+      ) : null}
       {status === 'job_card_created' ? (
         <div className="mt-4">
           <FormFeedbackBanner kind="success" message="Job Card successfully created." />
@@ -578,7 +601,7 @@ export default async function JobCardDetailPage({
       ) : null}
       <div className="ejo-hero relative mt-3 mb-6 flex flex-wrap items-center gap-3 overflow-hidden rounded-[var(--ejo-radius-xl)] border border-[var(--ejo-border)] p-4 sm:p-5">
         <div className="ejo-orb pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-[var(--ejo-primary)]/15 blur-3xl" aria-hidden="true" />
-        <PageTitle icon="clipboard" className="relative mr-1">{jobCard.jobNumber}</PageTitle>
+        <PageTitle icon="clipboard" className="relative mr-1"><span className="sr-only">Job Card no. </span>{jobCard.jobNumber}</PageTitle>
         <JobTypeBadge jobType={jobCard.jobType} className="relative text-xs" />
         <StatusChip status={jobCard.status} label={STATUS_LABEL[jobCard.status]} />
         <StatusChip tone={jobCard.approvalStatus === 'APPROVED' ? 'success' : jobCard.approvalStatus === 'REJECTED' ? 'error' : 'warning'} className="max-w-full whitespace-normal">
@@ -588,7 +611,7 @@ export default async function JobCardDetailPage({
               ? `Rejected — ${jobCard.rejectionReason}`
               : 'Awaiting Supervisor Approval'}
         </StatusChip>
-        {payments.length > 0 || jobCard.status === 'AWAITING_CUSTOMER_APPROVAL' ? (
+        {FINANCE_ON && (payments.length > 0 || jobCard.status === 'AWAITING_CUSTOMER_APPROVAL') ? (
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${PAYMENT_STATUS_COLOR[paymentStatus]}`}>
             {PAYMENT_STATUS_LABEL[paymentStatus]}
           </span>
@@ -841,7 +864,7 @@ export default async function JobCardDetailPage({
 
           <JobCardPhotos jobCardId={jobCard.id} photos={photoData.photos} canAdd={photoData.canAdd} myUserId={viewerId} />
 
-          {outsideCosts ? <OutsideCostsCard jobCardId={jobCard.id} rows={outsideCosts} /> : null}
+          {FINANCE_ON && outsideCosts ? <OutsideCostsCard jobCardId={jobCard.id} rows={outsideCosts} /> : null}
 
           {/* The check-in inspection: one per Job Card, started, skipped or completed on its own page. */}
           <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6" data-testid="job-card-inspection">
@@ -881,6 +904,80 @@ export default async function JobCardDetailPage({
             </div>
           </div>
 
+          {mayQuickbooks && quickbooks ? (
+            <div id="operations-links" className="scroll-mt-20 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6" data-testid="quickbooks-panel">
+              <h2 className="text-sm font-semibold text-[var(--ejo-text)]">QuickBooks</h2>
+              <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
+                The estimate and the invoice for this job are written in QuickBooks. Type <span className="font-mono font-semibold text-[var(--ejo-text)]">{jobCard.jobNumber}</span> in their Memo field, then put their QuickBooks numbers here.
+              </p>
+              <form action={setQuickbooksNumbersFormAction} className="mt-4 grid gap-3 sm:grid-cols-2">
+                <input type="hidden" name="jobCardId" value={jobCard.id} />
+                <div>
+                  <label htmlFor="qb-estimate-no" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">QuickBooks estimate no.</label>
+                  <input id="qb-estimate-no" name="quickbooksEstimateNo" maxLength={40} defaultValue={quickbooks.quickbooksEstimateNo ?? ''} placeholder="e.g. 1042" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
+                </div>
+                <div>
+                  <label htmlFor="qb-invoice-no" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">QuickBooks invoice no.</label>
+                  <input id="qb-invoice-no" name="quickbooksInvoiceNo" maxLength={40} defaultValue={quickbooks.quickbooksInvoiceNo ?? ''} placeholder="e.g. 2057" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
+                </div>
+                <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
+                  <SubmitButton label="Save QuickBooks numbers" pendingLabel="Saving…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-medium text-white" />
+                  {quickbooks.quickbooksUpdatedAt ? <span className="text-xs text-[var(--ejo-text-muted)]">Last changed {formatDateTime(quickbooks.quickbooksUpdatedAt)}</span> : null}
+                </div>
+              </form>
+            </div>
+          ) : null}
+
+          {mayViewParts ? (
+            <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6" data-testid="parts-needed-panel">
+              <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Parts needed</h2>
+              <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
+                {mayEditParts ? 'List what this job needs. No prices: Accounts writes the estimate in QuickBooks from this list.' : 'Listed by the technician or the advisor. Prices and stock are kept in QuickBooks.'}
+              </p>
+              {partsNeeded.length ? (
+                <ul className="mt-3 divide-y divide-[var(--ejo-border)] rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)]">
+                  {partsNeeded.map((p) => (
+                    <li key={p.id} className="flex flex-wrap items-start justify-between gap-2 px-3 py-2 text-sm">
+                      <div className="min-w-0">
+                        <span className="font-medium text-[var(--ejo-text)]">{p.name}</span>
+                        <span className="ml-2 text-[var(--ejo-text-muted)]">× {quantityText(p.quantity)}</span>
+                        {p.note ? <span className="block text-xs text-[var(--ejo-text-muted)]">{p.note}</span> : null}
+                      </div>
+                      {mayEditParts ? (
+                        <form action={removePartNeededFormAction}>
+                          <input type="hidden" name="jobCardId" value={jobCard.id} />
+                          <input type="hidden" name="partNeedId" value={p.id} />
+                          <SubmitButton label="Remove" pendingLabel="…" className="rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-2 py-1 text-xs text-[var(--ejo-text-muted)]" />
+                        </form>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-3 text-sm text-[var(--ejo-text-muted)]">No parts listed yet.</p>
+              )}
+              {mayEditParts ? (
+                <form action={addPartNeededFormAction} className="mt-4 grid gap-2 sm:grid-cols-[minmax(0,2fr)_6rem_minmax(0,2fr)_auto] sm:items-end">
+                  <input type="hidden" name="jobCardId" value={jobCard.id} />
+                  <div>
+                    <label htmlFor="part-need-name" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Part</label>
+                    <input id="part-need-name" name="name" required minLength={2} maxLength={120} placeholder="e.g. Front brake pads" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
+                  </div>
+                  <div>
+                    <label htmlFor="part-need-qty" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Quantity</label>
+                    <input id="part-need-qty" name="quantity" type="number" min="0.01" step="0.01" max="9999" defaultValue="1" required className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
+                  </div>
+                  <div>
+                    <label htmlFor="part-need-note" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Note (optional)</label>
+                    <input id="part-need-note" name="note" maxLength={300} placeholder="e.g. genuine Toyota" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
+                  </div>
+                  <SubmitButton label="Add part" pendingLabel="Adding…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-medium text-white" />
+                </form>
+              ) : null}
+            </div>
+          ) : null}
+
+          {FINANCE_ON ? (
           <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6">
             <div className="flex items-center justify-between">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Estimate</h2>
@@ -1299,10 +1396,11 @@ export default async function JobCardDetailPage({
               </div>
             ) : null}
           </div>
+          ) : null}
 
-          {billing ? <JobCardBillingPanel jobCardId={jobCard.id} billing={billing} /> : null}
+          {FINANCE_ON && billing ? <JobCardBillingPanel jobCardId={jobCard.id} billing={billing} /> : null}
 
-          {invoice || (invoiceable && mayInvoice) ? (
+          {FINANCE_ON && (invoice || (invoiceable && mayInvoice)) ? (
             <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6" data-testid="invoice-panel">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Invoice</h2>
@@ -1339,9 +1437,9 @@ export default async function JobCardDetailPage({
             </div>
           ) : null}
 
-          {invoice && creditNotes ? <CreditNotesPanel jobCardId={jobCard.id} invoiceId={invoice.id} data={creditNotes} /> : null}
+          {FINANCE_ON && invoice && creditNotes ? <CreditNotesPanel jobCardId={jobCard.id} invoiceId={invoice.id} data={creditNotes} /> : null}
 
-          {refunds.length > 0 || ((jobCard.status === 'CANCELLED' || pendingCancellationRequest) && paymentsTotal > 0) || (billing?.overpaid ?? 0) > 0 ? (
+          {FINANCE_ON && (refunds.length > 0 || ((jobCard.status === 'CANCELLED' || pendingCancellationRequest) && paymentsTotal > 0) || (billing?.overpaid ?? 0) > 0) ? (
             <RefundsPanel
               target={{ jobCardId: jobCard.id }}
               paid={paymentsTotal}
@@ -1356,7 +1454,7 @@ export default async function JobCardDetailPage({
           ) : null}
 
           {/* Also once the customer has approved the estimate with nothing paid yet (no deposit asked, or a quick car wash). */}
-          {payments.length > 0 || jobCard.status === 'AWAITING_CUSTOMER_APPROVAL' || (credit?.onCredit && Boolean(invoice)) || (Boolean(estimate?.customerApprovedAt) && estimateTotal > 0 && !isCancelled) ? (
+          {FINANCE_ON && (payments.length > 0 || jobCard.status === 'AWAITING_CUSTOMER_APPROVAL' || (credit?.onCredit && Boolean(invoice)) || (Boolean(estimate?.customerApprovedAt) && estimateTotal > 0 && !isCancelled)) ? (
             <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6">
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Payments</h2>
@@ -1463,7 +1561,7 @@ export default async function JobCardDetailPage({
             </div>
           ) : null}
 
-          {sourcingNeeds.isEligibleToSource && sourcingNeeds.needsStoreParts ? (
+          {STORE_ON && FINANCE_ON && sourcingNeeds.isEligibleToSource && sourcingNeeds.needsStoreParts ? (
             <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Sourcing</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">

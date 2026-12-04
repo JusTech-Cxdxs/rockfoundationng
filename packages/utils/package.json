@@ -12,7 +12,8 @@
     "./whatsapp-cloud": "./src/whatsapp-cloud.ts",
     "./whatsapp-templates": "./src/whatsapp-templates.ts",
     "./appointments": "./src/appointments.ts",
-    "./fleet-report": "./src/fleet-report.ts"
+    "./fleet-report": "./src/fleet-report.ts",
+    "./edition": "./src/edition.ts"
   },
   "typesVersions": {
     "*": {
@@ -36,6 +37,9 @@
       ],
       "fleet-report": [
         "src/fleet-report.ts"
+      ],
+      "edition": [
+        "src/edition.ts"
       ]
     }
   }

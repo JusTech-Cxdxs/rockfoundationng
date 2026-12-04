@@ -1,4 +1,5 @@
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
+import { guardModule } from '@/lib/authz/server';
 import { guardAnyPage } from '@/lib/authz/server';
 import { listPartRequestSlips } from '@/lib/actions/sourcing';
 import { getStoreBranchId } from '@/lib/actions/store';
@@ -33,6 +34,7 @@ export default async function PartsRequestsPage({
 }: {
   searchParams: Promise<{ q?: string }>;
 }) {
+  await guardModule('inventory', '/workshop/parts-requests');
   await guardAnyPage(['workshop.view'], '/workshop');
   const { q } = await searchParams;
   const branchId = await getStoreBranchId();

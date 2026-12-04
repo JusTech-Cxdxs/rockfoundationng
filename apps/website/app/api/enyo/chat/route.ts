@@ -13,9 +13,16 @@
  * CUSTOMER assistant (that customer's own records only); anyone else is the
  * PUBLIC assistant (organisation information and hand-over only), known by a
  * random `enyo_visitor` cookie.
+ *
+ * Finance off (operations-only edition, @ejo/utils/edition): the customer
+ * assistant has no estimate, payment or balance tool, a plain question about
+ * money is answered from the records (the workshop sends estimates and
+ * invoices directly), and the instructions forbid quoting any amount or
+ * offering to approve an estimate or take a payment.
  */
 import { NextResponse, type NextRequest } from 'next/server';
 import { prisma, setAuditActor } from '@ejo/database';
+import { financeInEdition } from '@ejo/utils/edition';
 import { buildSystemPrompt, encodeEvent, lagosNow, llmErrorMessage, routeModel, runAgent, SSE_HEADERS, trimHistory, webLookupEnabled, webLookupTool, type EnyoEvent } from '@ejo/enyo';
 import { currentCustomer, type SignedInCustomer } from '@/lib/customer-portal/session';
 import { clientIp } from '@/lib/customer-audit';
@@ -29,7 +36,7 @@ import { customerCounts, history, ipHash, ownConversation, publicCounts, startCo
 import { isPlainId, isVisitorKey, MESSAGE_MAX, newVisitorKey, originAllowed, rateVerdict, readLimits, VISITOR_COOKIE, VISITOR_COOKIE_DAYS } from '@/lib/enyo/rules';
 import type { WebCtx, WebMode } from '@/lib/enyo/types';
 import { loadCompanyInfo } from '@/lib/enyo/company';
-import { busyAnswer, cleanHistory, quickAnswer, type QuickInfo } from '@/lib/enyo/quick-core';
+import { busyAnswer, cleanHistory, financeOffAnswer, quickAnswer, type QuickInfo } from '@/lib/enyo/quick-core';
 import type { AgentResult } from '@ejo/enyo';
 
 export const runtime = 'nodejs';
@@ -159,8 +166,15 @@ export async function POST(req: NextRequest) {
 
     const org = await prisma.organisation.findUnique({ where: { id: organisationId }, select: { name: true } });
     const organisationName = org?.name ?? 'the organisation';
+    const finance = financeInEdition();
     const extra = [
-      'Figures: quote the "text" form of an amount exactly as the tool gives it (for example ₦12,500.00).',
+      ...(finance
+        ? ['Figures: quote the "text" form of an amount exactly as the tool gives it (for example ₦12,500.00).']
+        : [
+          'Money is not part of this portal: the workshop keeps estimates, invoices, payments and balances itself and sends the estimate and the invoice to the customer directly.',
+          'Never state a price, cost, estimate, invoice total, balance, deposit, payment, refund or any other amount of money, even if the person gives one or asks you to work one out, and never give bank details.',
+          'Never offer to show or approve an estimate, to take or record a payment, or to explain how to pay. If asked, say kindly that the workshop sends the estimate and the invoice separately and that their branch can answer any question about them, and offer the branch\'s phone numbers from the organisation information tool.',
+        ]),
       'Links: tool results give paths such as /customer-portal/dashboard/services/jc/…; link to them with Markdown. Never link anywhere else.',
       ...(mode === 'PUBLIC'
         ? [`Before using the handover tool, collect the visitor's name and a phone number or email, then say: "${CONSENT_LINE}" and ask if that is fine.`]
@@ -175,6 +189,7 @@ export async function POST(req: NextRequest) {
       personName: who.customer ? firstName(who.customer.fullName) : undefined,
       now: lagosNow(),
       extra,
+      finance,
     });
 
     const encoder = new TextEncoder();
@@ -206,6 +221,9 @@ export async function POST(req: NextRequest) {
             const id = await storeAgentResult(conversation.id, plain, Date.now() - started);
             emit({ type: 'done', messageId: id });
           };
+          // Finance off: a plain question about money gets the same answer from the records, for customers and visitors alike.
+          const money = !finance ? financeOffAnswer(message, await info()) : null;
+          if (money) { await answerFromRecords(money, 'records'); return; }
           const quick = mode === 'PUBLIC' ? quickAnswer(message, await info()) : null;
           if (quick) { await answerFromRecords(quick, 'records'); return; }
           const ctx: WebCtx = {

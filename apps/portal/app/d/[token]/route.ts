@@ -1,4 +1,5 @@
 import { type NextRequest } from 'next/server';
+import { moduleIsOn } from '@/lib/modules';
 import { openDocumentLink } from '@/lib/document-links';
 import { documentPdf } from '@/lib/document-pdfs';
 import { createHitLimiter, documentRefusalHtml, hashDocumentToken, isDocumentToken } from '@/lib/document-links-core';
@@ -41,6 +42,8 @@ function clientAddress(request: NextRequest): string {
 }
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ token: string }> }): Promise<Response> {
+  // Operations-only edition (lib/modules.ts): finance and stock are in QuickBooks; nothing to serve.
+  if (!moduleIsOn('money')) return refusal();
   const { token } = await params;
   if (perAddress(`a:${clientAddress(request)}`)) return refusal(429);
   if (!isDocumentToken(token)) return refusal();

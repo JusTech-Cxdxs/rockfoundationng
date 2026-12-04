@@ -2,6 +2,7 @@ import { LoadingLink } from '@/components/LoadingLink';
 import type { VehicleIntelligence } from '@/lib/vehicle-intelligence';
 import { formatDateOnly } from '@/lib/utils/format-date';
 import { pluralize } from '@/lib/utils/pluralize';
+import { financeOn } from '@/lib/modules';
 
 const naira = (n: number) => `₦${n.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const card = 'rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5';
@@ -34,9 +35,9 @@ export function VehicleIntelligenceCard({ vi }: { vi: VehicleIntelligence }) {
           <h3 className="text-sm font-semibold text-[var(--ejo-text)]">At a glance</h3>
           <dl className="mt-2 space-y-1 text-sm">
             <div className="flex justify-between gap-2"><dt className="text-[var(--ejo-text-muted)]">Visits</dt><dd>{d.visits}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="text-[var(--ejo-text-muted)]">Customer spend (approved)</dt><dd>{naira(d.customerSpend)}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="text-[var(--ejo-text-muted)]">Covered (warranty, goodwill, internal)</dt><dd className="text-[var(--ejo-success)]">{naira(d.coveredValue)}</dd></div>
-            <div className="flex justify-between gap-2"><dt className="text-[var(--ejo-text-muted)]">Outstanding</dt><dd className={d.outstanding > 0 ? 'text-[var(--ejo-error)]' : ''}>{naira(d.outstanding)}</dd></div>
+            {financeOn() ? <div className="flex justify-between gap-2"><dt className="text-[var(--ejo-text-muted)]">Customer spend (approved)</dt><dd>{naira(d.customerSpend)}</dd></div> : null}
+            {financeOn() ? <div className="flex justify-between gap-2"><dt className="text-[var(--ejo-text-muted)]">Covered (warranty, goodwill, internal)</dt><dd className="text-[var(--ejo-success)]">{naira(d.coveredValue)}</dd></div> : null}
+            {financeOn() ? <div className="flex justify-between gap-2"><dt className="text-[var(--ejo-text-muted)]">Outstanding</dt><dd className={d.outstanding > 0 ? 'text-[var(--ejo-error)]' : ''}>{naira(d.outstanding)}</dd></div> : null}
             <div className="flex justify-between gap-2"><dt className="text-[var(--ejo-text-muted)]">Km recorded</dt><dd>{d.kmRecorded === null ? '—' : `${d.kmRecorded.toLocaleString('en-NG')} km`}</dd></div>
             <div className="flex justify-between gap-2"><dt className="text-[var(--ejo-text-muted)]">Pace</dt><dd>{d.kmPerDay === null ? 'needs 2 readings' : `${d.kmPerDay.toLocaleString('en-NG')} km a day`}</dd></div>
           </dl>

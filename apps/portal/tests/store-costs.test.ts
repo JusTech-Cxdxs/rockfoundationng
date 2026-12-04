@@ -24,7 +24,10 @@ test('every cost column in an export is left out for people who may not see cost
   assert.ok(costColumns.length >= 5, 'the cost columns are found');
   for (const l of costColumns) assert.match(l, /needs: STORE_COST_PERMISSIONS/, l.trim());
   // The file is written with only the columns the downloader may see.
-  assert.match(read('lib/exports/download-server.ts'), /c\.kind\.columns\.filter\(\(_, i\) => allowed\[i\]\)/);
+  // (In the operations-only edition every money column is dropped first: editionColumns.)
+  const dl = read('lib/exports/download-server.ts');
+  assert.match(dl, /const shown = editionColumns\(c\.kind\.columns\);/);
+  assert.match(dl, /shown\.filter\(\(_, i\) => allowed\[i\]\)/);
 });
 
 test('a goods receipt is open to the Store Keeper, its costs are not', () => {

@@ -60,7 +60,8 @@ test('support action items belong to Front Desk (customer care), not to the work
 test('only headquarters gets the overviews; a manager keeps the branch dashboard', () => {
   const lead = read('lib/actions/leadership.ts');
   assert.match(lead, /scopeFor\(p, k\) === 'ALL'/);
-  assert.match(lead, /leadership: orgWide\('analytics\.business\.view'\)/);
+  // The leadership overview carries business figures: never while Money is out of the edition.
+  assert.match(lead, /leadership: !isOffPermission\('analytics\.business\.view'\) && orgWide\('analytics\.business\.view'\)/);
   const dash = read('app/(app)/dashboard/page.tsx');
   assert.match(dash, /overviews\.leadership \?/);
   assert.match(dash, /overviews\.it \?/);
@@ -95,11 +96,15 @@ test('Enyo offers only the tools a question needs, so "hi" fits the free model t
   assert.ok(hi.names.includes('daily_brief') && hi.names.includes('my_pending'));
   assert.equal(hi.web, false);
   assert.ok(selectToolNames('who is the store keeper').names.includes('staff_directory'));
-  assert.ok(selectToolNames('brief me on Ota Workshop').names.includes('branch_briefing'));
+  // Branch figures and takings are money tools: offered only while Money is in the edition.
+  const allOn = () => true;
+  assert.ok(selectToolNames('brief me on Ota Workshop', '', 16, allOn).names.includes('branch_briefing'));
+  const moneyOff = (k: string) => k !== 'money';
+  for (const t of ['branch_briefing', 'business_summary', 'takings_summary']) assert.ok(!selectToolNames('brief me on revenue and takings at Ota Workshop', '', 16, moneyOff).names.includes(t), `${t} off without Money`);
   assert.ok(selectToolNames('explain error 1914370005').names.includes('explain_error'));
   assert.ok(selectToolNames('has my PRS been approved?').names.includes('my_pending'));
   // A follow-up keeps the previous question's tools.
-  assert.ok(selectToolNames('and last month?', 'what was revenue this month').names.includes('business_summary'));
+  assert.ok(selectToolNames('and last month?', 'what was revenue this month', 16, allOn).names.includes('business_summary'));
   assert.ok(selectToolNames('x'.repeat(10), '', 16).names.length <= 16);
   assert.ok(slimToolNames('brief me').length <= 9);
   // Every selectable name is a real tool (a typo would silently drop it).

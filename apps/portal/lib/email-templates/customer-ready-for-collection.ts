@@ -1,5 +1,6 @@
 import { renderEmailLayout, html, greeting, para, details, highlight, callout } from './layout';
 import { ordinal } from '../utils/ordinal';
+import { financeInEdition } from '@ejo/utils/edition';
 
 export type CustomerReadyForCollectionEmailOptions = {
   customerName: string;
@@ -27,7 +28,7 @@ export function renderCustomerReadyForCollectionEmail(o: CustomerReadyForCollect
       ['Vehicle', o.vehicleDescription],
       ['Reminder', reminder],
     ])}
-    ${para('Please make sure any balance is paid before collection, and bring a form of identification. If someone else is collecting for you, let the branch know beforehand.', 'small')}`;
+    ${para(financeInEdition() ? 'Please make sure any balance is paid before collection, and bring a form of identification. If someone else is collecting for you, let the branch know beforehand.' : 'Please bring a form of identification. If someone else is collecting for you, let the branch know beforehand.', 'small')}`;
   return renderEmailLayout({
     previewText: `Your ${o.vehicleDescription} is ready. Please collect it by ${o.dueDate}.`,
     companyName: o.companyName,

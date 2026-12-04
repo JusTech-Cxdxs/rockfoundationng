@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { financeInEdition } from '@ejo/utils/edition';
 import { requireCustomer } from '@/lib/customer-portal/session';
 import { loadServices, loadVehicles, nextServiceFor, outstanding } from '@/lib/customer-portal/data';
 import { loadNotices } from '@/lib/customer-portal/notifications';
@@ -22,9 +23,14 @@ const LAGOS_YM = (d: Date) => new Intl.DateTimeFormat('en-CA', { year: 'numeric'
  * Overview — what needs the customer's attention first, then their live
  * jobs with progress, a little analytics and the latest notifications.
  * Every figure comes from this customer's own records only.
+ *
+ * Finance off (operations-only edition): nothing about estimates, balances,
+ * payments, deposits or refunds — no "to pay" button, no money tiles or
+ * payments chart. Visits, vehicles, turnaround, bookings and progress stay.
  */
 export default async function CustomerOverviewPage() {
   const me = await requireCustomer();
+  const finance = financeInEdition();
   const [items, vehicles, notices, bookings] = await Promise.all([
     loadServices(me.id),
     loadVehicles(me.id),
@@ -37,7 +43,9 @@ export default async function CustomerOverviewPage() {
   const attention: Attention[] = [];
   for (const i of items) {
     const ref = `${i.number} · ${i.vehicle.label}${i.vehicle.plate ? ` (${i.vehicle.plate})` : ''}`;
-    if (i.awaitingApproval) {
+    if (!finance) {
+      // No estimate or balance items in this edition.
+    } else if (i.awaitingApproval) {
       attention.push({
         key: `${i.id}-approve`, rank: 1, icon: 'receipt', tone: 'attention', href: i.href, cta: 'Review estimate',
         title: 'Your estimate is ready for approval',
@@ -57,16 +65,18 @@ export default async function CustomerOverviewPage() {
         key: `${i.id}-ready`, rank: 2, icon: 'parking', tone: gentle ? 'attention' : 'success', href: i.href, cta: 'Collection details',
         title: days === 0 ? `${i.vehicle.label} is ready for collection` : `${i.vehicle.label} has been ready for ${days} day${days === 1 ? '' : 's'}`,
         text: gentle
-          ? `${ref}. Please collect it${i.collectBy ? ` by ${fmtDate(i.collectBy)}` : ' soon'} — after that, storage charges may apply.${outstanding(i) > 0 ? ` Balance to settle: ${naira(outstanding(i))}.` : ''}`
-          : `${ref}. Come and pick it up whenever suits you${i.collectBy ? ` — before ${fmtDate(i.collectBy)}` : ''}.${outstanding(i) > 0 ? ` Balance to settle: ${naira(outstanding(i))}.` : ''}`,
+          ? `${ref}. Please collect it${i.collectBy ? ` by ${fmtDate(i.collectBy)}` : ' soon'} — after that, storage charges may apply.${finance && outstanding(i) > 0 ? ` Balance to settle: ${naira(outstanding(i))}.` : ''}`
+          : `${ref}. Come and pick it up whenever suits you${i.collectBy ? ` — before ${fmtDate(i.collectBy)}` : ''}.${finance && outstanding(i) > 0 ? ` Balance to settle: ${naira(outstanding(i))}.` : ''}`,
       });
     }
     if (i.phase === 'cancelled' && i.cancelledAt && now.getTime() - i.cancelledAt.getTime() < 45 * DAY_MS) {
-      const refundOutstanding = i.money.paid > 0 && i.money.refunded < i.money.paid;
+      const refundOutstanding = finance && i.money.paid > 0 && i.money.refunded < i.money.paid;
       attention.push({
         key: `${i.id}-cancelled`, rank: 4, icon: refundOutstanding ? 'refund' : 'ban', tone: 'danger', href: i.href, cta: 'View details',
         title: `${i.number} was cancelled`,
-        text: refundOutstanding
+        text: !finance
+          ? `${ref}.${i.inCustody ? ' Your vehicle is still with us — please arrange to collect it.' : ''}`
+          : refundOutstanding
           ? `You paid ${naira(i.money.paid)}${i.money.refunded > 0 ? ` and ${naira(i.money.refunded)} has been refunded so far` : ''}. Our team will contact you about your refund.`
           : i.money.refunded > 0 ? `Your refund of ${naira(i.money.refunded)} has been recorded.` : `${ref}.${i.inCustody ? ' Your vehicle is still with us — please arrange to collect it.' : ''}`,
       });
@@ -111,10 +121,13 @@ export default async function CustomerOverviewPage() {
   const avgTurnaround = turnarounds.length ? turnarounds.reduce((s, d) => s + d, 0) / turnarounds.length : null;
   const active = items.filter((i) => i.phase === 'active');
   const inCustody = items.filter((i) => i.inCustody).length;
-  const totalOwed = items.reduce((s, i) => s + outstanding(i), 0);
+  const totalOwed = finance ? items.reduce((s, i) => s + outstanding(i), 0) : 0;
 
   const tiles: { label: string; value: number; format: 'naira' | 'number' | 'days'; suffix?: string; icon: IconName; hint: string }[] = [
-    { label: `Spent in ${year}`, value: Math.max(0, spentThisYear), format: 'naira', icon: 'wallet', hint: 'Payments less refunds' },
+    // Finance off: the visits in progress instead of money spent.
+    finance
+      ? { label: `Spent in ${year}`, value: Math.max(0, spentThisYear), format: 'naira', icon: 'wallet', hint: 'Payments less refunds' }
+      : { label: 'In progress', value: active.length, format: 'number', icon: 'route', hint: active.length ? 'Visits not yet collected' : 'Nothing in the workshop right now' },
     { label: `Visits in ${year}`, value: visitsThisYear, format: 'number', icon: 'wrench', hint: 'Job Cards and services' },
     { label: 'Vehicles', value: vehicles.length, format: 'number', icon: 'car', hint: inCustody ? `${inCustody} with us now` : 'None with us right now' },
     { label: 'Average turnaround', value: avgTurnaround ?? 0, format: 'days', suffix: avgTurnaround === null ? undefined : ' days', icon: 'clock', hint: avgTurnaround === null ? 'Shown after your first visit' : 'Check-in to ready' },
@@ -140,7 +153,7 @@ export default async function CustomerOverviewPage() {
             <Link href="/customer-portal/dashboard/services" className="inline-flex items-center gap-2 rounded-full bg-[var(--ejo-primary)] px-4 py-2 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95"><Icon name="wrench" size={15} /> My services</Link>
             <Link href="/book" className="inline-flex items-center gap-2 rounded-full border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-4 py-2 text-sm font-semibold text-[var(--ejo-text)]"><Icon name="calendar" size={15} /> Book a visit</Link>
             {me.customerType === 'ORGANIZATION' ? <Link href="/customer-portal/dashboard/fleet-report" data-testid="fleet-report-link" className="inline-flex items-center gap-2 rounded-full border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-4 py-2 text-sm font-semibold text-[var(--ejo-text)]"><Icon name="chart" size={15} /> Fleet report</Link> : null}
-            {totalOwed > 0 ? <Link href="/customer-portal/dashboard/payments" className="inline-flex items-center gap-2 rounded-full border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-4 py-2 text-sm font-semibold text-[var(--ejo-text)]"><Icon name="wallet" size={15} /> {naira(totalOwed)} to pay</Link> : null}
+            {finance && totalOwed > 0 ? <Link href="/customer-portal/dashboard/payments" className="inline-flex items-center gap-2 rounded-full border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-4 py-2 text-sm font-semibold text-[var(--ejo-text)]"><Icon name="wallet" size={15} /> {naira(totalOwed)} to pay</Link> : null}
           </div>
         </div>
       </section>
@@ -172,7 +185,7 @@ export default async function CustomerOverviewPage() {
             <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-[var(--ejo-success)]/12 text-[var(--ejo-success)]"><Icon name="checkCircle" size={19} /></span>
             <div>
               <p className="text-sm font-semibold text-[var(--ejo-text)]">You’re all set</p>
-              <p className="text-sm text-[var(--ejo-text-muted)]">No approvals, payments or collections waiting on you.</p>
+              <p className="text-sm text-[var(--ejo-text-muted)]">{finance ? 'No approvals, payments or collections waiting on you.' : 'No collections or services waiting on you.'}</p>
             </div>
           </Card>
         )}
@@ -207,6 +220,7 @@ export default async function CustomerOverviewPage() {
             </Card>
           ))}
         </div>
+        {finance ? (
         <Card className="mt-3 p-5" delay={200}>
           <div className="mb-4 flex flex-wrap items-baseline justify-between gap-2">
             <p className="text-sm font-semibold text-[var(--ejo-text)]">Payments, last 6 months</p>
@@ -214,6 +228,7 @@ export default async function CustomerOverviewPage() {
           </div>
           <MonthlyBars data={months} label="Payments per month" />
         </Card>
+        ) : null}
       </section>
 
       {/* Latest notifications */}
@@ -233,7 +248,7 @@ export default async function CustomerOverviewPage() {
             ))}
           </Card>
         ) : (
-          <EmptyState icon="bell" title="No updates yet" text="Estimates, payments and progress on your vehicle will appear here." />
+          <EmptyState icon="bell" title="No updates yet" text={finance ? 'Estimates, payments and progress on your vehicle will appear here.' : 'Progress on your vehicle and notices from your branch will appear here.'} />
         )}
       </section>
     </div>

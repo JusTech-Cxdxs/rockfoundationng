@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
+import { moduleIsOn } from '@/lib/modules';
 import { authorize, myOrganisationId } from '@/lib/authz/server';
 import { requireUser } from '@/lib/actions/workshop';
 import { statementPdfFor } from '@/lib/money/statements-server';
 
 /** A customer's statement of account as a PDF (front desk, Accounts, the Owner), inside their organisation only. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  // Operations-only edition (lib/modules.ts): finance and stock are in QuickBooks; nothing to serve.
+  if (!moduleIsOn('money')) return new NextResponse('Not found', { status: 404 });
   const { id } = await params;
   let organisationId: string | null = null;
   try {

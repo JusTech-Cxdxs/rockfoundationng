@@ -14,7 +14,7 @@ import { scopeFor } from '@/lib/authz/catalogue';
 import { getDashboardNotifications, type DashboardNotification } from './dashboard';
 import { securityActionLabel, securityActionDetail } from '@/lib/security-labels';
 import {
-  entityTypesForRoles, recordUrl, areaOf, HIDDEN_ACTIONS, describeApiEntry, BROADCAST_CATEGORIES, DURATIONS,
+  entityTypesForRoles, recordUrl, areaOf, HIDDEN_ACTIONS_IN_EDITION, describeApiEntry, BROADCAST_CATEGORIES, DURATIONS,
   broadcastEnd, durationLabel, broadcastState, reaches, isCustomerAudience, type BroadcastState,
 } from '@/lib/notification-rules';
 import { deliverDueBroadcastEmails } from '@/lib/broadcast-delivery';
@@ -87,7 +87,7 @@ export async function getActivityFeed(opts: { unreadOnly?: boolean; take?: numbe
     // Only this organisation's events (the platform team sees every organisation).
     ...(m.isMaster ? {} : { organisationId: m.organisationId ?? '__no_organisation__' }),
     createdAt: { gte: since },
-    action: { notIn: HIDDEN_ACTIONS },
+    action: { notIn: HIDDEN_ACTIONS_IN_EDITION },
     // Not the low-level data journal, and not failed API attempts.
     NOT: [{ entityType: { startsWith: 'db:' } }, { action: { endsWith: '.failed' } }, ...(privateHelp.length ? [{ entityType: 'SupportTicket', entityId: { in: privateHelp } }] : [])],
     OR: [{ userId: null }, { userId: { not: m.id } }],

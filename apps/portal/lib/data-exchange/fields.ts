@@ -323,10 +323,13 @@ export const ENTITY_KEYS = Object.keys(ENTITIES) as EntityKey[];
 /**
  * The module each kind of record loads into, for the kinds that belong to a
  * module this edition can switch off (lib/modules.ts): the Store's
- * suppliers, parts and opening stock. Kinds not listed are always on.
+ * suppliers, parts and opening stock, and Money's invoice history. Kinds not
+ * listed are always on.
  */
 const ENTITY_MODULE: Partial<Record<EntityKey, string>> = {
   suppliers: 'inventory', parts: 'inventory', stock: 'inventory',
+  // Invoice history is money: kept in QuickBooks in the operations-only edition.
+  invoices: 'money',
 };
 
 /** Whether a kind of record can be imported in this edition (its module is switched on). */

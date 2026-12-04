@@ -1,10 +1,13 @@
 import { NextResponse } from 'next/server';
+import { moduleIsOn } from '@/lib/modules';
 import { allows, myOrganisationId, seeJobCard } from '@/lib/authz/server';
 import { requireUser } from '@/lib/actions/workshop';
 import { creditNotePdfFor } from '@/lib/money/statements-server';
 
 /** An approved credit note as a PDF, for staff who handle the Job Card's money and may open it. */
 export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
+  // Operations-only edition (lib/modules.ts): finance and stock are in QuickBooks; nothing to serve.
+  if (!moduleIsOn('money')) return new NextResponse('Not found', { status: 404 });
   const { id } = await params;
   try {
     await requireUser();

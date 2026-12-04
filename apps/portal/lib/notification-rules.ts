@@ -1,5 +1,6 @@
 import { dayKind, lagosYmd } from '@/lib/nigeria-calendar';
 import { moduleIsOn } from '@/lib/modules';
+import { financeInEdition } from '@ejo/utils/edition';
 
 /**
  * Notification rules — plain functions shared by the server, the pages and
@@ -50,6 +51,28 @@ export const HIDDEN_ACTIONS = [
   'access.denied',
   'integrity.alert_raised', 'integrity.alert_reviewed', 'integrity.scan',
 ];
+
+/**
+ * Activity of Money and the parts store: never news while those modules are
+ * switched off (the operations-only edition keeps finance and stock in
+ * QuickBooks), so no amount reaches anyone's bell from older records.
+ */
+export const MONEY_AND_STORE_ACTIONS = [
+  'counter_sale.made', 'credit.closed_over_limit', 'credit_note.requested', 'credit_note.approved', 'credit_note.declined',
+  'estimate.approval_link_sent', 'estimate.approved', 'estimate.customer_approved', 'estimate.customer_notified', 'estimate.discount_approved',
+  'estimate.line_item_added', 'estimate.line_item_removed', 'estimate.line_item_updated', 'estimate.manager_approved', 'estimate.returned_for_changes',
+  'estimate.store_matching_completed', 'estimate.store_matching_requested', 'estimate.submitted', 'estimate_line.store_matched',
+  'goods_receipt.line_cost_updated', 'goods_receipt.recorded', 'goods_receipt.updated', 'invoice.emailed', 'invoice.issued',
+  'part.alternative_units_updated', 'part.created', 'part.fitment_added', 'part.fitment_removed', 'part.fitment_updated', 'part.selling_price_set',
+  'part.stock_levels_set', 'part.target_margin_set', 'part.updated', 'part_category.created', 'part_request_slip.hod_approved', 'part_request_slip.rejected',
+  'part_request_slip.released', 'part_request_slip.requested', 'part_request_slip.store_approved', 'part_type.created',
+  'payment.approved', 'payment.recorded', 'pricing_alert.dismissed', 'quickbooks.export_created', 'quickbooks.export_downloaded',
+  'quickbooks.online_connected', 'quickbooks.online_disconnected', 'quickbooks.online_sent', 'refund.completed', 'refund.recorded',
+  'stock_count.approved', 'stock_count.recorded', 'stock_count.rejected',
+];
+
+/** The actions never shown as news in this edition. */
+export const HIDDEN_ACTIONS_IN_EDITION: string[] = financeInEdition() ? HIDDEN_ACTIONS : [...HIDDEN_ACTIONS, ...MONEY_AND_STORE_ACTIONS];
 
 export function entityTypesForRoles(slugs: string[]): string[] | 'ALL' {
   if (slugs.some((s) => ALL_ACTIVITY_ROLES.includes(s))) return 'ALL';

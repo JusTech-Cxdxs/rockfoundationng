@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { financeInEdition } from '@ejo/utils/edition';
 import Link from 'next/link';
 import { prisma } from '@ejo/database';
 import { siteOrganisation } from '@/lib/enyo/settings';
@@ -36,7 +37,7 @@ export default async function SupportPage() {
 
       <div className="mt-10 grid gap-4 sm:grid-cols-3">
         <div className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-semibold text-slate-900">Chat now</h2><p className="mt-1 text-sm text-slate-600">Our assistant answers straight away, day and night, and hands you to a person when you ask. Use the chat button at the bottom of the page.</p></div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-semibold text-slate-900">Your customer portal</h2><p className="mt-1 text-sm text-slate-600">See your vehicles, estimates, payments and requests, and reply to our team.</p><Link href="/customer-portal" className="mt-3 inline-flex text-sm font-semibold text-[var(--ejo-primary-dark)] underline">Open the portal</Link></div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-semibold text-slate-900">Your customer portal</h2><p className="mt-1 text-sm text-slate-600">{financeInEdition() ? 'See your vehicles, estimates, payments and requests, and reply to our team.' : 'See your vehicles, follow every job and your requests, and reply to our team.'}</p><Link href="/customer-portal" className="mt-3 inline-flex text-sm font-semibold text-[var(--ejo-primary-dark)] underline">Open the portal</Link></div>
         <div className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-semibold text-slate-900">Opening hours</h2>
           <ul className="mt-1 space-y-0.5 text-sm text-slate-600">{[1, 2, 3, 4, 5, 6, 7].map((d) => <li key={d} className="flex justify-between gap-3"><span>{DAY[d]}</span><span>{hours[String(d)] ? `${hours[String(d)]![0]}–${hours[String(d)]![1]}` : 'Closed'}</span></li>)}</ul>
         </div>

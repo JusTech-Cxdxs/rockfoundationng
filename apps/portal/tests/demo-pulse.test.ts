@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { PULSE_AGE_OUT_DAYS, PULSE_MODEL, dayRandom, happenedAt, lagosAt, nextWorkingDay, pulseDay, pulseDayId, pulseEnabled, weekdayOf } from '../lib/demo/pulse-core';
+import { PULSE_AGE_OUT_DAYS, PULSE_MODEL, PULSE_OPERATIONS_OPEN, PULSE_TICKETS, dayRandom, happenedAt, highestQuickbooksNo, lagosAt, nextWorkingDay, pulseDay, pulseDayId, pulseEnabled, pulseOperationsStep, pulseTickets, weekdayOf } from '../lib/demo/pulse-core';
 
 const ROOT = join(__dirname, '..', '..', '..', '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -87,4 +87,39 @@ test('the console is the platform team’s only: every action checks the platfor
   assert.match(src, /const refusal = await demoMarkRefusal\(prisma, org\); if \(refusal\) return fail\(refusal\)/);
   assert.match(src, /if \(org\.slug === REAL_ORG_SLUG\) return fail\(/);
   assert.match(read('apps/portal/app/(app)/settings/page.tsx'), /p\.isSuperAdmin \? await getDemoConsoleState\(\) : null/);
+});
+
+test('operations only (finance off): an earlier pulse Job Card takes one step a day from the work starting to collection, never an estimate step; a week-old check-in is closed off', () => {
+  const step = (status: string, ageDays = 1, technicianAssigned = true) => pulseOperationsStep({ status, ageDays, technicianAssigned });
+  assert.equal(step('CHECKED_IN'), 'start');
+  assert.equal(step('CHECKED_IN', 1, false), null, 'nobody to start it');
+  assert.equal(step('CHECKED_IN', PULSE_AGE_OUT_DAYS), 'cancel');
+  assert.deepEqual(['IN_PROGRESS', 'QUALITY_CHECK', 'COMPLETED', 'READY_FOR_COLLECTION'].map((s) => step(s, 30)), ['quality-check', 'complete', 'ready', 'collect'], 'later steps never age out');
+  for (const s of ['AWAITING_CUSTOMER_APPROVAL', 'AWAITING_PARTS', 'CLOSED', 'CHECKED_OUT', 'CANCELLED']) assert.equal(step(s), null, `${s}: left alone`);
+  assert.deepEqual([...PULSE_OPERATIONS_OPEN], ['CHECKED_IN', 'IN_PROGRESS', 'QUALITY_CHECK', 'COMPLETED', 'READY_FOR_COLLECTION']);
+  // The QuickBooks sequences continue from the highest number in use.
+  assert.equal(highestQuickbooksNo(['EST-1042', 'EST-1007', null, 'INV-3000', 'EST-12a', 'Q-99'], 'EST', 1000), 1042);
+  assert.equal(highestQuickbooksNo([], 'INV', 2000), 2000);
+  // The requests customers send speak of no estimate, invoice or price with finance off.
+  assert.equal(pulseTickets(true), PULSE_TICKETS);
+  assert.equal(pulseTickets(false).length, PULSE_TICKETS.length);
+  for (const t of pulseTickets(false)) assert.doesNotMatch(`${t.subject} ${t.summary}`, /estimate|invoice|price|₦|pay/i);
+});
+
+test('the pulse follows the edition switch: with finance off it writes the parts lines and QuickBooks numbers, each step a compare-and-set on the status, every record listed for the reset', () => {
+  const src = read('apps/portal/lib/demo/pulse.ts');
+  assert.match(src, /const finance = financeOn\(\);/);
+  assert.match(src, /for \(const j of finance \? oldJobs : \[\]\)/, 'the estimate steps only with finance on');
+  for (const [from, to] of [['CHECKED_IN', 'IN_PROGRESS'], ['IN_PROGRESS', 'QUALITY_CHECK'], ['QUALITY_CHECK', 'COMPLETED'], ['COMPLETED', 'READY_FOR_COLLECTION'], ['READY_FOR_COLLECTION', 'CHECKED_OUT']]) {
+    assert.match(src, new RegExp(`where: \\{ id: j\\.id, status: '${from}' \\}, data: \\{\\s*status: '${to}'`), `${from} → ${to} is a compare-and-set`);
+  }
+  assert.match(src, /reg\('JobCardPartNeed', randomUUID\(\)\)/);
+  assert.match(src, /reg\('CloseRequest', randomUUID\(\)\)/);
+  assert.match(src, /reg\('VehicleGateExit', randomUUID\(\)\)/);
+  const ops = src.slice(src.indexOf('// ── Finance off: one step a day'), src.indexOf('// ── Support ──'));
+  assert.ok(ops.length > 500);
+  for (const forbidden of ['amount', 'estimate.create', 'tx.estimate', 'total']) assert.ok(!ops.includes(forbidden), `the operations steps never write ${forbidden}`);
+  // The loader removes the parts lines with the Job Cards.
+  const load = read('apps/portal/lib/workshop/demo/load.ts');
+  assert.ok(load.indexOf("'JobCardPartNeed'") > 0 && load.indexOf("'JobCardPartNeed'") < load.indexOf("'JobCard',"));
 });

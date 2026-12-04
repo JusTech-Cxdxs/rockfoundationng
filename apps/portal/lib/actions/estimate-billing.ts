@@ -1,5 +1,6 @@
 'use server';
 
+import { financeOn } from '@/lib/modules';
 import { claimed, lockExisting } from '@/lib/integrity';
 import { prisma } from '@ejo/database';
 import { requireUser } from './workshop';
@@ -19,6 +20,8 @@ const WHO_PAYS_KEY = 'workshop.estimate.final_approve' as const;
 export async function getJobCardBilling(jobCardId: string) {
   await requireUser();
   await seeJobCard(jobCardId, 'getJobCardBilling');
+  // Operations-only edition: amounts stay in QuickBooks and never leave the server.
+  if (!financeOn()) return null;
   const jc = await prisma.jobCard.findUnique({
     where: { id: jobCardId },
     select: {

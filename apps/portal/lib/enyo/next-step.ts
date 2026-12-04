@@ -3,7 +3,7 @@
  * sentence, worked out from the record's own state (the same order of steps
  * the pages enforce). Pure, so it is unit-tested.
  */
-import { moduleIsOn } from '../modules';
+import { financeOn, moduleIsOn } from '../modules';
 
 export type JobState = {
   kind: 'JC';
@@ -30,6 +30,21 @@ export const naira = (n: number) => `₦${r2(n).toLocaleString('en-NG', { minimu
 export function nextStep(s: JobState): string {
   const thing = 'Job Card';
   const done = ['CHECKED_OUT'];
+  // Operations-only edition: no estimate, deposit, invoice or payment in EJO (finance is in QuickBooks).
+  if (!financeOn()) {
+    if (s.status === 'CANCELLED') return 'Cancelled. Front Desk hands the vehicle back.';
+    if (done.includes(s.status)) return 'Finished: the vehicle has left.';
+    if (s.approvalStatus === 'PENDING') return `Waiting for the supervisor to approve the ${thing}.`;
+    if (s.approvalStatus === 'REJECTED') return `The supervisor rejected the ${thing}; Front Desk corrects it or opens a new one.`;
+    if (s.status === 'CLOSED') return 'Closed by the Owner: Front Desk checks the vehicle out to the person collecting it.';
+    if (s.status === 'READY_FOR_COLLECTION') return 'Ready for collection: Front Desk or the supervisor requests the close, and the Owner approves it.';
+    if (s.status === 'COMPLETED') return 'Work completed: the supervisor marks it ready for collection.';
+    if (s.status === 'CHECKED_IN' || s.status === 'AWAITING_CUSTOMER_APPROVAL') {
+      if (!s.hasTechnician) return 'The supervisor assigns a technician.';
+      if (s.technicianAccepted === 'PENDING') return 'Waiting for the technician to accept the job.';
+      return 'The technician or the supervisor lists the parts needed and starts the work.';
+    }
+  }
   if (s.status === 'CANCELLED') return s.paid > 0.004 ? `Cancelled. ${naira(s.paid)} has been paid, so the refund is recorded before the vehicle is handed back.` : 'Cancelled. Front Desk hands the vehicle back.';
   if (done.includes(s.status)) return 'Finished: the vehicle has left.';
   if (s.approvalStatus === 'PENDING') return `Waiting for the supervisor to approve the ${thing}.`;

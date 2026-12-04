@@ -42,8 +42,19 @@ export function findOwnJob<T extends { number: string }>(items: readonly T[], ra
   return items.find((i) => i.number.toUpperCase() === wanted) ?? null;
 }
 
-/** What happens next on a job, in the customer's words. */
-export function nextStepFor(i: { status: string; awaitingApproval: boolean; waitingForCollection: boolean; balance: number | null; estimateReady: boolean }): string {
+/**
+ * What happens next on a job, in the customer's words. `finance` false is the
+ * operations-only edition: nothing about estimates, approvals, balances,
+ * deposits or refunds (the workshop sends the estimate and invoice itself).
+ */
+export function nextStepFor(i: { status: string; awaitingApproval: boolean; waitingForCollection: boolean; balance: number | null; estimateReady: boolean }, finance = true): string {
+  if (!finance) {
+    if (i.status === 'CANCELLED') return 'Nothing more is needed. Your branch will contact you about anything still open.';
+    if (i.status === 'CHECKED_IN' || i.status === 'AWAITING_CUSTOMER_APPROVAL') return 'Nothing is needed from you yet. Our team will contact you about the work before it starts.';
+    if (i.waitingForCollection) return 'Your vehicle is ready. Come and collect it.';
+    if (i.status === 'CHECKED_OUT') return 'Nothing more is needed. Thank you for choosing us.';
+    return 'Nothing is needed from you right now. We will let you know when it is ready.';
+  }
   if (i.status === 'CANCELLED') return 'Nothing more is needed. If you paid anything, the branch will talk to you about a refund.';
   if (i.awaitingApproval) return 'Your estimate is ready. Approve it on your Job Card page, with the link in our email, or by calling us, and we can start (pay the deposit first if one is shown).';
   if (i.waitingForCollection) return (i.balance ?? 0) > 0 ? 'Settle the balance, then come and collect your vehicle.' : 'Your vehicle is ready. Come and collect it.';

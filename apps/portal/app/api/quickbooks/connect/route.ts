@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { moduleIsOn } from '@/lib/modules';
 import { NextResponse } from 'next/server';
 import { authorize } from '@/lib/authz/server';
 import { requireUser } from '@/lib/actions/workshop';
@@ -11,6 +12,8 @@ import { portalBaseUrl } from '@/lib/portal-url';
  * Off (back to Settings with a message) unless the server has the settings.
  */
 export async function GET() {
+  // Operations-only edition (lib/modules.ts): finance and stock are in QuickBooks; nothing to serve.
+  if (!moduleIsOn('money')) return new NextResponse('Not found', { status: 404 });
   const back = (q: string) => NextResponse.redirect(`${portalBaseUrl().replace(/\/$/, '')}/settings/quickbooks?${q}`);
   try {
     await requireUser();

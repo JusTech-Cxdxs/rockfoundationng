@@ -1,4 +1,5 @@
 import { notFound } from 'next/navigation';
+import { financeInEdition } from '@ejo/utils/edition';
 import { prisma } from '@ejo/database';
 import { requireCustomer } from '@/lib/customer-portal/session';
 import { fmtDate, naira, num } from '@/lib/customer-portal/format';
@@ -19,9 +20,14 @@ const PRINT_ONLY_INVOICE = '@media print { body * { visibility: hidden; } #custo
  * save as a PDF. Found by the Job Card id AND the signed-in customer (the
  * invoice's own customer and organisation too): anyone else's is "not
  * found". Every figure is the invoice as issued; staff names never appear.
+ *
+ * Finance off (operations-only edition): there is no invoice in the portal
+ * (the workshop sends it itself), so the address is "not found" for
+ * everyone, before anything is read.
  */
 export default async function CustomerInvoicePage({ params }: { params: Promise<{ id: string }> }) {
   const me = await requireCustomer();
+  if (!financeInEdition()) notFound();
   const { id } = await params;
   if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) notFound();
   const inv = await prisma.invoice.findFirst({

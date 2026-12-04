@@ -1,4 +1,5 @@
 import type { JobCardStatus } from '@ejo/database';
+import { financeOn } from './modules';
 
 /**
  * Which status a Job Card may move to next, for everyone except Master
@@ -8,7 +9,9 @@ import type { JobCardStatus } from '@ejo/database';
  * 1. CHECKED_IN and AWAITING_CUSTOMER_APPROVAL are never offered: notifying
  *    the customer of the approved estimate moves CHECKED_IN →
  *    AWAITING_CUSTOMER_APPROVAL, and the deposit payment moves it on to
- *    IN_PROGRESS.
+ *    IN_PROGRESS. In the operations-only edition (finance off, lib/modules.ts)
+ *    there is no estimate or deposit in EJO: the supervisor or the assigned
+ *    technician starts the work (IN_PROGRESS) straight from either.
  * 2. CLOSED and CANCELLED are never offered: both go through a request that
  *    the Owner approves (CloseRequest / CancellationRequest), enforced in
  *    updateJobCardStatus.
@@ -97,7 +100,10 @@ export function getSelectableJobCardStatuses(
       // Broad on purpose: whoever is at the counter when the customer arrives
       // can check the vehicle out.
       return (canProgress || canSignOff) ? (['CHECKED_OUT'] as JobCardStatus[]) : [];
-    // CHECKED_IN, AWAITING_CUSTOMER_APPROVAL: no direct option (see 1 above).
+    case 'CHECKED_IN':
+    case 'AWAITING_CUSTOMER_APPROVAL':
+      // Finance off: no estimate to wait for; whoever does or oversees the work starts it (see 1 above).
+      return !financeOn() && canProgress ? (['IN_PROGRESS'] as JobCardStatus[]) : [];
     // CANCELLED and CHECKED_OUT are handled outside this file.
     default:
       return [];

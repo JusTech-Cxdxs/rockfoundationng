@@ -11,7 +11,10 @@ import { pluralize, pluralizeWord } from '@/lib/utils/pluralize';
 import { formatDateOnly, formatDateTime } from '@/lib/utils/format-date';
 import { serviceJobCardCycle } from '@/lib/vehicle-service-cycle';
 import { visitDurations } from '@/lib/visit-durations';
-import { moduleIsOn } from '@/lib/modules';
+import { financeOn, moduleIsOn } from '@/lib/modules';
+
+/** Operations-only edition: the collection record carries no line prices, totals, payments or refunds. */
+const FIN = financeOn();
 
 function formatNaira(amount: number): string {
   return `₦${amount.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -185,7 +188,7 @@ export default async function PrintJobCardPage({
         </div>
       ) : null}
 
-      {lineItems.length > 0 ? (
+      {FIN && lineItems.length > 0 ? (
         <table role="presentation" style={{ width: '100%', borderCollapse: 'collapse', marginTop: '20px', fontSize: '12px' }}>
           <thead>
             <tr style={{ borderBottom: '1.5px solid #0F172A', textAlign: 'left' }}>
@@ -248,6 +251,7 @@ export default async function PrintJobCardPage({
         </table>
       ) : null}
 
+      {FIN ? (
       <table role="presentation" style={{ width: '100%', borderCollapse: 'collapse', marginTop: '16px', fontSize: '12px' }}>
         <tbody>
           <tr>
@@ -276,9 +280,10 @@ export default async function PrintJobCardPage({
           ) : null}
         </tbody>
       </table>
+      ) : null}
 
       {/* Customer copy: a clean record of money in and out — no staff names. */}
-      {!isOrgCopy && (jobCard.payments.length > 0 || jobCard.refunds.length > 0) ? (
+      {FIN && !isOrgCopy && (jobCard.payments.length > 0 || jobCard.refunds.length > 0) ? (
         <div style={{ marginTop: '16px' }}>
           <div style={{ fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>PAYMENTS &amp; REFUNDS</div>
           <table role="presentation" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
@@ -305,7 +310,7 @@ export default async function PrintJobCardPage({
         </div>
       ) : null}
 
-      {isOrgCopy && jobCard.payments.length > 0 ? (
+      {FIN && isOrgCopy && jobCard.payments.length > 0 ? (
         <div style={{ marginTop: '16px' }}>
           <div style={{ fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>PAYMENT RECORD</div>
           <table role="presentation" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>
@@ -324,7 +329,7 @@ export default async function PrintJobCardPage({
         </div>
       ) : null}
 
-      {isOrgCopy && jobCard.refunds.length > 0 ? (
+      {FIN && isOrgCopy && jobCard.refunds.length > 0 ? (
         <div style={{ marginTop: '12px' }}>
           <div style={{ fontSize: '11px', fontWeight: 700, color: '#475569', marginBottom: '4px' }}>REFUND RECORD</div>
           <table role="presentation" style={{ width: '100%', borderCollapse: 'collapse', fontSize: '11px' }}>

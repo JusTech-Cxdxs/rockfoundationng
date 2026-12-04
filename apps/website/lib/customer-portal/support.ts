@@ -4,6 +4,7 @@ import { headers } from 'next/headers';
 import { revalidatePath } from 'next/cache';
 import { after } from 'next/server';
 import { prisma } from '@ejo/database';
+import { financeInEdition } from '@ejo/utils/edition';
 import { clientIp } from '@/lib/customer-audit';
 import { logCustomerError } from '@/lib/error-events';
 import { sendEmail, websiteBaseUrl } from '@/lib/email';
@@ -126,7 +127,9 @@ const SUBJECT_MAX = 140;
 export async function openSupportRequest(_prev: ActionState, fd: FormData): Promise<ActionState> {
   const me = await currentCustomer();
   if (!me) return SIGNED_OUT;
-  const about = ABOUT[String(fd.get('about') ?? '')] ? String(fd.get('about')) : '';
+  // Finance off (operations-only edition): the payment topic is not offered, so it is not accepted either.
+  const asked = String(fd.get('about') ?? '');
+  const about = ABOUT[asked] && (asked !== 'payment' || financeInEdition()) ? asked : '';
   const subject = String(fd.get('subject') ?? '').replace(/\s+/g, ' ').trim().slice(0, SUBJECT_MAX + 20);
   const body = String(fd.get('body') ?? '').slice(0, REPLY_MAX + 500).replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   const fieldErrors: Record<string, string> = {};

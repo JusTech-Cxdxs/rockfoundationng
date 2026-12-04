@@ -22,11 +22,24 @@
  * approval and any deposit before work, an individual paid in full before
  * closing, a fleet on credit leaving only with its invoice, a refund only
  * after a cancellation…).
+ *
+ * Operations-only edition (finance off, lib/modules.ts financeOn()): the
+ * client keeps estimates, invoices, payments and stock in QuickBooks
+ * Desktop, so the plan holds no estimate, invoice, payment, refund, credit
+ * terms or amount of any kind. A Job Card goes from check-in to the
+ * technician's inspection and the parts the job needs (plain lines, no
+ * price), Accounts' QuickBooks estimate number, the customer's go-ahead
+ * (outside EJO), the work, quality check, completion, collection, the close
+ * request and checkout; Accounts enters the QuickBooks invoice number once
+ * the work is finished, and a handful of recently finished jobs are still
+ * waiting for theirs (the Ready to invoice list). A cancellation needs no
+ * refund; a car wash starts at check-in with no price.
  */
 import { billingTotals, depositOf, type BillingTotals } from '@ejo/utils/billing';
+import { financeOn } from '../../modules';
 import { DEMO_CUSTOMERS, DEMO_STAFF, demoPerson, type DemoStaff } from '../../demo/people';
 import {
-  BROADCASTS, COLOURS, COMMERCIAL_COMPLAINTS, COMPANIES, DEMO_SOURCE, EXPORTS, IMPORTS, INDIVIDUALS, JOB_LINES, MODELS, OTHER_JOBS, PASSENGER_COMPLAINTS,
+  BROADCASTS, COLOURS, COMMERCIAL_COMPLAINTS, COMPANIES, DEMO_SOURCE, EXPORTS, IMPORTS, INDIVIDUALS, JOB_LINES, MODELS, OPERATIONS_BROADCASTS, OPERATIONS_TICKETS, OTHER_JOBS, PARTS_NEEDED, PASSENGER_COMPLAINTS,
   PLATE_PREFIXES, SERVICE_TEXTS, SPRAY_JOBS, TICKETS, WASH_PRICES, serviceKindFor, type CatalogueCustomer, type CatalogueModel, type LineSpec,
 } from './catalogue';
 import { departmentSlugFor, type WorkDepartmentSlug } from '../routing';
@@ -141,6 +154,10 @@ export type DemoPayment = { key: string; amount: number; method: 'BANK_TRANSFER'
 export type DemoInvoice = { issuedAt: Date; byKey: string; dueDate: Date | null; amountPaidAtIssue: number };
 /** byKey null: the customer did it themselves (by link or in the portal). */
 export type AuditEntry = { action: string; at: Date; byKey: string | null; metadata?: Record<string, unknown> };
+/** A part the job needs (operations-only edition): a plain line on the Job Card, listed by its technician or supervisor; no price. */
+export type DemoPartNeed = { key: string; name: string; quantity: number; note: string | null; at: Date; byKey: string };
+/** The QuickBooks Desktop numbers Accounts enters on the Job Card (operations-only edition); `at` is the last time either was entered. */
+export type DemoQuickbooks = { estimateNo: string | null; estimateAt: Date | null; invoiceNo: string | null; invoiceAt: Date | null; at: Date; byKey: string };
 export type JobCardStatus = 'CHECKED_IN' | 'AWAITING_CUSTOMER_APPROVAL' | 'IN_PROGRESS' | 'AWAITING_PARTS' | 'QUALITY_CHECK' | 'COMPLETED' | 'READY_FOR_COLLECTION' | 'CLOSED' | 'CHECKED_OUT' | 'CANCELLED';
 export type DemoJobCard = {
   key: string; vehicleKey: string; customerKey: string; dept: Dept; kind: string; service: boolean; jobType: DemoJobType; openedAt: Date; status: JobCardStatus;
@@ -161,6 +178,8 @@ export type DemoJobCard = {
   close: { requestedAt: Date; decidedAt: Date | null; status: 'PENDING' | 'APPROVED' } | null;
   refund: { amount: number; method: 'BANK_TRANSFER' | 'CASH'; at: Date; paidToName: string; reason: string } | null;
   gateExit: { at: Date; driverName: string } | null;
+  /** Operations-only edition: the parts the job needs and the QuickBooks numbers (empty / null with finance on). */
+  partsNeeded: DemoPartNeed[]; quickbooks: DemoQuickbooks | null;
   audit: AuditEntry[];
 };
 export type DemoTicket = { key: string; channel: 'CUSTOMER_PORTAL' | 'WEBSITE' | 'EMAIL' | 'STAFF'; subject: string; summary: string; priority: string; status: 'OPEN' | 'WAITING_ON_CUSTOMER' | 'ON_HOLD' | 'RESOLVED' | 'CLOSED'; createdAt: Date; customerKey: string | null; contactName: string; contactPhone: string | null; contactEmail: string | null; assignedToKey: string | null; requesterKey: string | null; tags: string[]; firstResponseAt: Date | null; resolvedAt: Date | null; closedAt: Date | null; dueFirstResponseAt: Date; dueResolutionAt: Date; csat: number | null; replies: { at: Date; kind: 'CUSTOMER' | 'AGENT' | 'AI' | 'NOTE'; body: string; authorKey: string | null }[] };
@@ -170,6 +189,8 @@ export type DemoReminder = { vehicleKey: string; sentAt: Date; byKey: string; du
 
 export type WorkshopDemoPlan = {
   anchor: Date; from: Date;
+  /** Whether the plan carries money (estimates, invoices, payments, amounts): financeOn() unless the caller says. */
+  finance: boolean;
   customers: DemoCustomer[]; vehicles: DemoVehicle[];
   jobCards: DemoJobCard[];
   reminders: DemoReminder[];
@@ -193,7 +214,17 @@ export function nextServiceDue(mileage: number, checkedOutAt: Date): { km: numbe
 }
 
 // ── The plan ────────────────────────────────────────────────────────────
-export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
+/** Statuses at which the work is finished (lib/job-card-ops-core.ts READY_TO_INVOICE_STATUSES). */
+const FINISHED: readonly JobCardStatus[] = ['COMPLETED', 'READY_FOR_COLLECTION', 'CLOSED', 'CHECKED_OUT'];
+/** How many recently finished Job Cards still wait for their QuickBooks invoice number (Accounts' Ready to invoice list). */
+export const DEMO_READY_TO_INVOICE = 5;
+/** Where the QuickBooks numbers of the demo's months start (Accounts' own sequences in QuickBooks Desktop). */
+export const DEMO_QUICKBOOKS_FIRST = { estimate: 1001, invoice: 2001 } as const;
+/** Whether a Job Card is waiting for its QuickBooks invoice number: finished work (not a cancellation that was collected) with none yet. */
+export const readyToInvoice = (j: Pick<DemoJobCard, 'status' | 'completedAt' | 'quickbooks'>) => FINISHED.includes(j.status) && Boolean(j.completedAt) && !j.quickbooks?.invoiceNo;
+
+export function planWorkshopDemo(anchor: Date, opts: { finance?: boolean } = {}): WorkshopDemoPlan {
+  const finance = opts.finance ?? financeOn();
   const r = mulberry32(20261121);
   const now = anchor;
   const today = utcMidnight(now);
@@ -237,7 +268,8 @@ export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
     const cust: DemoCustomer = {
       key: c.key, name: c.name, type: organisation ? 'ORGANIZATION' : 'INDIVIDUAL', company: c.company ?? null, phone: c.phone, address: c.address, email, since: plus(createdAt, -int(r, 200, 2400) * DAY),
       contacts: c.contacts ?? [], tags: c.tags ?? [], createdAt,
-      credit: c.credit ? { days: c.credit.days, limit: c.credit.limit, approvedAt: wm(createdAt, int(r, 60, 600)), byKey: who(P.owner) } : null,
+      // Credit terms are money (a limit in naira): only with finance on.
+      credit: finance && c.credit ? { days: c.credit.days, limit: c.credit.limit, approvedAt: wm(createdAt, int(r, 60, 600)), byKey: who(P.owner) } : null,
     };
     customers.push(cust);
     for (const [modelKey, n] of c.fleet) for (let i = 0; i < n; i += 1) addVehicle(cust, modelByKey.get(modelKey)!, organisation);
@@ -315,6 +347,38 @@ export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
     jc.status = 'CHECKED_OUT'; jc.checkedOutAt = t; jc.collectedByName = collectorName(customer); jc.gateExit = { at: plus(t, int(r, 3, 10) * 60_000), driverName: jc.collectedByName }; log('job_card.status_updated', t, P.frontdesk, { status: 'CHECKED_OUT' });
     return jc;
   };
+  /**
+   * A quick car wash with finance off: started at check-in with no price (the
+   * package is on the Job Card; the counter takes the money in QuickBooks),
+   * finished and checked out, with no close request and no guarantee.
+   */
+  const quickWashOps = (jc: DemoJobCard, o: { target?: JobCardStatus; openedAt: Date }, customer: DemoCustomer, tech: DemoStaff): DemoJobCard => {
+    const log = (action: string, when: Date, by: DemoStaff | null, metadata?: Record<string, unknown>) => jc.audit.push({ action, at: when, byKey: by ? who(by) : null, metadata });
+    const start = o.openedAt;
+    jc.approvalStatus = 'APPROVED'; jc.approvedAt = start; jc.technicianAcceptance = 'ACCEPTED'; jc.technicianRespondedAt = start;
+    jc.status = 'IN_PROGRESS'; jc.workStartedAt = start; log('job_card.status_updated', start, P.frontdesk, { status: 'IN_PROGRESS', quickCarWash: true });
+    if (o.target === 'IN_PROGRESS' || o.target === 'CHECKED_IN') return jc;
+    let t = wm(start, int(r, 25, 70)); if (t > now) return jc;
+    jc.status = 'COMPLETED'; jc.completedAt = t; log('job_card.status_updated', t, tech, { status: 'COMPLETED' });
+    if (o.target === 'COMPLETED') return jc;
+    t = wm(t, int(r, 10, 55)); if (t > now) return jc;
+    jc.status = 'CHECKED_OUT'; jc.checkedOutAt = t; jc.collectedByName = collectorName(customer); jc.gateExit = { at: plus(t, int(r, 3, 10) * 60_000), driverName: jc.collectedByName }; log('job_card.status_updated', t, P.frontdesk, { status: 'CHECKED_OUT' });
+    return jc;
+  };
+  let partSeq = 0;
+  /** The technician (now and then the supervisor) lists the parts the job needs: plain lines, no price. */
+  const listParts = (jc: DemoJobCard, kind: string, when: Date, tech: DemoStaff, sup: DemoStaff, comeback: boolean) => {
+    const specs = PARTS_NEEDED[kind] ?? PARTS_NEEDED[kind.startsWith('service') ? 'service' : ''] ?? [];
+    if (!specs.length) return;
+    const by = chance(r, 0.25) ? sup : tech;
+    // Most jobs list every line; some leave the optional last one off.
+    const take = specs.length > 2 && chance(r, 0.3) ? specs.length - 1 : specs.length;
+    specs.slice(0, take).forEach(([name, quantity, note], i) => {
+      const at = new Date(Math.min(now.getTime(), when.getTime() + (i + 1) * 3 * 60_000));
+      jc.partsNeeded.push({ key: `pn${(partSeq += 1)}`, name, quantity, note: comeback ? 'Under the guarantee from the last visit' : note ?? null, at, byKey: who(by) });
+      jc.audit.push({ action: 'job_card.part_needed_added', at, byKey: who(by), metadata: { jobNumber: '{number}', part: name, quantity } });
+    });
+  };
   const needsManagerForDiscount = (est: DemoEstimate) => est.discountAmount * 100 > est.totals.subtotal * DEMO_DISCOUNT_APPROVAL_PERCENT;
 
   type JobOpts = {
@@ -359,12 +423,12 @@ export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
       spray: kind === 'spraying' ? pick(r, SPRAY_JOBS) : null, wash: kind === 'wash' ? pick(r, ['EXTERIOR', 'FULL', 'FULL', 'FULL_ENGINE'] as const) : null, guarantee: null, comebackOfKey: null,
       technicianKey: who(tech), supervisorKey: who(sup), approvalStatus: 'PENDING', approvedAt: null, technicianAcceptance: 'PENDING', technicianRespondedAt: null,
       workStartedAt: null, completedAt: null, readyForCollectionAt: null, closedAt: null, checkedOutAt: null, collectedByName: null, estimate: null, payments: [], invoice: null, onCredit,
-      rework: null, cancellation: null, close: null, refund: null, gateExit: null, audit,
+      rework: null, cancellation: null, close: null, refund: null, gateExit: null, partsNeeded: [], quickbooks: null, audit,
     };
     log('job_card.created', o.openedAt, P.frontdesk, { jobNumber: '{number}', isService: service, jobType });
     if (o.target === 'CHECKED_IN' && kind !== 'wash') return jc;
     // A quick car wash (the package has a list price): approved and started at check-in, one priced line, no supervisor review or estimate to send.
-    if (kind === 'wash') return quickWash(jc, o, customer, tech);
+    if (kind === 'wash') return finance ? quickWash(jc, o, customer, tech) : quickWashOps(jc, o, customer, tech);
     // 1. The supervisor accepts, the technician accepts, inspects and writes the estimate.
     let t = wm(o.openedAt, q(20, 70));
     if (t > now) return jc;
@@ -373,6 +437,27 @@ export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
     jc.technicianAcceptance = 'ACCEPTED'; jc.technicianRespondedAt = t; log('assignment.accepted', t, tech);
     t = wm(t, q(40, 150)); if (t > now) return jc;
     jc.diagnosis = service ? `Service at ${mileage.toLocaleString('en-NG')} km; ${pick(r, ['brake pads 50% left', 'tyres fine', 'coolant topped up', 'wiper blades due next visit', 'battery tested OK', 'drive belt fine'])}.` : row?.[1] ?? null;
+    if (!finance) {
+      // Operations only: the parts the job needs, listed at the inspection (most open and recent jobs; some older ones).
+      if (o.openedAt > plus(now, -40 * DAY) ? chance(r, 0.92) : chance(r, 0.35)) listParts(jc, kind, t, tech, sup, Boolean(o.comebackOf));
+      if (o.target === 'CANCELLED') {
+        // The customer changes their mind before the work: no deposit was taken in EJO, so nothing to refund.
+        const reqAt = wm(t, int(r, 30, 400));
+        const decidedAt = wm(reqAt, int(r, 30, 300));
+        if (reqAt > now) return jc;
+        jc.cancellation = { reason: pick(r, ['Customer will repair elsewhere', 'Vehicle sold; owner no longer wants the repair', 'Insurance company took the vehicle to its own workshop', 'Customer travelled; will return next month']), requestedAt: reqAt, decidedAt: decidedAt <= now ? decidedAt : null, status: decidedAt <= now ? 'APPROVED' : 'PENDING' };
+        log('cancellation.requested', reqAt, P.frontdesk);
+        if (decidedAt <= now) { jc.status = 'CANCELLED'; log('cancellation.approved', decidedAt, P.owner); }
+        return jc;
+      }
+      // Accounts writes the estimate in QuickBooks from the parts list and enters its number on the Job Card.
+      const estAt = wm(t, q(20, 120));
+      if (estAt <= now && jc.jobType !== 'CAR_WASH') jc.quickbooks = { estimateNo: '{estimate}', estimateAt: estAt, invoiceNo: null, invoiceAt: null, at: estAt, byKey: who(P.accounts) };
+      // Waiting for the customer's go-ahead on the QuickBooks estimate (by phone or at the counter, outside EJO): the card stays checked in.
+      if (o.target === 'AWAITING_CUSTOMER_APPROVAL' || estAt > now) return jc;
+      t = wm(estAt, o.slow === 'customer' ? int(r, 2_500, 4_000) : o.quick ? int(r, 30, 120) : int(r, 60, 700)); if (t > now) return jc;
+      jc.status = 'IN_PROGRESS'; jc.workStartedAt = t; log('job_card.status_updated', t, chance(r, 0.5) ? tech : sup, { status: 'IN_PROGRESS' });
+    } else {
     const est = makeEstimate(JOB_LINES[kind] ?? JOB_LINES.service!, t, customer);
     if (o.comebackOf) {
       // Put right under the earlier job's guarantee: nothing charged to the customer; the Owner approves.
@@ -456,6 +541,8 @@ export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
       t = payAt;
     }
     jc.status = 'IN_PROGRESS'; jc.workStartedAt = t; log('job_card.status_updated', t, deposit() > 0 ? P.accounts : P.frontdesk, { status: 'IN_PROGRESS' });
+    }
+    const est = jc.estimate;
     if (o.target === 'IN_PROGRESS') return jc;
     // 4. Parts bought outside (Ladipo, the dealers): a slow supplier holds the card at AWAITING_PARTS.
     const partsAt = wm(t, q(10, 60));
@@ -479,15 +566,18 @@ export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
     t = wm(t, q(20, 90)); if (t > now) return jc;
     jc.status = 'COMPLETED'; jc.completedAt = t; log('job_card.status_updated', t, sup, { status: 'COMPLETED' });
     const paidBy = (when: Date) => jc.payments.filter((p) => p.at <= when).reduce((s, p) => s + p.amount, 0);
-    jc.invoice = { issuedAt: t, byKey: who(sup), dueDate: onCredit ? plus(t, customer.credit!.days * DAY) : null, amountPaidAtIssue: kobo(paidBy(t)) };
-    log('invoice.issued', t, sup, { invoiceNumber: '{invoice}' });
+    // With finance on, completion issues the invoice; with it off, Accounts invoices in QuickBooks (the numbers are added below).
+    if (est) {
+      jc.invoice = { issuedAt: t, byKey: who(sup), dueDate: onCredit ? plus(t, customer.credit!.days * DAY) : null, amountPaidAtIssue: kobo(paidBy(t)) };
+      log('invoice.issued', t, sup, { invoiceNumber: '{invoice}' });
+    }
     if (o.target === 'COMPLETED') return jc;
     // 6. Ready for collection; an individual pays the balance; the close request; checkout and the gate.
     t = wm(t, q(15, 90)); if (t > now) return jc;
     jc.status = 'READY_FOR_COLLECTION'; jc.readyForCollectionAt = t; log('job_card.status_updated', t, sup, { status: 'READY_FOR_COLLECTION' }); log('collection.ready_reminder_sent', wm(t, 5), P.frontdesk, { channel: chance(r, 0.5) ? 'whatsapp' : 'email' });
     if (o.target === 'READY_FOR_COLLECTION') return jc;
     t = wm(t, int(r, 60, 900)); if (t > now) return jc;
-    const balance = kobo(est.totals.total - paidBy(t));
+    const balance = est ? kobo(est.totals.total - paidBy(t)) : 0;
     if (!onCredit && balance > 0) { jc.payments.push({ key: `${jc.key}-p${jc.payments.length + 1}`, amount: balance, method: chance(r, 0.65) ? 'BANK_TRANSFER' : 'CASH', at: t, note: 'Balance on collection', byKey: who(P.accounts) }); log('payment.recorded', t, P.accounts, { amount: balance }); }
     const closeReq = wm(t, int(r, 5, 40));
     const closeDec = wm(closeReq, int(r, 10, 120));
@@ -501,7 +591,7 @@ export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
     const g = guaranteeAtCheckout(DEFAULT_WARRANTY[jobType], t, mileage);
     if (g.until || g.untilKm) jc.guarantee = g;
     // A fleet on credit pays by transfer within its terms (or a little after), or still owes it.
-    if (onCredit && balance > 0) {
+    if (onCredit && balance > 0 && jc.invoice) {
       // Older invoices have all been paid by now; a recent one may still be open.
       const pays = o.creditPaid ?? (jc.invoice.issuedAt < plus(now, -75 * DAY) || chance(r, 0.85));
       const payAt = wm(plus(jc.invoice.issuedAt, int(r, 8, customer.credit!.days + 12) * DAY), int(r, 30, 400));
@@ -592,6 +682,32 @@ export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
   for (const [cb, original] of comebackPairs) cb.comebackOfKey = original.key;
   for (const v of vehicles) v.mileage = Math.max(mileageAt(v, v.createdAt), ...jobCards.filter((j) => j.vehicleKey === v.key).map((j) => j.mileage));
 
+  // ── Operations only: the QuickBooks numbers Accounts enters on the Job Cards ──
+  if (!finance) {
+    // The invoice: Accounts invoices finished work in QuickBooks within a few working hours (a car wash at the counter, straight away)…
+    for (const j of jobCards) {
+      if (!j.completedAt || !FINISHED.includes(j.status)) continue;
+      const when = j.jobType === 'CAR_WASH' ? plus(j.completedAt, int(r, 5, 20) * 60_000) : wm(j.completedAt, int(r, 30, 240));
+      const invAt = when > now ? now : when;
+      j.quickbooks = j.quickbooks ? { ...j.quickbooks, invoiceNo: '{invoice}', invoiceAt: invAt, at: invAt } : { estimateNo: null, estimateAt: null, invoiceNo: '{invoice}', invoiceAt: invAt, at: invAt, byKey: who(P.accounts) };
+    }
+    // …except the most recently finished repairs and services, still on Accounts' Ready to invoice list.
+    const recent = jobCards.filter((j) => j.completedAt && FINISHED.includes(j.status) && j.jobType !== 'CAR_WASH').sort((a, b) => b.completedAt!.getTime() - a.completedAt!.getTime());
+    for (const j of recent.slice(0, DEMO_READY_TO_INVOICE)) if (j.quickbooks) j.quickbooks = { ...j.quickbooks, invoiceNo: null, invoiceAt: null, at: j.quickbooks.estimateAt ?? j.quickbooks.at };
+    for (const j of jobCards) if (j.quickbooks && !j.quickbooks.estimateNo && !j.quickbooks.invoiceNo) j.quickbooks = null;
+    // Plain sequences in the order Accounts entered them, with the trail.
+    let estimateSeq = DEMO_QUICKBOOKS_FIRST.estimate;
+    let invoiceSeq = DEMO_QUICKBOOKS_FIRST.invoice;
+    for (const j of jobCards.filter((x) => x.quickbooks?.estimateNo).sort((a, b) => a.quickbooks!.estimateAt!.getTime() - b.quickbooks!.estimateAt!.getTime())) j.quickbooks!.estimateNo = `EST-${estimateSeq++}`;
+    for (const j of jobCards.filter((x) => x.quickbooks?.invoiceNo).sort((a, b) => a.quickbooks!.invoiceAt!.getTime() - b.quickbooks!.invoiceAt!.getTime())) j.quickbooks!.invoiceNo = `INV-${invoiceSeq++}`;
+    for (const j of jobCards) {
+      const qb = j.quickbooks;
+      if (!qb) continue;
+      if (qb.estimateNo) j.audit.push({ action: 'job_card.quickbooks_numbers_set', at: qb.estimateAt!, byKey: qb.byKey, metadata: { jobNumber: '{number}', estimate: { from: null, to: qb.estimateNo }, invoice: { from: null, to: null } } });
+      if (qb.invoiceNo) j.audit.push({ action: 'job_card.quickbooks_numbers_set', at: qb.invoiceAt!, byKey: qb.byKey, metadata: { jobNumber: '{number}', estimate: { from: qb.estimateNo, to: qb.estimateNo }, invoice: { from: null, to: qb.invoiceNo } } });
+    }
+  }
+
   // ── The Service Tracker: where each vehicle's count stands today ───────
   const lastService = new Map<string, DemoJobCard>();
   for (const j of jobCards) if (j.service && j.checkedOutAt && j.cancellation?.status !== 'APPROVED') { const cur = lastService.get(j.vehicleKey); if (!cur || cur.checkedOutAt! < j.checkedOutAt) lastService.set(j.vehicleKey, j); }
@@ -614,9 +730,14 @@ export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
   }
 
   // ── Broadcasts and support ─────────────────────────────────────────────
-  const broadcasts = BROADCASTS.map((b, i) => { const createdAt = plus(now, -b.daysAgo * DAY); return { key: `bc${i + 1}`, category: b.category, title: b.title, message: b.message, audience: b.audience, startsAt: createdAt, endsAt: plus(createdAt, b.days * DAY), createdAt, byKey: who(b.audience === 'BRANCH' ? P.owner : b.category === 'SECURITY_ALERT' ? P.gate : P.owner) }; });
+  // With finance off, the notices and support texts that speak of money say something operational instead; the invoices import and export are left out.
+  const broadcastTexts = BROADCASTS.map((b) => (finance ? b : { ...b, ...(OPERATIONS_BROADCASTS[b.title] ?? {}) }));
+  const ticketTexts = TICKETS.map((t) => (finance ? t : { ...t, ...(OPERATIONS_TICKETS[t.subject] ?? {}) }));
+  const importRows = IMPORTS.filter((im) => finance || (im.entity !== 'invoices' && !im.totals));
+  const exportRows = EXPORTS.filter((ex) => finance || ex.kind !== 'invoices');
+  const broadcasts = broadcastTexts.map((b, i) => { const createdAt = plus(now, -b.daysAgo * DAY); return { key: `bc${i + 1}`, category: b.category, title: b.title, message: b.message, audience: b.audience, startsAt: createdAt, endsAt: plus(createdAt, b.days * DAY), createdAt, byKey: who(b.audience === 'BRANCH' ? P.owner : b.category === 'SECURITY_ALERT' ? P.gate : P.owner) }; });
   const announcement = { message: 'Fleet customers: book December preventive maintenance with the front desk before the 15th.', expiresAt: plus(now, 14 * DAY), createdAt: plus(now, -2 * DAY), byKey: who(P.owner) };
-  const tickets: DemoTicket[] = TICKETS.map((t, i) => {
+  const tickets: DemoTicket[] = ticketTexts.map((t, i) => {
     const createdAt = plus(now, -t.daysAgo * DAY);
     const customer = t.customerKey ? customerByKey.get(t.customerKey) ?? null : null;
     const staff = t.channel === 'STAFF';
@@ -628,8 +749,8 @@ export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
     const closedAt = t.status === 'CLOSED' ? plus(last, 2 * DAY) : null;
     return { key: `sup${i + 1}`, channel: t.channel, subject: t.subject, summary: t.summary, priority: t.priority, status: t.status, createdAt, customerKey: customer?.key ?? null, contactName: customer?.name ?? (staff ? requester!.name : pick(r, ['Mr Okoro', 'Mrs Adeniyi', 'Mr Lawal', 'Ms Umar'])), contactPhone: customer?.phone ?? null, contactEmail: customer?.email ?? null, assignedToKey: staff ? who(P.owner) : t.status === 'OPEN' && i === 0 ? null : who(P.frontdesk), requesterKey: requester ? who(requester) : null, tags: [...(t.complaint ? ['complaint'] : []), ...(staff ? ['staff_help'] : [])], firstResponseAt: firstResponse, resolvedAt: done ? last : null, closedAt: closedAt && closedAt <= now ? closedAt : done ? last : null, dueFirstResponseAt: plus(createdAt, (t.priority === 'URGENT' ? 1 : t.priority === 'HIGH' ? 4 : 24) * HOUR), dueResolutionAt: plus(createdAt, (t.priority === 'URGENT' ? 8 : t.priority === 'HIGH' ? 48 : 120) * HOUR), csat: done && chance(r, 0.6) ? int(r, 4, 5) : null, replies };
   });
-  const imports: DemoImport[] = IMPORTS.map((im, i) => ({ key: `imp${i + 1}`, entity: im.entity, fileName: im.fileName, rows: im.rows, created: im.created, warnings: im.warnings, rejected: im.rejected, createdAt: plus(now, -im.daysAgo * DAY), createdByKey: who(P.owner), approvedByKey: who(P.owner), signedOffByKey: im.totals ? who(P.accounts) : null, totals: im.totals ? { check: { ...im.totals }, loaded: { ...im.totals } } : null }));
-  const exportsOut: DemoExport[] = EXPORTS.map((ex, i) => ({ key: `exp${i + 1}`, kind: ex.kind, format: ex.format, summary: ex.summary, rows: ex.rows, createdAt: plus(now, -ex.daysAgo * DAY), createdByKey: who(i === 1 ? P.accounts : P.owner) }));
+  const imports: DemoImport[] = importRows.map((im, i) => ({ key: `imp${i + 1}`, entity: im.entity, fileName: im.fileName, rows: im.rows, created: im.created, warnings: im.warnings, rejected: im.rejected, createdAt: plus(now, -im.daysAgo * DAY), createdByKey: who(P.owner), approvedByKey: who(P.owner), signedOffByKey: im.totals ? who(P.accounts) : null, totals: im.totals ? { check: { ...im.totals }, loaded: { ...im.totals } } : null }));
+  const exportsOut: DemoExport[] = exportRows.map((ex, i) => ({ key: `exp${i + 1}`, kind: ex.kind, format: ex.format, summary: ex.summary, rows: ex.rows, createdAt: plus(now, -ex.daysAgo * DAY), createdByKey: who(i === 1 ? P.accounts : P.owner) }));
 
   // ── The figures the pages show ─────────────────────────────────────────
   const byStatus = (xs: { status: string }[]) => xs.reduce<Record<string, number>>((m, x) => { m[x.status] = (m[x.status] ?? 0) + 1; return m; }, {});
@@ -637,15 +758,23 @@ export function planWorkshopDemo(anchor: Date): WorkshopDemoPlan {
   const paidOf = (j: DemoJobCard) => j.payments.reduce((s, p) => s + p.amount, 0) - (j.refund?.amount ?? 0);
   const owing = invoiced.filter((j) => j.estimate!.totals.total - paidOf(j) > 0.005);
   const tracker = [...lastService.values()].map(dueOf);
-  const figures: Record<string, number> = {
-    customers: customers.length, organisations: customers.filter((c) => c.type === 'ORGANIZATION').length, vehicles: vehicles.length, jobCards: jobCards.length, serviceJobCards: jobCards.filter((j) => j.service).length,
+  // With finance off: no money figures (invoices stays, at 0, for the platform console's summary line), and the operations ones instead.
+  const moneyFigures: Record<string, number> = finance ? {
     invoices: invoiced.length, receipts: jobCards.reduce((n, j) => n + j.payments.length, 0), invoicesOwing: owing.length, invoicesOverdue: owing.filter((j) => j.invoice!.dueDate && j.invoice!.dueDate < now).length,
     discounts: jobCards.filter((j) => j.estimate && (j.estimate.discountAmount > 0 || j.estimate.lines.some((l) => l.discount > 0))).length,
     approvedByLink: jobCards.filter((j) => j.estimate?.approval?.via === 'LINK').length, approvedInPortal: jobCards.filter((j) => j.estimate?.approval?.via === 'PORTAL').length, approvedByPhone: jobCards.filter((j) => j.estimate?.approval?.via === 'PHONE').length, approvedByDeposit: jobCards.filter((j) => j.estimate?.approval?.via === 'DEPOSIT').length,
+  } : {
+    invoices: 0,
+    partsNeeded: jobCards.reduce((n, j) => n + j.partsNeeded.length, 0), jobCardsWithPartsNeeded: jobCards.filter((j) => j.partsNeeded.length).length,
+    quickbooksEstimates: jobCards.filter((j) => j.quickbooks?.estimateNo).length, quickbooksInvoices: jobCards.filter((j) => j.quickbooks?.invoiceNo).length, readyToInvoice: jobCards.filter(readyToInvoice).length,
+  };
+  const figures: Record<string, number> = {
+    customers: customers.length, organisations: customers.filter((c) => c.type === 'ORGANIZATION').length, vehicles: vehicles.length, jobCards: jobCards.length, serviceJobCards: jobCards.filter((j) => j.service).length,
+    ...moneyFigures,
     serviceDueSoon: tracker.filter((x) => x.status === 'DUE_SOON').length, serviceOverdue: tracker.filter((x) => x.status === 'OVERDUE').length, reminders: reminders.length,
     tickets: tickets.length, comebacks: jobCards.filter((j) => j.comebackOfKey).length,
     ...Object.fromEntries(Object.entries(jobCards.reduce<Record<string, number>>((m, j) => { m[j.jobType] = (m[j.jobType] ?? 0) + 1; return m; }, {})).map(([k, v]) => [`type_${k}`, v])),
     ...Object.fromEntries(Object.entries(byStatus(jobCards)).map(([k, v]) => [`jc_${k}`, v])),
   };
-  return { anchor, from, customers, vehicles, jobCards, reminders, broadcasts, announcement, tickets, imports, exports: exportsOut, figures };
+  return { anchor, from, finance, customers, vehicles, jobCards, reminders, broadcasts, announcement, tickets, imports, exports: exportsOut, figures };
 }

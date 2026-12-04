@@ -16,6 +16,15 @@
  * `npm run demo:reset`, the first production build after DEMO_STAFF_PASSWORD
  * is set (scripts/demo-ensure.ts) and the platform team's console; the
  * callers decide who may run it and when. Prints counts, never data.
+ *
+ * Operations-only edition (finance off, lib/modules.ts): the plan carries no
+ * money, so nothing here writes an estimate, invoice, payment, refund,
+ * credit note, counter sale, part or stock record, credit terms or the
+ * organisation's VAT, deposit and price settings; it writes the parts each
+ * job needs (job_card_parts_needed) and the QuickBooks numbers on the Job
+ * Cards instead. A demo loaded earlier with money keeps its records until the
+ * next reset, which removes them (they are all in demo_records) and loads
+ * the operations-only story.
  */
 import { randomUUID } from 'node:crypto';
 import { Prisma, prisma } from '@ejo/database';
@@ -49,7 +58,7 @@ const REMOVE_ORDER = [
   'PartStockOut', 'CounterSaleLine', 'CounterSale', 'StockCountLine', 'StockCount', 'GoodsReceiptLine', 'GoodsReceipt', 'PartStock', 'Part',
   'SupportReply', 'SupportTicket', 'Broadcast', 'Announcement', 'ImportJob', 'ExportJob',
   'VehicleGateExit', 'ServiceReminderLog',
-  'Invoice', 'EstimateApprovalLink', 'Payment', 'Refund', 'CancellationRequest', 'CloseRequest', 'OutsidePurchase', 'EstimateLineItem', 'Estimate', 'JobCardComplaint',
+  'Invoice', 'EstimateApprovalLink', 'Payment', 'Refund', 'CancellationRequest', 'CloseRequest', 'OutsidePurchase', 'EstimateLineItem', 'Estimate', 'JobCardComplaint', 'JobCardPartNeed',
   'JobCard',
   'CustomerContact', 'CustomerAddress', 'CustomerCompany', 'CustomerVehicle', 'Customer', 'AuditLog',
 ] as const;
@@ -134,14 +143,17 @@ export async function loadWorkshopDemo(organisationId: string, anchor: Date = ne
   const role = (slug: string) => by(DEMO_STAFF.find((s) => s.role === slug)!.email);
 
   const removed = await removeWorkshopDemo(organisationId);
+  const plan = planWorkshopDemo(anchor);
   // The settings the story is priced with (a demo organisation only): VAT, the deposit, the discount limit and the service interval.
+  // With finance off, only the service interval: no price, VAT or deposit is set.
   await prisma.organisation.update({
     where: { id: organisationId },
-    data: { vatEnabled: true, vatRate: DEMO_VAT_RATE, vatNumber: org.vatNumber ?? 'TIN 00000000-0001 (demo)', depositRequired: true, depositPercent: Math.round(DEMO_DEPOSIT_FRACTION * 100), discountApprovalPercent: DEMO_DISCOUNT_APPROVAL_PERCENT, primaryServiceIntervalKm: DEMO_SERVICE_INTERVAL.km, primaryServiceIntervalDays: DEMO_SERVICE_INTERVAL.days, carWashPrices: json({ ...WASH_PRICES }) },
+    data: plan.finance
+      ? { vatEnabled: true, vatRate: DEMO_VAT_RATE, vatNumber: org.vatNumber ?? 'TIN 00000000-0001 (demo)', depositRequired: true, depositPercent: Math.round(DEMO_DEPOSIT_FRACTION * 100), discountApprovalPercent: DEMO_DISCOUNT_APPROVAL_PERCENT, primaryServiceIntervalKm: DEMO_SERVICE_INTERVAL.km, primaryServiceIntervalDays: DEMO_SERVICE_INTERVAL.days, carWashPrices: json({ ...WASH_PRICES }) }
+      : { primaryServiceIntervalKm: DEMO_SERVICE_INTERVAL.km, primaryServiceIntervalDays: DEMO_SERVICE_INTERVAL.days },
   });
   const vatNumber = org.vatNumber ?? 'TIN 00000000-0001 (demo)';
 
-  const plan = planWorkshopDemo(anchor);
   const storeKeeper = DEMO_STAFF.find((x) => x.role === 'store-keeper')!.email;
   const roleEmail = (slug: string) => DEMO_STAFF.find((x) => x.role === slug)!.email;
   const extras = planWorkshopExtras(plan, { owner: roleEmail('owner'), frontdesk: roleEmail('front-desk'), store: storeKeeper, accounts: roleEmail('accounts') });
@@ -162,7 +174,8 @@ export async function loadWorkshopDemo(organisationId: string, anchor: Date = ne
   const customerIds = new Map<string, string>();
   const existingDemoCustomers = await prisma.customer.findMany({ where: { organisationId, externalSource: DEMO_SOURCE }, select: { id: true, externalId: true, customerCompany: { select: { id: true } } } });
   for (const c of plan.customers) {
-    const credit = c.credit ? { creditLimit: money(c.credit.limit), paymentTermsDays: c.credit.days, creditApprovedById: by(c.credit.byKey), creditApprovedAt: c.credit.approvedAt } : {};
+    // With finance off there are no credit terms (a limit is an amount): a portal sign-in's company kept from an earlier load has its terms cleared.
+    const credit = c.credit ? { creditLimit: money(c.credit.limit), paymentTermsDays: c.credit.days, creditApprovedById: by(c.credit.byKey), creditApprovedAt: c.credit.approvedAt } : plan.finance ? {} : { creditLimit: null, paymentTermsDays: null, creditApprovedById: null, creditApprovedAt: null };
     const existing = existingDemoCustomers.find((x) => x.externalId === c.key);
     if (existing) {
       // A customer-portal sign-in (lib/demo/people-load.ts): its record stays; its story's details are brought in line.
@@ -203,7 +216,10 @@ export async function loadWorkshopDemo(organisationId: string, anchor: Date = ne
       warrantyUntil: jc.guarantee?.until ?? null, warrantyUntilKm: jc.guarantee?.untilKm ?? null, comebackOfId: jc.comebackOfKey ? jobCardIds.get(jc.comebackOfKey) ?? null : null,
       assignedTechnicianId: tech, technicianAcceptanceStatus: jc.technicianAcceptance, technicianRespondedAt: jc.technicianRespondedAt, supervisorId: sup, createdById: frontdesk, status: jc.status, notes: jc.notes,
       approvalStatus: jc.approvalStatus, approvedById: jc.approvedAt ? sup : null, approvedAt: jc.approvedAt, workStartedAt: jc.workStartedAt, completedAt: jc.completedAt, readyForCollectionAt: jc.readyForCollectionAt, closedAt: jc.closedAt, checkedOutAt: jc.checkedOutAt, collectedByName: jc.collectedByName, createdAt: jc.openedAt,
+      // Operations only: the QuickBooks numbers Accounts entered (null with finance on).
+      quickbooksEstimateNo: jc.quickbooks?.estimateNo ?? null, quickbooksInvoiceNo: jc.quickbooks?.invoiceNo ?? null, quickbooksUpdatedAt: jc.quickbooks?.at ?? null, quickbooksUpdatedById: jc.quickbooks ? by(jc.quickbooks.byKey) : null,
     } });
+    if (jc.partsNeeded.length) await prisma.jobCardPartNeed.createMany({ data: jc.partsNeeded.map((pn) => ({ id: reg('JobCardPartNeed', id()), jobCardId: jid, name: pn.name, quantity: new Prisma.Decimal(pn.quantity), note: pn.note, createdById: by(pn.byKey), createdAt: pn.at })) });
     await prisma.jobCardComplaint.createMany({ data: jc.complaints.map((c, i) => ({ id: reg('JobCardComplaint', id()), jobCardId: jid, sequenceNumber: i + 1, description: c, createdAt: jc.openedAt })) });
     const est = jc.estimate;
     if (est) {

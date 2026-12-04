@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { getMyMailbox } from '@/lib/actions/mail';
 import { disconnectMailboxFormAction } from '@/lib/actions/mail-form-handlers';
-import { PageHeader, SectionCard, EmptyState, HeaderAction } from '@/components/ui';
+import { PageHeader, SectionCard, HeaderAction } from '@/components/ui';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { FormPendingOverlay } from '@/components/FormPendingOverlay';
 import { SubmitButton } from '@/components/SubmitButton';

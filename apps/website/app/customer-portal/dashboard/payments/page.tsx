@@ -1,4 +1,6 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
+import { financeInEdition } from '@ejo/utils/edition';
 import { requireCustomer } from '@/lib/customer-portal/session';
 import { loadContact, loadServices, outstanding } from '@/lib/customer-portal/data';
 import { AGE_BUCKETS, ageBucketIndex, fmtDate, naira } from '@/lib/customer-portal/format';
@@ -11,9 +13,14 @@ export const metadata = { title: 'Payments' };
 
 const METHOD: Record<string, string> = { BANK_TRANSFER: 'Bank transfer', CASH: 'Cash', POS: 'POS (card)' };
 
-/** Every payment and refund across the customer's jobs, what is still owed, and how to pay. */
+/**
+ * Every payment and refund across the customer's jobs, what is still owed, and how to pay.
+ * Finance off (operations-only edition): the page is not part of the portal;
+ * the address goes back to the overview before anything is read.
+ */
 export default async function PaymentsPage() {
   const me = await requireCustomer();
+  if (!financeInEdition()) redirect('/customer-portal/dashboard');
   const [items, contact] = await Promise.all([loadServices(me.id), loadContact(me.id, me.organisationId)]);
   type Row = { id: string; at: Date; kind: 'payment' | 'refund'; amount: number; method: string; number: string; href: string; reference?: string };
   const rows: Row[] = [];

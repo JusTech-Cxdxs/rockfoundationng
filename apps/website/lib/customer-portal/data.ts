@@ -2,7 +2,8 @@ import { cache } from 'react';
 import { prisma, type Prisma } from '@ejo/database';
 import { serviceCycleFrom } from '@ejo/utils';
 import { depositFractionFor, vatSettingFor } from '@ejo/utils';
-import { jobCardPhase, jobCardStatus, jobCardStep, JOB_CARD_STEPS, type Phase, type StatusInfo } from './status';
+import { financeInEdition } from '@ejo/utils/edition';
+import { jobCardPhase, jobCardStatus, jobCardStepFor, jobCardSteps, type Phase, type StatusInfo } from './status';
 import {
   addWorkingDays, daysBetween, moneyFor, num, vehicleLabel,
   APPROVAL_DEADLINE_WORKING_DAYS, READY_FOR_COLLECTION_GRACE_WORKING_DAYS, type Money,
@@ -18,6 +19,13 @@ import {
  * Estimates are shown only once the customer has been notified
  * (customerNotifiedAt), and on a Job Card only lines billed to the customer
  * count; lines the workshop covers itself never reach this view.
+ *
+ * Operations-only edition (finance off, @ejo/utils/edition): the workshop
+ * keeps estimates, invoices and payments in its accounting package, so no
+ * read here touches an estimate's figures, an invoice, a payment, a refund,
+ * a credit note or a bank account, and every money field a ServiceItem
+ * carries is empty (no amount can reach a page, the assistant or a server
+ * action). Switch finance back on and everything returns as before.
  */
 
 const vehicleSelect = { id: true, make: true, model: true, year: true, plateNumber: true } as const;
@@ -107,6 +115,25 @@ export const jobCardItemSelect = {
 type JobCardRow = Prisma.JobCardGetPayload<{ select: typeof jobCardItemSelect }>;
 
 /**
+ * The same Job Card read without any money: no estimate, invoice, credit
+ * note, payment or refund (finance off). Use jobCardSelect() to pick.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- the money parts are left out on purpose
+const { estimate: _estimate, invoice: _invoice, creditNotes: _creditNotes, payments: _payments, refunds: _refunds, ...jobCardOperationsSelect } = jobCardItemSelect;
+export { jobCardOperationsSelect };
+type JobCardOperationsRow = Prisma.JobCardGetPayload<{ select: typeof jobCardOperationsSelect }>;
+/** A Job Card read with or without its money (the money parts are simply absent when finance is off). */
+export type JobCardItemRow = JobCardOperationsRow & Partial<Pick<JobCardRow, 'estimate' | 'invoice' | 'creditNotes' | 'payments' | 'refunds'>>;
+
+/** The Job Card select for this edition: with the money only while finance is on. */
+export function jobCardSelect(finance: boolean = financeInEdition()) {
+  return finance ? jobCardItemSelect : jobCardOperationsSelect;
+}
+
+/** No money at all: what every ServiceItem carries while finance is off. */
+const NO_MONEY: Money = moneyFor({ notified: false, lines: [], payments: [], refunds: [] });
+
+/**
  * The next-service point a Job Card opened as a service sets: checked out
  * (not a cancelled hand-back). Same maths as the staff portal.
  */
@@ -120,18 +147,24 @@ export function serviceJobCardDue(jc: Pick<JobCardRow, 'isService' | 'status' | 
   return { date: cycle.nextServiceDueDate, odometer: cycle.nextServiceDueOdometer, from: jc.checkedOutAt };
 }
 
-export function jobCardItem(jc: JobCardRow, now = new Date()): ServiceItem {
+export function jobCardItem(row: JobCardItemRow, now = new Date(), finance: boolean = financeInEdition()): ServiceItem {
+  // Finance off: whatever was read, nothing about money goes any further.
+  const jc = finance
+    ? { ...row, estimate: row.estimate ?? null, invoice: row.invoice ?? null, creditNotes: row.creditNotes ?? [], payments: row.payments ?? [], refunds: row.refunds ?? [] }
+    : { ...row, estimate: null, invoice: null, creditNotes: [], payments: [], refunds: [] };
   const status = String(jc.status);
   const due = serviceJobCardDue(jc);
   const notifiedAt = jc.estimate?.customerNotifiedAt ?? null;
-  const money = moneyFor({ notified: Boolean(notifiedAt), lines: jc.estimate?.lineItems ?? [], discountAmount: jc.estimate?.discountAmount, vat: vatSettingFor(jc.estimate, jc.branch?.businessUnit.organisation), depositFraction: depositFractionFor(jc.branch?.businessUnit.organisation, String(jc.customer.customerType)), payments: jc.payments, refunds: jc.refunds });
+  const money = finance
+    ? moneyFor({ notified: Boolean(notifiedAt), lines: jc.estimate?.lineItems ?? [], discountAmount: jc.estimate?.discountAmount, vat: vatSettingFor(jc.estimate, jc.branch?.businessUnit.organisation), depositFraction: depositFractionFor(jc.branch?.businessUnit.organisation, String(jc.customer.customerType)), payments: jc.payments, refunds: jc.refunds })
+    : NO_MONEY;
   const cancelledAt = status === 'CANCELLED' ? (jc.cancellationRequests[0]?.decidedAt ?? jc.updatedAt) : null;
   const awaitingApproval = status === 'AWAITING_CUSTOMER_APPROVAL' && Boolean(notifiedAt);
   const waitingForCollection = (status === 'READY_FOR_COLLECTION' || status === 'CLOSED') && !jc.checkedOutAt;
   const readyAt = jc.readyForCollectionAt;
   return {
-    id: jc.id, number: jc.jobNumber, status, info: jobCardStatus(status), phase: jobCardPhase(status),
-    step: jobCardStep(status), steps: JOB_CARD_STEPS,
+    id: jc.id, number: jc.jobNumber, status, info: jobCardStatus(status, finance), phase: jobCardPhase(status),
+    step: jobCardStepFor(status, finance), steps: jobCardSteps(finance),
     vehicle: { id: jc.vehicle.id, label: vehicleLabel(jc.vehicle), plate: jc.vehicle.plateNumber },
     branchName: jc.branch?.name ?? null,
     href: `/customer-portal/dashboard/services/jc/${jc.id}`,
@@ -165,13 +198,14 @@ export function jobCardItem(jc: JobCardRow, now = new Date()): ServiceItem {
 /** All of a customer's Job Cards, newest first. */
 export const loadServices = cache(async (customerId: string, take = 100): Promise<ServiceItem[]> => {
   const now = new Date();
-  const jobCards = await prisma.jobCard.findMany({ where: { customerId }, orderBy: { createdAt: 'desc' }, take, select: jobCardItemSelect });
-  return jobCards.map((jc) => jobCardItem(jc, now));
+  const finance = financeInEdition();
+  const jobCards: JobCardItemRow[] = await prisma.jobCard.findMany({ where: { customerId }, orderBy: { createdAt: 'desc' }, take, select: jobCardSelect(finance) });
+  return jobCards.map((jc) => jobCardItem(jc, now, finance));
 });
 
-/** What the customer still owes on a job (0 for a cancelled one). */
+/** What the customer still owes on a job (0 for a cancelled one, and always 0 while finance is off). */
 export function outstanding(i: ServiceItem): number {
-  if (i.phase === 'cancelled') return 0;
+  if (!financeInEdition() || i.phase === 'cancelled') return 0;
   const credited = i.creditNotes.reduce((s, c) => s + c.amount, 0);
   return Math.max(0, Math.round(((i.money.balance ?? 0) - credited) * 100) / 100);
 }
@@ -234,10 +268,12 @@ export type BranchContact = { name: string; address: string | null; hotlines: st
 
 /**
  * Who to call: the branch of the customer's latest Job Card, with the
- * organisation's own lines as the fallback.
+ * organisation's own lines as the fallback. The branch's bank account only
+ * while finance is on (it is there to pay into).
  */
 export const loadContact = cache(async (customerId: string, organisationId: string): Promise<BranchContact | null> => {
-  const branchSelect = { name: true, address: true, hotlines: true, email: true, bankName: true, bankAccountName: true, bankAccountNumber: true } as const;
+  const finance = financeInEdition();
+  const branchSelect = { name: true, address: true, hotlines: true, email: true, bankName: finance, bankAccountName: finance, bankAccountNumber: finance } as const;
   const [pick, org] = await Promise.all([
     prisma.jobCard.findFirst({ where: { customerId }, orderBy: { createdAt: 'desc' }, select: { createdAt: true, branch: { select: branchSelect } } }),
     prisma.organisation.findUnique({ where: { id: organisationId }, select: { name: true, hotlines: true, email: true, hqAddress: true } }),
@@ -248,7 +284,7 @@ export const loadContact = cache(async (customerId: string, organisationId: stri
     address: pick?.branch?.address ?? null,
     hotlines: pick?.branch?.hotlines ?? [],
     email: pick?.branch?.email ?? null,
-    bank: pick?.branch ? { bankName: pick.branch.bankName, accountName: pick.branch.bankAccountName, accountNumber: pick.branch.bankAccountNumber } : null,
+    bank: finance && pick?.branch ? { bankName: pick.branch.bankName, accountName: pick.branch.bankAccountName, accountNumber: pick.branch.bankAccountNumber } : null,
     organisation: org?.name ?? '',
     orgHotlines: org?.hotlines ?? [],
     orgEmail: org?.email ?? null,
@@ -283,7 +319,7 @@ export type CustomerEstimateLine = { id: string; type: string; description: stri
 type RawLine = { id: string; type: unknown; description: string; quantity: unknown; unitPrice: unknown; amount: unknown; unitOfMeasure: string | null; discountAmount?: unknown };
 
 export function customerEstimateLines(est: { customerNotifiedAt: Date | null; lineItems: RawLine[] } | null | undefined): CustomerEstimateLine[] | null {
-  if (!est?.customerNotifiedAt) return null;
+  if (!financeInEdition() || !est?.customerNotifiedAt) return null;
   return est.lineItems.map((l) => ({
     id: l.id, type: String(l.type), description: l.description, quantity: num(l.quantity),
     unitPrice: l.unitPrice === null || l.unitPrice === undefined ? null : num(l.unitPrice),
@@ -295,6 +331,8 @@ export function customerEstimateLines(est: { customerNotifiedAt: Date | null; li
 
 /** One of the customer's own jobs with its customer-visible estimate (null lines = not sent yet), found by its number. */
 export async function loadOwnEstimate(customerId: string, item: { id: string }): Promise<CustomerEstimateLine[] | null> {
+  // Finance off: no estimate is ever read for a customer.
+  if (!financeInEdition()) return null;
   const jc = await prisma.jobCard.findFirst({ where: { id: item.id, customerId }, select: { estimate: { select: jobCardEstimateSelect } } });
   return customerEstimateLines(jc?.estimate);
 }

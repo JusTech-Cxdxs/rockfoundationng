@@ -7,6 +7,7 @@ import { useChatViewport } from '@ejo/enyo/src/ui/useChatViewport';
 import { joinSpoken, useSpeechInput } from '@ejo/enyo/src/ui/speechInput';
 import { EnyoMarkdown } from './EnyoMarkdown';
 import { usePathname } from 'next/navigation';
+import { financeInEdition } from '@ejo/utils/edition';
 import { NUDGE_AFTER_MS, nudgeFor } from '@/lib/enyo/nudge';
 
 /**
@@ -41,7 +42,10 @@ const ENDPOINT = '/api/enyo/chat';
 const MAX = 2000;
 
 const SUGGESTIONS: Record<'portal' | 'public', string[]> = {
-  portal: ['Where is my vehicle up to?', 'What do I still owe?', 'How do I pay?', 'I would like to talk to a person'],
+  // Finance off (operations-only edition): no money questions are suggested.
+  portal: financeInEdition()
+    ? ['Where is my vehicle up to?', 'What do I still owe?', 'How do I pay?', 'I would like to talk to a person']
+    : ['Where is my vehicle up to?', 'When is my next service due?', 'Is my vehicle ready for collection?', 'I would like to talk to a person'],
   public: ['Where are your branches?', 'How do I book a service?', 'What does your organisation do?', 'I would like someone to call me'],
 };
 
@@ -337,7 +341,7 @@ export function EnyoChat({ variant }: { variant: 'portal' | 'public' }) {
           <div ref={log} role="log" aria-live="polite" aria-relevant="additions text" aria-label={`Conversation with ${name}`} className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-3 py-4 sm:px-4">
             {messages.length === 0 ? (
               <div className="ejo-fade">
-                <p className="text-sm text-[var(--ejo-text)]">Hello, I’m {name}. {variant === 'portal' ? 'Ask me about your vehicles, jobs, estimates or payments.' : 'Ask me about our branches, services and how to reach us.'}</p>
+                <p className="text-sm text-[var(--ejo-text)]">Hello, I’m {name}. {variant === 'portal' ? (financeInEdition() ? 'Ask me about your vehicles, jobs, estimates or payments.' : 'Ask me about your vehicles, your jobs and how they are going.') : 'Ask me about our branches, services and how to reach us.'}</p>
                 <ul className="mt-3 flex flex-wrap gap-2" aria-label="Suggestions">
                   {SUGGESTIONS[variant].map((s) => (
                     <li key={s}>

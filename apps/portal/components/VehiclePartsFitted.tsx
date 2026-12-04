@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import { LoadingLink } from '@/components/LoadingLink';
 import { pluralize, pluralizeWord } from '@/lib/utils/pluralize';
 import { naira } from '@/lib/crm';
+import { financeOn } from '@/lib/modules';
 
 export type PartFittedRow = {
   id: string;
@@ -87,7 +88,7 @@ export function VehiclePartsFitted({ rows }: { rows: PartFittedRow[] }) {
                   {r.partNumber ? `${r.partNumber} · ` : ''}
                   {r.quantity.toLocaleString('en-NG', { maximumFractionDigits: 3 })} {pluralizeWord(r.quantity, r.unit)}
                   {r.serials.length ? ` · ${pluralizeWord(r.serials.length, 'serial')} ${r.serials.join(', ')}` : ''}
-                  {r.covered ? ` · ${r.covered}, not charged` : r.unitPrice !== null ? ` · ${naira(r.unitPrice)} each` : ''}
+                  {r.covered ? ` · ${r.covered}, not charged` : r.unitPrice !== null && financeOn() ? ` · ${naira(r.unitPrice)} each` : ''}
                   {r.source === 'OUTSIDE' ? ' · bought outside' : ''}
                 </span>
               </span>

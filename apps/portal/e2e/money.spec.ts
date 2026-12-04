@@ -3,6 +3,9 @@ import { as, open, expectNoUrlError } from './helpers';
 import { db, freshVehicle } from './db';
 import { CUSTOMER } from './people';
 import { openJobCard, nextStep, recordPayment, statusPanel, jcForm, jobCardReadyForEstimate, addLine, submitEstimate } from './workflows';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
+
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 /**
  * Phase 5, money and the workshop warranty, end to end:

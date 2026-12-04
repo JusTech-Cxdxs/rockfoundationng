@@ -2,6 +2,9 @@ import { test, expect } from '@playwright/test';
 import { as, BROKEN_PAGE_TEXT } from './helpers';
 import type { Page } from '@playwright/test';
 import { db } from './db';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
+
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 /**
  * Money → QuickBooks: the Owner and Accounts export the sales and money for

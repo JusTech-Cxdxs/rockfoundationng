@@ -1,13 +1,15 @@
 import Link from 'next/link';
+import { financeInEdition } from '@ejo/utils/edition';
 import { outstanding, type ServiceItem } from '@/lib/customer-portal/data';
 import { fmtDate, itemKindLabel, naira, timeAgo } from '@/lib/customer-portal/format';
 import { Badge, Stepper } from './ui';
 import { Icon } from './Icon';
 
-/** One Job Card in a list — status, progress, money, next step. */
+/** One Job Card in a list — status, progress, money (finance on only), next step. */
 export function ServiceCard({ item, delay }: { item: ServiceItem; delay?: number }) {
-  // What is still owed, credit notes taken off (null before an estimate is sent).
-  const owe = item.phase !== 'cancelled' && item.money.balance !== null ? outstanding(item) : null;
+  const finance = financeInEdition();
+  // What is still owed, credit notes taken off (null before an estimate is sent, and always while finance is off).
+  const owe = finance && item.phase !== 'cancelled' && item.money.balance !== null ? outstanding(item) : null;
   return (
     <Link
       href={item.href}
@@ -38,9 +40,9 @@ export function ServiceCard({ item, delay }: { item: ServiceItem; delay?: number
 
       <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-[var(--ejo-border)] pt-3 text-xs text-[var(--ejo-text-muted)]">
         <span className="inline-flex items-center gap-1"><Icon name="calendar" size={13} /> {fmtDate(item.createdAt)}</span>
-        {item.money.estimateTotal !== null ? <span className="inline-flex items-center gap-1"><Icon name="receipt" size={13} /> Estimate {naira(item.money.estimateTotal)}</span> : null}
+        {finance && item.money.estimateTotal !== null ? <span className="inline-flex items-center gap-1"><Icon name="receipt" size={13} /> Estimate {naira(item.money.estimateTotal)}</span> : null}
         {owe !== null && owe > 0 ? <span className="inline-flex items-center gap-1 font-semibold text-[var(--ejo-warning-text)]"><Icon name="wallet" size={13} /> {naira(owe)} to pay</span> : null}
-        {owe === 0 && item.money.estimateTotal ? <span className="inline-flex items-center gap-1 font-medium text-[var(--ejo-success)]"><Icon name="checkCircle" size={13} /> Paid in full</span> : null}
+        {finance && owe === 0 && item.money.estimateTotal ? <span className="inline-flex items-center gap-1 font-medium text-[var(--ejo-success)]"><Icon name="checkCircle" size={13} /> Paid in full</span> : null}
         <span className="ml-auto inline-flex items-center gap-1 font-medium text-[var(--ejo-primary)]">Updated {timeAgo(item.lastUpdate)} <Icon name="chevronRight" size={14} /></span>
       </div>
     </Link>

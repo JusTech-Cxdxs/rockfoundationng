@@ -1,5 +1,6 @@
 'use server';
 
+import { financeOn } from '@/lib/modules';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@ejo/database';
 import { allows, authorize, seeJobCard, NOT_AVAILABLE } from '@/lib/authz/server';
@@ -22,6 +23,8 @@ export type OutsideCostRow = { lineId: string; type: 'EXTERNAL_PART' | 'EXTERNAL
 export async function listOutsideCosts(jobCardId: string): Promise<OutsideCostRow[] | null> {
   await requireUser();
   await seeJobCard(jobCardId, 'listOutsideCosts');
+  // Operations-only edition: amounts stay in QuickBooks and never leave the server.
+  if (!financeOn()) return null;
   const jc = await prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { branchId: true } });
   if (!jc || !(await allows(COST_KEY, { branchId: jc.branchId }))) return null;
   const lines = await prisma.estimateLineItem.findMany({

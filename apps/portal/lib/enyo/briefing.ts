@@ -6,6 +6,7 @@ import { scopeFor } from '@/lib/authz/catalogue';
 import { staffTools } from './tools';
 import type { StaffCtx, StaffTool } from './types';
 import { packToText, renderBriefing, type BriefingPack, type Section } from './briefing-core';
+import { isOffPermission } from '@/lib/edition';
 
 export { isBriefingRequest } from './briefing-core';
 
@@ -57,6 +58,8 @@ async function branchNamed(message: string, organisationId: string): Promise<str
 async function websiteLeads(ctx: StaffCtx): Promise<unknown> {
   // Organisation-wide figures: leaders with the whole organisation in view.
   const me = await getPrincipal();
+  // Revenue and profit are switched off with Money in this edition (lib/edition.ts).
+  if (isOffPermission('analytics.business.view')) return null;
   if (!(me.isSuperAdmin || scopeFor(me, 'analytics.business.view') === 'ALL')) return null;
   const since = new Date(Date.now() - 7 * 86_400_000);
   const tickets = await prisma.supportTicket.findMany({ where: { organisationId: ctx.organisationId, channel: 'WEBSITE', createdAt: { gte: since } }, select: { tags: true, status: true }, take: 500 });

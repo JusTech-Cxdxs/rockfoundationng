@@ -7,11 +7,84 @@
 import { DEMO_CUSTOMERS, DEMO_STAFF, DEMO_DOMAIN, type DemoBranch } from './people';
 import { DIRECTOR_TOUR, tourFor, type TourLink } from './tour';
 import { DEMO_ORG_NAME, DEMO_ORG_SLUG, REAL_ORG_SLUG } from './organisation';
+import { financeOn } from '../modules';
 
 const PLACE: Record<DemoBranch, string> = { BIZ: 'The whole business (no branch)', OTA: 'Ota Workshop' };
 const cell = (s: string) => s.replace(/\|/g, '\\|');
 const links = (xs: TourLink[]) => xs.map((x) => `${cell(x.label)} (\`${x.href}\`)`).join('<br>');
 const numbered = (xs: TourLink[]) => xs.map((x, i) => `${i + 1}. ${cell(x.label)} (\`${x.href}\`)`).join('<br>');
+
+/** What each scenario shows, with Money and the parts store in the edition. */
+const FULL_SCENARIOS = `
+## What each scenario shows
+
+- **Fleets on credit.** Invented fleet companies, each with a contact on the
+  account, credit terms approved by the Owner and a handful of vehicles.
+  They pay no deposit; their vehicles leave once the invoice is issued, and
+  the invoice is due on the issue date plus their terms. Some are paid,
+  some not yet due, and a few are **past their due date**.
+- **Private customers.** Individuals with their own cars. They pay a
+  deposit before work starts and the balance on collection.
+- **Service and repair, one Job Card.** Job Cards in every status today:
+  checked in, waiting for the customer, in progress, waiting for parts,
+  quality check, ready for collection, checked out and cancelled.
+- **Estimates in naira.** Labour, parts from the store, parts bought outside
+  and sundries, VAT at 7.5% fixed when the Owner approves, and discounts
+  above the limit approved by the Owner.
+- **The customer's answer.** By the secure link (sent on WhatsApp or by
+  email), in the customer portal, or by phone (taken down by Front Desk).
+- **Invoices and receipts.** Every finished Job Card has its invoice and
+  every payment its receipt.
+- **The Service Tracker.** Vehicles due for service soon and overdue, with
+  the reminders already sent; *Send on WhatsApp* or by email for the rest.
+- **The gate and Support.** Vehicles released and leaving through the gate,
+  support requests and a complaint.
+
+## Every day after
+
+The demo does not go stale: each Lagos day adds its own working day —
+check-ins this morning (repairs and a service), yesterday's estimates
+written and approved and waiting for the Owner, and new support requests.
+\`DEMO_DAILY_ACTIVITY=off\` stops it. The platform team reloads the whole
+story from the **demo console**, or from a terminal with
+\`npm run demo:reset\`.
+`;
+
+/** What each scenario shows in the operations-only edition (finance and stock in QuickBooks Desktop). */
+const OPERATIONS_SCENARIOS = `
+## What each scenario shows
+
+This edition is for the workshop's operations: finance and stock are kept in
+QuickBooks Desktop, so the demo holds **no amount and no stock**. A money or
+parts store address answers *Access denied* for everyone.
+
+- **Fleets and private customers.** Invented fleet companies, each with a
+  contact on the account and a handful of vehicles, and individuals with
+  their own cars.
+- **Service and repair, one Job Card.** Job Cards in every status today:
+  checked in, in progress, waiting for parts, quality check, completed,
+  ready for collection, closed, checked out and cancelled. No estimate,
+  deposit or payment step: the work starts once the technician has accepted.
+- **Parts needed.** Technicians and the advisor list what each job needs
+  (part, quantity, note; no prices) for Accounts to price in QuickBooks.
+- **QuickBooks numbers.** Finished jobs carry their QuickBooks estimate and
+  invoice numbers; about five recent ones are still on **Ready to invoice**
+  for Accounts.
+- **The Service Tracker.** Vehicles due for service soon and overdue, with
+  the reminders already sent; *Send on WhatsApp* or by email for the rest.
+- **The gate and Support.** Vehicles released and leaving through the gate,
+  support requests and a complaint.
+
+## Every day after
+
+The demo does not go stale: each Lagos day adds its own working day —
+check-ins this morning (repairs and a service), yesterday's jobs moved on a
+step (started with their parts listed, checked, completed, ready, collected
+with their QuickBooks invoice number), and new support requests.
+\`DEMO_DAILY_ACTIVITY=off\` stops it. The platform team reloads the whole
+story from the **demo console**, or from a terminal with
+\`npm run demo:reset\`.
+`;
 
 export function renderTourDoc(): string {
   const out: string[] = [];
@@ -109,40 +182,7 @@ that is set and the staff password otherwise.
     }
   }
   out.push(`\n### Customer portal\n\n| Sign in as | Who | What to show |\n|---|---|---|`);
-  for (const c of DEMO_CUSTOMERS) out.push(`| \`${c.email}\` | ${cell(c.name)}${c.company ? ' (fleet, on credit)' : ''} | ${cell(c.show)} |`);
-  out.push(`
-## What each scenario shows
-
-- **Fleets on credit.** Invented fleet companies, each with a contact on the
-  account, credit terms approved by the Owner and a handful of vehicles.
-  They pay no deposit; their vehicles leave once the invoice is issued, and
-  the invoice is due on the issue date plus their terms. Some are paid,
-  some not yet due, and a few are **past their due date**.
-- **Private customers.** Individuals with their own cars. They pay a
-  deposit before work starts and the balance on collection.
-- **Service and repair, one Job Card.** Job Cards in every status today:
-  checked in, waiting for the customer, in progress, waiting for parts,
-  quality check, ready for collection, checked out and cancelled.
-- **Estimates in naira.** Labour, parts from the store, parts bought outside
-  and sundries, VAT at 7.5% fixed when the Owner approves, and discounts
-  above the limit approved by the Owner.
-- **The customer's answer.** By the secure link (sent on WhatsApp or by
-  email), in the customer portal, or by phone (taken down by Front Desk).
-- **Invoices and receipts.** Every finished Job Card has its invoice and
-  every payment its receipt.
-- **The Service Tracker.** Vehicles due for service soon and overdue, with
-  the reminders already sent; *Send on WhatsApp* or by email for the rest.
-- **The gate and Support.** Vehicles released and leaving through the gate,
-  support requests and a complaint.
-
-## Every day after
-
-The demo does not go stale: each Lagos day adds its own working day —
-check-ins this morning (repairs and a service), yesterday's estimates
-written and approved and waiting for the Owner, and new support requests.
-\`DEMO_DAILY_ACTIVITY=off\` stops it. The platform team reloads the whole
-story from the **demo console**, or from a terminal with
-\`npm run demo:reset\`.
-`);
+  for (const c of DEMO_CUSTOMERS) out.push(`| \`${c.email}\` | ${cell(c.name)}${c.company ? (financeOn() ? ' (fleet, on credit)' : ' (fleet)') : ''} | ${cell(c.show)} |`);
+  out.push(financeOn() ? FULL_SCENARIOS : OPERATIONS_SCENARIOS);
   return out.join('\n');
 }

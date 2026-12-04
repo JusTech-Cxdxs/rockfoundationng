@@ -27,13 +27,17 @@ import { WhatsAppSendButton } from '@/components/WhatsAppSendButton';
 import { customerCanWhatsApp } from '@/lib/whatsapp-messages';
 import { hasEmail } from '@/lib/customer-email';
 import { CustomerCarePanel } from '@/components/crm/CustomerCarePanel';
+import { financeOn } from '@/lib/modules';
 
 /** Where records from before EJO came from, in this edition's words. */
 const OLD_SYSTEM = 'the old system';
 
 export const metadata = { title: 'Customer' };
 
-const TABS: { key: string; label: string; icon: CrmIconName }[] = [
+/** Operations-only edition (lib/modules.ts): no spend, payments, credit or amount on a customer's page. */
+const FINANCE_ON = financeOn();
+
+const ALL_TABS: { key: string; label: string; icon: CrmIconName }[] = [
   { key: 'overview', label: 'Overview', icon: 'chart' },
   { key: 'vehicles', label: 'Vehicles', icon: 'car' },
   { key: 'jobs', label: 'Jobs & services', icon: 'wrench' },
@@ -42,6 +46,7 @@ const TABS: { key: string; label: string; icon: CrmIconName }[] = [
   { key: 'notes', label: 'Notes', icon: 'note' },
   { key: 'activity', label: 'Activity', icon: 'activity' },
 ];
+const TABS = FINANCE_ON ? ALL_TABS : ALL_TABS.filter((t) => t.key !== 'payments');
 
 const field = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]';
 const labelCls = 'mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]';
@@ -156,9 +161,9 @@ export default async function Customer360Page({ params, searchParams }: { params
 
       {/* KPIs */}
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Kpi icon="wallet" label="Lifetime spend" value={money.netPaid} format="naira" hint={money.fromBefore ? `Incl. ${naira(money.fromBefore)} from ${OLD_SYSTEM}, before EJO` : `Paid ${naira(money.paidIn)} in total`} delay={0} />
-        <Kpi icon="alert" label="Outstanding" value={money.outstanding} format="naira" tone={money.outstanding > 0 ? 'warning' : undefined} hint="Still owed on finished work" href={`${base}?tab=jobs`} delay={40} />
-        <Kpi icon="refund" label="Refunds" value={money.refunded} format="naira" hint="Money returned to them" href={`${base}?tab=payments`} delay={80} />
+        {FINANCE_ON ? <Kpi icon="wallet" label="Lifetime spend" value={money.netPaid} format="naira" hint={money.fromBefore ? `Incl. ${naira(money.fromBefore)} from ${OLD_SYSTEM}, before EJO` : `Paid ${naira(money.paidIn)} in total`} delay={0} /> : null}
+        {FINANCE_ON ? <Kpi icon="alert" label="Outstanding" value={money.outstanding} format="naira" tone={money.outstanding > 0 ? 'warning' : undefined} hint="Still owed on finished work" href={`${base}?tab=jobs`} delay={40} /> : null}
+        {FINANCE_ON ? <Kpi icon="refund" label="Refunds" value={money.refunded} format="naira" hint="Money returned to them" href={`${base}?tab=payments`} delay={80} /> : null}
         <Kpi icon="calendar" label="Visits" value={money.visits} hint={money.lastVisit ? `Last: ${formatDateOnly(money.lastVisit)}${money.invoicesBefore ? ` · ${money.invoicesBefore} before EJO` : ''}` : 'No visits yet'} href={`${base}?tab=jobs`} delay={120} />
         <Kpi icon="car" label="Vehicles" value={data.vehicles.length} hint={data.vehicles.length ? data.vehicles.slice(0, 2).map((v) => v.plateNumber || v.make).filter(Boolean).join(', ') : 'None registered'} href={`${base}?tab=vehicles`} delay={160} />
         <Kpi icon="receipt" label="Average job" value={money.averageJob} format="naira" hint={`${pluralize(money.finishedJobs, 'finished job')}`} delay={200} />
@@ -193,7 +198,7 @@ export default async function Customer360Page({ params, searchParams }: { params
             </div>
             <div className="min-w-0 space-y-6">
               <CustomerCarePanel customerId={c.id} customerName={c.fullName} />
-              {data.account ? <AccountCard data={data} /> : null}
+              {FINANCE_ON && data.account ? <AccountCard data={data} /> : null}
               <PortalCard data={data} base={base} />
               <ProvenanceCard p={origin} />
               {pinned.length ? (
@@ -237,7 +242,7 @@ export default async function Customer360Page({ params, searchParams }: { params
                     </div>
                     <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-[var(--ejo-border)] pt-3 text-center text-xs">
                       <div><dt className="text-[var(--ejo-text-muted)]">Visits</dt><dd className="font-semibold text-[var(--ejo-text)]">{v.jobs}</dd></div>
-                      <div><dt className="text-[var(--ejo-text-muted)]">Paid</dt><dd className="font-semibold text-[var(--ejo-text)]">{naira(v.netPaid)}</dd></div>
+                      {FINANCE_ON ? <div><dt className="text-[var(--ejo-text-muted)]">Paid</dt><dd className="font-semibold text-[var(--ejo-text)]">{naira(v.netPaid)}</dd></div> : <div><dt className="text-[var(--ejo-text-muted)]">Open jobs</dt><dd className="font-semibold text-[var(--ejo-text)]">{v.openJobs}</dd></div>}
                       <div><dt className="text-[var(--ejo-text-muted)]">Mileage</dt><dd className="font-semibold text-[var(--ejo-text)]">{v.mileage !== null ? `${v.mileage.toLocaleString('en-NG')} km` : '—'}</dd></div>
                     </dl>
                     <div className="mt-3 flex flex-wrap gap-2">
@@ -261,13 +266,13 @@ export default async function Customer360Page({ params, searchParams }: { params
             <PastJobList rows={data.pastJobs} />
           </Section>
         ) : null}
-        {tab === 'jobs' && data.invoicesBefore.length ? (
+        {FINANCE_ON && tab === 'jobs' && data.invoicesBefore.length ? (
           <Section icon="receipt" title={`From ${OLD_SYSTEM}, before EJO (${data.invoicesBefore.length})`} subtitle={`Invoices brought in from ${OLD_SYSTEM}: read-only history, already settled there. ${naira(money.fromBefore)} in all — counted in lifetime spend, visits and last visit.`} className="mt-6" action={<ExportAction kind="history-invoices" params={{ customerId: id }} label="Export" />}>
             <InvoicesBeforeList rows={data.invoicesBefore} />
           </Section>
         ) : null}
 
-        {tab === 'payments' ? (
+        {FINANCE_ON && tab === 'payments' ? (
           <Section icon="receipt" title="Payments & refunds" subtitle={`Paid ${naira(money.paidIn)} · refunded ${naira(money.refunded)} · net ${naira(money.netPaid - money.fromBefore)}${money.fromBefore ? ` · plus ${naira(money.fromBefore)} invoiced before EJO (see Jobs)` : ''}`}>
             {data.ledger.length === 0 ? <Empty icon="receipt" title="No payments or refunds yet." /> : (
               <ul className="divide-y divide-[var(--ejo-border)]">
@@ -380,10 +385,12 @@ function JobList({ jobs }: { jobs: Data['jobs'] }) {
                   <p className="truncate text-xs text-[var(--ejo-text-muted)]">Job Card · {j.vehicleLabel} · opened {formatDateOnly(j.openedAt)}{j.branchName ? ` · ${j.branchName}` : ''}</p>
                 </div>
               </div>
+              {FINANCE_ON ? (
               <div className="shrink-0 text-right text-xs">
                 <p className="font-semibold tabular-nums text-[var(--ejo-text)]">{j.customerBilled ? naira(j.customerBilled) : '—'}</p>
                 <p className={owed > 0 ? 'text-[var(--ejo-warning)]' : 'text-[var(--ejo-text-muted)]'}>{owed > 0 ? `${naira(owed)} owed` : j.paid ? `${naira(j.paid)} paid` : j.cancelled ? 'Cancelled' : ''}</p>
               </div>
+              ) : null}
             </Link>
           </li>
         );
@@ -620,7 +627,7 @@ function PastJobList({ rows }: { rows: { id: string; number: string; service: bo
               {j.workDone ? <p className="text-xs text-[var(--ejo-text-muted)]">{j.workDone}</p> : null}
             </div>
           </div>
-          {j.total !== null ? <span className="text-sm font-semibold tabular-nums text-[var(--ejo-text)]">{naira(j.total)}</span> : null}
+          {FINANCE_ON && j.total !== null ? <span className="text-sm font-semibold tabular-nums text-[var(--ejo-text)]">{naira(j.total)}</span> : null}
         </li>
       ))}
     </ul>

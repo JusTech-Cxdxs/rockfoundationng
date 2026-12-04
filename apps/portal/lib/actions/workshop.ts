@@ -43,7 +43,7 @@ import { ensureInvoice, sendInvoiceEmail, setInvoiceDueDate } from '@/lib/invoic
 import { creditStanding } from '@/lib/credit';
 import { CLEARED_CUSTOMER_ANSWER, issueApprovalLink, revokeApprovalLinks, startWorkIfReady } from '@/lib/customer-approval';
 import { approvalLinkUrl } from '@ejo/utils/approval-link';
-import { moduleIsOn } from '@/lib/modules';
+import { financeOn, moduleIsOn } from '@/lib/modules';
 import { prisma, JobCardStatus, setAuditActor, setAuditActorResolver, type Prisma } from '@ejo/database';
 import { claimed, lockExisting } from '@/lib/integrity';
 import { exceedsBalance, NUMBER_CLASH_TRIES, numberClashPause, retryOnNumberClash } from '@/lib/integrity-core';
@@ -964,6 +964,8 @@ export async function createJobCard(input: CreateJobCardInput) {
   const settings = org?.businessUnit.organisation;
   const washPrice = visit.jobType === 'CAR_WASH' && !comebackOf ? carWashPrice(settings?.carWashPrices, visit.washPackage) : null;
   const quickWash = washPrice !== null && isWashPackage(visit.washPackage) ? carWashLine(visit.washPackage, washPrice) : null;
+  // Operations-only edition: a car wash with a package starts at once, with no price (finance is in QuickBooks).
+  const quickStart = Boolean(quickWash) || (!financeOn() && visit.jobType === 'CAR_WASH' && !comebackOf && isWashPackage(visit.washPackage));
 
   // Retries only on a jobNumber collision (two creates reading the same
   // latest number). Any other error is re-thrown immediately.
@@ -995,8 +997,12 @@ export async function createJobCard(input: CreateJobCardInput) {
         washPackage: visit.washPackage,
         comebackOfId: comebackOf?.id ?? null,
         createdById: user.id,
-        status: quickWash ? JobCardStatus.IN_PROGRESS : JobCardStatus.CHECKED_IN,
-        ...(quickWash ? {
+        status: quickStart ? JobCardStatus.IN_PROGRESS : JobCardStatus.CHECKED_IN,
+        ...(quickStart && !(financeOn() && quickWash) ? {
+          approvalStatus: 'APPROVED' as const, approvedById: user.id, approvedAt: now, workStartedAt: now,
+          approvalNotes: 'Quick car wash: started at check-in.',
+        } : {}),
+        ...(financeOn() && quickWash ? {
           approvalStatus: 'APPROVED' as const, approvedById: user.id, approvedAt: now, workStartedAt: now,
           approvalNotes: 'Quick car wash: priced from the price list and started at check-in.',
           // The price list is the approved estimate; the customer asked for it at the desk.
@@ -1057,7 +1063,7 @@ export async function createJobCard(input: CreateJobCardInput) {
 
   // Notify the assigned supervisor (a quick car wash needs nobody's review).
   // Fail-soft: an email failure never undoes the creation.
-  if (!quickWash) try {
+  if (!quickStart) try {
     const orgContext = await getWorkshopOrgContext(department.name);
     const portalUrl = portalBaseUrl();
     await whatsAppToStaff({
@@ -1192,13 +1198,14 @@ export async function updateJobCardStatus(id: string, status: JobCardStatus, col
   // A cancelled Job Card that took money can't hand the vehicle back until
   // Accounts has refunded all of it, so a refund is never forgotten.
   if (jobCard.status === JobCardStatus.CANCELLED && status === JobCardStatus.CHECKED_OUT) {
+    // (Operations-only edition: no money is taken in EJO, so nothing waits for a refund here.)
     // Handing a cancelled vehicle back is the front desk's step for that
     // branch (same rule as a cancelled Vehicle Service).
     await authorizeOnJobCard('workshop.job_card.create', id, 'workshop.handBackCancelledJobCard');
     const paid = jobCard.payments.reduce((sum: number, p: { amount: unknown }) => sum + Number(p.amount), 0);
     const refunded = jobCard.refunds.reduce((sum: number, r: { amount: unknown }) => sum + Number(r.amount), 0);
     const owed = Math.round((paid - refunded) * 100) / 100;
-    if (owed > 0) {
+    if (financeOn() && owed > 0) {
       throw new WorkshopActionError(`₦${owed.toLocaleString('en-NG', { minimumFractionDigits: 2 })} paid on this Job Card must be refunded (recorded under Refunds) before the vehicle can be handed back.`);
     }
   }
@@ -1206,8 +1213,10 @@ export async function updateJobCardStatus(id: string, status: JobCardStatus, col
   // is being paid for, the vehicle is only waiting to be collected. An
   // organisation on credit may leave with a balance once invoiced, within
   // its credit limit (a Job Card the Owner has closed has had that decision).
+  // Operations-only edition (finance in QuickBooks): no payment step at checkout.
   if (
-    status === JobCardStatus.CHECKED_OUT
+    financeOn()
+    && status === JobCardStatus.CHECKED_OUT
     && jobCard.status !== JobCardStatus.CANCELLED
   ) {
     const totalEstimate = jobCardTotals(jobCard.estimate, billingOf(jobCard)).total;
@@ -1241,7 +1250,7 @@ export async function updateJobCardStatus(id: string, status: JobCardStatus, col
       // A quick car wash (priced at the desk, lib/workshop/car-wash.ts) goes
       // straight from the wash to completed and on to checked out once paid:
       // front desk and the people on it move it.
-      const quickWash = jobCard.jobType === 'CAR_WASH' && jobCard.estimate?.customerApprovedVia === 'COUNTER';
+      const quickWash = jobCard.jobType === 'CAR_WASH' && (!financeOn() || jobCard.estimate?.customerApprovedVia === 'COUNTER');
       const mayMoveWash = quickWash && (roleContext.isSupervisor || roleContext.isAssignedTechnician || roleContext.isEligibleManager || await allows('workshop.job_card.create', { branchId: jobCard.branchId }));
       const allowed = quickWash
         ? [...new Set([...(mayMoveWash ? carWashNextStatuses(priorStatus) : []), ...getSelectableJobCardStatuses(priorStatus, roleContext)])] as JobCardStatus[]
@@ -1296,7 +1305,8 @@ export async function updateJobCardStatus(id: string, status: JobCardStatus, col
   // (once: a second completion, e.g. after rework, finds the one already
   // issued). A failure never undoes the completion; "Issue invoice" on the
   // Job Card page catches up.
-  if (status === JobCardStatus.COMPLETED && priorStatus !== JobCardStatus.COMPLETED) {
+  // Operations-only edition: invoices are written in QuickBooks, not here.
+  if (financeOn() && status === JobCardStatus.COMPLETED && priorStatus !== JobCardStatus.COMPLETED) {
     try {
       const issued = await ensureInvoice(id, user.id);
       if (issued?.created) await sendInvoiceEmail(issued.invoice.id);
@@ -2094,6 +2104,8 @@ async function requirePricingAuthority(
 export async function getJobCardEstimate(jobCardId: string) {
   await requireUser();
   await seeJobCard(jobCardId, 'getJobCardEstimate');
+  // Operations-only edition: amounts stay in QuickBooks and never leave the server.
+  if (!financeOn()) return null;
   return prisma.estimate.findUnique({
     where: { jobCardId },
     include: {
@@ -3185,6 +3197,8 @@ export async function requireEligibleFinanceOfficer(branchId: string, key: 'work
 export async function getJobCardPayments(jobCardId: string) {
   await requireUser();
   await seeJobCard(jobCardId, 'getJobCardPayments');
+  // Operations-only edition: amounts stay in QuickBooks and never leave the server.
+  if (!financeOn()) return [];
   return prisma.payment.findMany({
     where: { jobCardId },
     orderBy: { recordedAt: 'asc' },
@@ -3960,7 +3974,8 @@ export async function requestJobCardClose(jobCardId: string): Promise<void> {
   // the credit limit (only the Owner can close over it).
   const totalEstimate = jobCardTotals(jobCard.estimate, billingOf(jobCard)).total;
   const totalPaid = jobCard.payments.reduce((sum: number, p: { amount: unknown }) => sum + Number(p.amount), 0) + credited(jobCard.creditNotes);
-  if (!paidInFull(totalPaid, totalEstimate)) {
+  // Operations-only edition: payment is QuickBooks' business; closing never waits for it.
+  if (financeOn() && !paidInFull(totalPaid, totalEstimate)) {
     await leaveOnCredit(jobCardId, balanceDue(totalEstimate, totalPaid), user.id, {
       checkLimit: false,
       refusal: 'Payment must be completed in full before a close can be requested.',
@@ -4069,7 +4084,8 @@ export async function approveCloseRequest(requestId: string, decisionNotes?: str
   const money = await prisma.jobCard.findUnique({ where: { id: request.jobCardId }, select: { estimate: { select: ESTIMATE_TOTALS_SELECT }, ...JOB_CARD_BILLING_SELECT, payments: { select: { amount: true } }, creditNotes: { where: { status: 'APPROVED' }, select: { amount: true } } } });
   const owedTotal = money ? jobCardTotals(money.estimate, billingOf(money)).total : 0;
   const owedPaid = (money?.payments ?? []).reduce((sum: number, p: { amount: unknown }) => sum + Number(p.amount), 0) + credited(money?.creditNotes ?? []);
-  const credit = paidInFull(owedPaid, owedTotal)
+  // Operations-only edition: closing never waits for a payment (finance is in QuickBooks).
+  const credit = !financeOn() || paidInFull(owedPaid, owedTotal)
     ? null
     : await leaveOnCredit(request.jobCardId, balanceDue(owedTotal, owedPaid), user.id, {
         checkLimit: !overCreditLimit,

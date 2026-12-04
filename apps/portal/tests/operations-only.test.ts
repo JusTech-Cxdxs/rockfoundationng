@@ -1,0 +1,130 @@
+/**
+ * The operations-only edition (packages/utils/src/edition.ts): finance and
+ * stock kept in QuickBooks Desktop. The pure rules behind it: the switch,
+ * the permissions it refuses, the server's money stripper, and the Job Card's
+ * two links to QuickBooks (QuickBooks numbers, parts needed).
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { EDITION, financeInEdition } from '@ejo/utils/edition';
+import { financeOn, moduleIsOn } from '../lib/modules';
+import { isOffPermission } from '../lib/edition';
+import { PERMISSIONS, ROLE_DESCRIPTIONS, type PermissionKey } from '../lib/authz/catalogue';
+import { withoutMoney } from '../lib/money-off';
+import { cleanPartNeed, cleanQuickbooksNo, quantityText, READY_TO_INVOICE_STATUSES } from '../lib/job-card-ops-core';
+
+const ROOT = join(__dirname, '..', '..');
+const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
+
+test('one switch: money and the parts store are off, and the staff portal follows it', () => {
+  assert.equal(EDITION.money, false);
+  assert.equal(EDITION.inventory, false);
+  assert.equal(financeInEdition(), false);
+  assert.equal(financeOn(), false);
+  assert.equal(moduleIsOn('money'), false);
+  assert.equal(moduleIsOn('inventory'), false);
+  // The operations stay on.
+  for (const k of ['workshop.job_card.view', 'workshop.job_card.create', 'workshop.parts_needed.edit', 'workshop.quickbooks_ref.manage', 'crm.view', 'security.gate.operate'] as PermissionKey[]) assert.ok(!isOffPermission(k), k);
+});
+
+test('every money and stock permission is refused while off, the Owner included', () => {
+  const keys = Object.keys(PERMISSIONS) as PermissionKey[];
+  for (const k of keys.filter((k) => k.startsWith('money.') || k.startsWith('store.'))) assert.ok(isOffPermission(k), k);
+  for (const k of ['workshop.estimate.edit', 'workshop.estimate.approve', 'workshop.estimate.final_approve', 'workshop.payment.record', 'workshop.refund.record', 'analytics.business.view', 'analytics.inventory.view', 'workshop.warranty.claims', 'sourcing.request'] as PermissionKey[]) {
+    assert.ok(isOffPermission(k), k);
+  }
+  // The server's guards refuse them for everyone (lib/authz/server.ts decide()).
+  const server = read('lib/authz/server.ts');
+  assert.match(server, /return isOffPermission\(key\) \? OFF_IN_EDITION : catalogueDecide\(p, key, record\);/);
+  assert.match(server, /export async function guardModule\(module: 'money' \| 'inventory', where: string\)/);
+});
+
+test('the role descriptions on the Roles and Permissions pages speak of QuickBooks, not of money in EJO', () => {
+  assert.match(ROLE_DESCRIPTIONS.accounts!, /QuickBooks numbers/);
+  assert.match(ROLE_DESCRIPTIONS.accounts!, /Ready to invoice/);
+  for (const [role, text] of Object.entries(ROLE_DESCRIPTIONS)) {
+    assert.doesNotMatch(text, /records payments|payments and receipts|cost prices|statements and ageing|counter sales/i, role);
+  }
+});
+
+test('withoutMoney blanks every money field and leaves the rest', () => {
+  const out = withoutMoney({
+    fullName: 'Ada', visits: 4, lifetimeSpend: 512_000, outstanding: 40_000,
+    payments: [{ amount: 10 }], months: [{ month: '2026-11', total: 5 }],
+    jobs: [{ jobNumber: 'JC-1', total: 90_000, status: 'CLOSED', when: new Date('2026-12-01T09:00:00Z') }],
+    account: { creditLimit: 1_000_000, terms: 30, balance: 7 },
+  }, false);
+  assert.equal(out.fullName, 'Ada');
+  assert.equal(out.visits, 4);
+  assert.equal(out.lifetimeSpend, 0);
+  assert.equal(out.outstanding, 0);
+  assert.deepEqual(out.payments, []);
+  assert.deepEqual(out.months, []);
+  assert.equal(out.jobs[0]!.jobNumber, 'JC-1');
+  assert.equal(out.jobs[0]!.total, 0);
+  assert.equal(out.jobs[0]!.status, 'CLOSED');
+  assert.ok(out.jobs[0]!.when instanceof Date);
+  assert.equal(out.account.creditLimit, 0);
+  assert.equal(out.account.balance, 0);
+  // Unchanged with money on.
+  const same = { total: 5 };
+  assert.equal(withoutMoney(same, true), same);
+});
+
+test('a QuickBooks number: trimmed, up to 40 characters, letters, digits and - / . #; blank clears it', () => {
+  assert.equal(cleanQuickbooksNo('  INV-2001 '), 'INV-2001');
+  assert.equal(cleanQuickbooksNo('EST 1001/A'), 'EST 1001/A');
+  assert.throws(() => cleanQuickbooksNo('#77.2'), /letters, digits/, 'starts with a letter or digit');
+  assert.equal(cleanQuickbooksNo('77#2'), '77#2');
+  assert.equal(cleanQuickbooksNo(''), null);
+  assert.equal(cleanQuickbooksNo(null), null);
+  assert.throws(() => cleanQuickbooksNo('x'.repeat(41)), /at most 40/);
+  assert.throws(() => cleanQuickbooksNo('INV<script>'), /letters, digits/);
+  assert.throws(() => cleanQuickbooksNo('₦5,000'), /letters, digits/);
+});
+
+test('a part-needed line: a name, a quantity above 0 and an optional note; never a price', () => {
+  assert.deepEqual(cleanPartNeed({ name: '  Front  brake pads ', quantity: '2', note: ' genuine ' }), { name: 'Front brake pads', quantity: 2, note: 'genuine' });
+  assert.deepEqual(cleanPartNeed({ name: 'Engine oil 5W-30 (litres)', quantity: '4.5' }), { name: 'Engine oil 5W-30 (litres)', quantity: 4.5, note: null });
+  assert.equal(cleanPartNeed({ name: 'Bulb', quantity: '' }).quantity, 1);
+  assert.equal(cleanPartNeed({ name: 'Bolt', quantity: '1.239' }).quantity, 1.24);
+  assert.throws(() => cleanPartNeed({ name: 'x', quantity: 1 }), /at least 2/);
+  assert.throws(() => cleanPartNeed({ name: 'Pads', quantity: 0 }), /more than 0/);
+  assert.throws(() => cleanPartNeed({ name: 'Pads', quantity: 10_000 }), /at most 9,999/);
+  assert.throws(() => cleanPartNeed({ name: 'Pads', quantity: 1, note: 'n'.repeat(301) }), /at most 300/);
+  assert.equal(quantityText(2), '2');
+  assert.equal(quantityText('1.50'), '1.5');
+  // The model has no price column.
+  const schema = read('../../packages/database/prisma/schema.prisma');
+  const model = schema.slice(schema.indexOf('model JobCardPartNeed {'), schema.indexOf('}', schema.indexOf('model JobCardPartNeed {')));
+  assert.doesNotMatch(model, /price|cost|amount/i);
+});
+
+test('Ready to invoice: finished work with no QuickBooks invoice number, never an amount; only Accounts and the Owner', () => {
+  assert.deepEqual([...READY_TO_INVOICE_STATUSES], ['COMPLETED', 'READY_FOR_COLLECTION', 'CLOSED', 'CHECKED_OUT']);
+  const src = read('lib/actions/job-card-ops.ts');
+  assert.match(src, /await authorize\('workshop\.quickbooks_ref\.manage'/);
+  assert.match(src, /completedAt: \{ not: null \}, OR: \[\{ quickbooksInvoiceNo: null \}, \{ quickbooksInvoiceNo: '' \}\]/);
+  const select = src.slice(src.indexOf('select: {', src.indexOf('listReadyToInvoice')), src.indexOf('});', src.indexOf('listReadyToInvoice')));
+  assert.doesNotMatch(select, /total|amount|estimate:|invoice:|payments/);
+  // Each change is checked on the Job Card's own branch and audited.
+  assert.match(src, /authorizeOnJobCard\('workshop\.quickbooks_ref\.manage', jobCardId/);
+  assert.match(src, /authorizeOnJobCard\('workshop\.parts_needed\.edit', jobCardId/);
+  for (const a of ['job_card.quickbooks_numbers_set', 'job_card.part_needed_added', 'job_card.part_needed_removed']) assert.ok(src.includes(a), a);
+  assert.match(read('app/(app)/workshop/ready-to-invoice/page.tsx'), /guardPage\('workshop\.quickbooks_ref\.manage'/);
+});
+
+test('the money read actions hand back nothing while Money is off', () => {
+  const checks: [string, RegExp][] = [
+    ['lib/actions/workshop.ts', /getJobCardEstimate[\s\S]{0,300}if \(!financeOn\(\)\) return null;/],
+    ['lib/actions/workshop.ts', /getJobCardPayments[\s\S]{0,300}if \(!financeOn\(\)\) return \[\];/],
+    ['lib/actions/refunds.ts', /listRefunds[\s\S]{0,300}if \(!financeOn\(\)\) return \[\];/],
+    ['lib/actions/estimate-billing.ts', /getJobCardBilling[\s\S]{0,300}if \(!financeOn\(\)\) return null;/],
+    ['lib/actions/invoices.ts', /getJobCardInvoice[\s\S]{0,300}if \(!financeOn\(\)\) return null;/],
+    ['lib/actions/credit-notes.ts', /getInvoiceCreditNotes[\s\S]{0,300}if \(!financeOn\(\)\) return null;/],
+    ['lib/actions/outside-purchases.ts', /listOutsideCosts[\s\S]{0,300}if \(!financeOn\(\)\) return null;/],
+  ];
+  for (const [file, re] of checks) assert.match(read(file), re, file);
+});

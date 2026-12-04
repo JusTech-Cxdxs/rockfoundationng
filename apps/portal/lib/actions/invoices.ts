@@ -1,5 +1,6 @@
 'use server';
 
+import { financeOn } from '@/lib/modules';
 import { prisma } from '@ejo/database';
 import { allows, authorize, seeJobCard } from '@/lib/authz/server';
 import { ensureInvoice, sendInvoiceEmail, INVOICEABLE_STATUSES, INVOICE_DOCUMENT_SELECT } from '@/lib/invoices';
@@ -60,6 +61,8 @@ export async function emailInvoice(invoiceId: string): Promise<void> {
 export async function getJobCardInvoice(jobCardId: string) {
   await requireUser();
   await seeJobCard(jobCardId, 'getJobCardInvoice');
+  // Operations-only edition: amounts stay in QuickBooks and never leave the server.
+  if (!financeOn()) return null;
   return prisma.invoice.findUnique({ where: { jobCardId }, select: { id: true, invoiceNumber: true, issuedAt: true, total: true, dueDate: true } });
 }
 

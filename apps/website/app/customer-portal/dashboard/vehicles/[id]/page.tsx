@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation';
 import { prisma } from '@ejo/database';
+import { financeInEdition } from '@ejo/utils/edition';
 import { requireCustomer } from '@/lib/customer-portal/session';
 import { loadServices, nextServiceFor } from '@/lib/customer-portal/data';
 import { DAY_MS, fmtDate, vehicleLabel } from '@/lib/customer-portal/format';
@@ -10,7 +11,11 @@ import Link from 'next/link';
 
 export const metadata = { title: 'Vehicle' };
 
-/** One vehicle — only if it belongs to the signed-in customer. */
+/**
+ * One vehicle — only if it belongs to the signed-in customer.
+ * Finance off (operations-only edition): no "Parts fitted" (it is read from
+ * the estimates, with their amounts, which are not part of this edition).
+ */
 export default async function VehiclePage({ params }: { params: Promise<{ id: string }> }) {
   const me = await requireCustomer();
   const { id } = await params;
@@ -20,6 +25,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
     select: { id: true, make: true, model: true, year: true, plateNumber: true, chassisNumber: true, engineType: true, mileage: true, vehicleType: true, createdAt: true },
   });
   if (!v) notFound();
+  const finance = financeInEdition();
   const [items, guaranteed, parts] = await Promise.all([
     loadServices(me.id),
     // The workshop's guarantee still running on this vehicle (the latest checked-out job that carries one).
@@ -28,8 +34,8 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
       orderBy: { checkedOutAt: 'desc' },
       select: { jobNumber: true, jobType: true, warrantyUntil: true, warrantyUntilKm: true },
     }),
-    // Parts fitted: lines on estimates the customer was sent, charged to them (never the workshop's own costs).
-    prisma.estimateLineItem.findMany({
+    // Parts fitted: lines on estimates the customer was sent, charged to them (never the workshop's own costs). Finance on only.
+    !finance ? Promise.resolve([]) : prisma.estimateLineItem.findMany({
       where: { type: { in: ['STORE_PART', 'EXTERNAL_PART'] }, billTo: 'CUSTOMER', estimate: { customerNotifiedAt: { not: null }, jobCard: { vehicleId: v.id, customerId: me.id, status: { not: 'CANCELLED' } } } },
       orderBy: { createdAt: 'desc' }, take: 40,
       select: { id: true, description: true, quantity: true, amount: true, warrantyMonths: true, estimate: { select: { jobCard: { select: { id: true, jobNumber: true, checkedOutAt: true, createdAt: true } } } } },
@@ -97,6 +103,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
         </Card>
       ) : null}
 
+      {finance ? (
       <Card className="p-5" data-testid="vehicle-parts">
         <SectionTitle icon="package" title="Parts fitted" />
         {parts.length ? (
@@ -113,6 +120,7 @@ export default async function VehiclePage({ params }: { params: Promise<{ id: st
           </ul>
         ) : <p className="text-sm text-[var(--ejo-text-muted)]">Parts fitted on this vehicle will be listed here once an estimate has been sent to you.</p>}
       </Card>
+      ) : null}
 
       <section>
         <SectionTitle icon="wrench" title="Service history" />

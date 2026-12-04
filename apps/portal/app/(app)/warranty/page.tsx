@@ -5,6 +5,7 @@ import { getWarrantyReport } from '@/lib/actions/warranty';
 import { naira } from '@/lib/money/rules';
 import { formatDateOnly } from '@/lib/utils/format-date';
 import { WarrantyTabs } from '@/components/money/WarrantyTabs';
+import { financeOn } from '@/lib/modules';
 
 export const dynamic = 'force-dynamic';
 
@@ -23,7 +24,7 @@ export default async function WarrantyReportPage({ searchParams }: { searchParam
   const r = await getWarrantyReport(days);
   return (
     <div className="p-4 sm:p-8">
-      <PageHeader icon="shield-check" title="Warranty" description={`Comebacks while the workshop’s guarantee runs, what warranty work cost, and claims to suppliers: ${formatDateOnly(r.from)} to ${formatDateOnly(r.to)}.`} />
+      <PageHeader icon="shield-check" title="Warranty" description={financeOn() ? `Comebacks while the workshop’s guarantee runs, what warranty work cost, and claims to suppliers: ${formatDateOnly(r.from)} to ${formatDateOnly(r.to)}.` : `Comebacks while the workshop’s guarantee runs: ${formatDateOnly(r.from)} to ${formatDateOnly(r.to)}.`} />
       <WarrantyTabs active="report" />
       <nav aria-label="Period" className="mb-6 inline-flex gap-1 rounded-full border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-1 text-sm">
         {PERIODS.map((d) => <Link key={d} href={`/warranty?days=${d}`} aria-current={d === days ? 'page' : undefined} className={`rounded-full px-3.5 py-1.5 font-medium ${d === days ? 'bg-[var(--ejo-primary)] text-white' : 'text-[var(--ejo-text-muted)]'}`}>{d === 365 ? '12 months' : `${d} days`}</Link>)}
@@ -32,9 +33,9 @@ export default async function WarrantyReportPage({ searchParams }: { searchParam
         <StatTile icon="check-circle" label="Jobs checked out" value={r.finished} />
         <StatTile icon="history" label="Comebacks" value={r.comebacks} tone={r.comebacks > 0 ? 'warning' : 'brand'} />
         <StatTile icon="trend-up" label="Comeback rate" value={pct(r.rate)} emphasis />
-        <StatTile icon="money" label="Warranty work" value={naira(r.warrantyCost)} hint={`${r.warrantyJobs} ${r.warrantyJobs === 1 ? 'job' : 'jobs'}, not charged`} />
-        <StatTile icon="handshake" label="Goodwill" value={naira(r.goodwillCost)} />
-        <StatTile icon="boxes" label="Owed by suppliers" value={naira(r.claims.openAmount)} hint={`${r.claims.open} open ${r.claims.open === 1 ? 'claim' : 'claims'}; ${naira(r.claims.recovered)} recovered`} href="/warranty/claims" />
+        {financeOn() ? <StatTile icon="money" label="Warranty work" value={naira(r.warrantyCost)} hint={`${r.warrantyJobs} ${r.warrantyJobs === 1 ? 'job' : 'jobs'}, not charged`} /> : null}
+        {financeOn() ? <StatTile icon="handshake" label="Goodwill" value={naira(r.goodwillCost)} /> : null}
+        {financeOn() ? <StatTile icon="boxes" label="Owed by suppliers" value={naira(r.claims.openAmount)} hint={`${r.claims.open} open ${r.claims.open === 1 ? 'claim' : 'claims'}; ${naira(r.claims.recovered)} recovered`} href="/warranty/claims" /> : null}
       </div>
       <div className="grid gap-6 lg:grid-cols-2">
         <SectionCard icon="wrench" title="Comebacks by job type" flush>

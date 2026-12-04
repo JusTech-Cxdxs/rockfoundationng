@@ -6,7 +6,13 @@
  * own records only, estimates only once sent and only the customer's lines,
  * no internal notes, costs or staff names. Another customer's number is
  * answered exactly like a number that does not exist.
+ *
+ * Finance off (operations-only edition, @ejo/utils/edition): no estimate,
+ * payment, balance or "how to pay" tool is offered (and each refuses if
+ * called), and a job carries no money fields at all — Enyo has no amount
+ * it could quote. The workshop sends estimates and invoices itself.
  */
+import { financeInEdition } from '@ejo/utils/edition';
 import { loadContact, loadOwnEstimate, loadServices, loadVehicles, nextServiceFor, outstanding, type ServiceItem } from '@/lib/customer-portal/data';
 import { fmtDate, fmtDateTime, naira, round2 } from '@/lib/customer-portal/format';
 import { loadCompanyInfo } from './company';
@@ -16,6 +22,13 @@ import type { WebCtx, WebTool } from './types';
 
 const SIGNED_OUT = { ok: false as const, refused: true, message: 'The customer is not signed in. Ask them to sign in to the customer portal.' };
 
+/** What a money tool answers while finance is off (it is not offered then, so this is only a safety net). */
+const NOT_IN_EDITION = {
+  ok: false as const,
+  refused: true,
+  message: 'Estimates, invoices, payments and balances are not shown in the customer portal. Tell the customer that the workshop sends the estimate and the invoice to them directly, and that their branch can answer any question about them.',
+};
+
 const METHOD: Record<string, string> = { BANK_TRANSFER: 'Bank transfer', CASH: 'Cash', POS: 'POS (card)' };
 
 function money(n: number | null): { amount: number; text: string } | null {
@@ -24,6 +37,7 @@ function money(n: number | null): { amount: number; text: string } | null {
 
 /** One job, as the customer may see it. Figures pre-computed here; the model only quotes them. */
 function jobSummary(i: ServiceItem) {
+  if (!financeInEdition()) return jobProgress(i);
   const estimateReady = i.estimateNotifiedAt !== null;
   return {
     number: i.number,
@@ -41,6 +55,24 @@ function jobSummary(i: ServiceItem) {
     stillToPay: estimateReady ? money(outstanding(i)) : null,
     minimumDepositStillNeeded: i.awaitingApproval && (i.money.depositDue ?? 0) > 0 ? money(i.money.depositDue) : null,
     approveBy: i.approvalDeadline ? fmtDate(i.approvalDeadline) : null,
+    collectBy: i.collectBy ? fmtDate(i.collectBy) : null,
+    link: i.href,
+  };
+}
+
+/** One job with finance off: progress, dates and the next step; no estimate, amount or approval. */
+function jobProgress(i: ServiceItem) {
+  return {
+    number: i.number,
+    type: i.isServiceJobCard ? 'Job Card (service)' : 'Job Card (repair)',
+    status: i.info.label,
+    meaning: i.info.explain,
+    nextStep: nextStepFor({ status: i.status, awaitingApproval: false, waitingForCollection: i.waitingForCollection, balance: null, estimateReady: false }, false),
+    vehicle: i.vehicle.plate ? `${i.vehicle.label} (${i.vehicle.plate})` : i.vehicle.label,
+    branch: i.branchName,
+    openedOn: fmtDate(i.createdAt),
+    lastUpdate: fmtDateTime(i.lastUpdate),
+    estimateAndInvoice: 'Sent to the customer directly by the workshop; not shown here.',
     collectBy: i.collectBy ? fmtDate(i.collectBy) : null,
     link: i.href,
   };
@@ -82,7 +114,9 @@ const myVehicles: WebTool = {
 
 const myJobs: WebTool = {
   name: 'my_jobs',
-  description: 'Lists the signed-in customer\'s own Job Cards (newest first) with a friendly status, what happens next, and the money picture when an estimate has been sent. Use active_only to skip finished ones.',
+  description: financeInEdition()
+    ? 'Lists the signed-in customer\'s own Job Cards (newest first) with a friendly status, what happens next, and the money picture when an estimate has been sent. Use active_only to skip finished ones.'
+    : 'Lists the signed-in customer\'s own Job Cards (newest first) with a friendly status, what happens next and the dates. Use active_only to skip finished ones.',
   parameters: { type: 'object', properties: { active_only: { type: 'boolean', description: 'Only jobs still in progress or waiting for collection.' } }, additionalProperties: false },
   kind: 'read',
   status: 'Checking your jobs…',
@@ -101,7 +135,9 @@ const myJobs: WebTool = {
 
 const jobStatus: WebTool = {
   name: 'job_status',
-  description: 'The status of ONE of the customer\'s own Job Cards by its number (for example JC-2026-000412): status, what it means, next step, dates and the money picture.',
+  description: financeInEdition()
+    ? 'The status of ONE of the customer\'s own Job Cards by its number (for example JC-2026-000412): status, what it means, next step, dates and the money picture.'
+    : 'The status of ONE of the customer\'s own Job Cards by its number (for example JC-2026-000412): status, what it means, next step and dates.',
   parameters: { type: 'object', properties: { number: { type: 'string', description: 'The Job Card number, e.g. JC-2026-000412.', maxLength: 40 } }, required: ['number'], additionalProperties: false },
   kind: 'read',
   status: 'Checking that job…',
@@ -121,6 +157,7 @@ const myEstimate: WebTool = {
   kind: 'read',
   status: 'Reading your estimate…',
   async run(args, ctx) {
+    if (!financeInEdition()) return NOT_IN_EDITION;
     const me = needCustomer(ctx);
     if (!me) return SIGNED_OUT;
     const items = await loadServices(me.id, 500);
@@ -157,6 +194,7 @@ const myPayments: WebTool = {
   kind: 'read',
   status: 'Checking your payments…',
   async run(_args, ctx) {
+    if (!financeInEdition()) return NOT_IN_EDITION;
     const me = needCustomer(ctx);
     if (!me) return SIGNED_OUT;
     const items = await loadServices(me.id, 500);
@@ -189,6 +227,7 @@ const howToPay: WebTool = {
   kind: 'read',
   status: 'Finding the payment details…',
   async run(args, ctx) {
+    if (!financeInEdition()) return NOT_IN_EDITION;
     const me = needCustomer(ctx);
     if (!me) return SIGNED_OUT;
     const [contact, items] = await Promise.all([loadContact(me.id, me.organisationId), args.number ? loadServices(me.id, 500) : Promise.resolve([])]);
@@ -256,7 +295,10 @@ const requestHandover: WebTool = {
   },
 };
 
+/** The money tools: offered only while finance is on. */
+const MONEY_TOOLS: WebTool[] = [myEstimate, myPayments, howToPay];
+
 export const customerTools: WebTool[] = [
-  myVehicles, myJobs, jobStatus, myEstimate, myPayments, howToPay,
+  myVehicles, myJobs, jobStatus, ...(financeInEdition() ? MONEY_TOOLS : []),
   companyInfo, requestHandover,
 ];

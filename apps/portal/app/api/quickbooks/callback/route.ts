@@ -1,4 +1,5 @@
 import { timingSafeEqual } from 'node:crypto';
+import { moduleIsOn } from '@/lib/modules';
 import { NextResponse, type NextRequest } from 'next/server';
 import { authorize, myOrganisationId } from '@/lib/authz/server';
 import { requireUser } from '@/lib/actions/workshop';
@@ -15,6 +16,8 @@ const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(
  * the code is exchanged and the tokens kept, encrypted. Audited.
  */
 export async function GET(req: NextRequest) {
+  // Operations-only edition (lib/modules.ts): finance and stock are in QuickBooks; nothing to serve.
+  if (!moduleIsOn('money')) return new NextResponse('Not found', { status: 404 });
   const back = (q: string) => {
     const res = NextResponse.redirect(`${portalBaseUrl().replace(/\/$/, '')}/settings/quickbooks?${q}`);
     res.cookies.set(QBO_STATE_COOKIE, '', { httpOnly: true, path: '/api/quickbooks', maxAge: 0 });

@@ -1,4 +1,5 @@
 'use server';
+import { financeOn } from '@/lib/modules';
 import { websiteBaseUrl } from '@/lib/portal-url';
 import { logFailure } from '@/lib/log';
 
@@ -96,6 +97,8 @@ export async function getRefundPosition(target: RefundTarget): Promise<RefundPos
 export async function listRefunds(target: RefundTarget) {
   await requireUser();
   await seeTarget(target, 'listRefunds');
+  // Operations-only edition: amounts stay in QuickBooks and never leave the server.
+  if (!financeOn()) return [];
   return prisma.refund.findMany({
     where: { jobCardId: target.jobCardId },
     orderBy: { recordedAt: 'desc' },

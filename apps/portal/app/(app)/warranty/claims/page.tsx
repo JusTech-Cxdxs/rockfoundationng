@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardModule } from '@/lib/authz/server';
 import { PageHeader, SectionCard, EmptyState, StatusChip, RevealPanel } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
@@ -18,6 +18,8 @@ const SAVED: Record<string, string> = { claim_added: 'Claim recorded.', claim_up
 
 /** Warranty → Claims to suppliers: faulty parts claimed back under the supplier's warranty, followed to a credit, refund, replacement or refusal. */
 export default async function SupplierClaimsPage({ searchParams }: { searchParams: Promise<{ show?: string; status?: string; error?: string; id?: string }> }) {
+  // Supplier claims are about parts and money: kept in QuickBooks in this edition.
+  await guardModule('inventory', '/warranty/claims');
   await guardAnyPage(['workshop.warranty.claims', 'workshop.warranty.report'], '/warranty/claims');
   const sp = await searchParams;
   const show = sp.show === 'all' ? 'all' : 'open';

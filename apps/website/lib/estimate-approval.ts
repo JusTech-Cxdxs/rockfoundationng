@@ -1,6 +1,7 @@
 'use server';
 
 import { headers } from 'next/headers';
+import { financeInEdition } from '@ejo/utils/edition';
 import { revalidatePath } from 'next/cache';
 import { clientIp } from '@/lib/customer-audit';
 import { logCustomerError } from '@/lib/error-events';
@@ -13,9 +14,15 @@ import { LINK_PROBLEM, recordEstimateAnswer, type EstimateAnswer } from '@/lib/e
  * page; nothing changes on opening it, only when a button is pressed), or
  * on their own Job Card page in the customer portal (the signed-in
  * customer's own Job Card only). Both are rate-limited.
+ *
+ * Finance off (operations-only edition): both actions refuse before anything
+ * is read or changed (recordEstimateAnswer refuses too).
  */
 
 export type AnswerState = { ok: boolean; message: string; answered?: EstimateAnswer } | null;
+
+/** The answer to any estimate action while finance is off. */
+const NOT_IN_EDITION: AnswerState = { ok: false, message: 'Estimates are not answered online any more. Your workshop will contact you about the work on your vehicle; if you have a question, please call your branch.' };
 
 const hits = new Map<string, number[]>();
 function tooMany(key: string): boolean {
@@ -43,6 +50,7 @@ function thanks(answer: EstimateAnswer, workStarted: boolean): string {
 
 /** The answer on the secure link's page (no sign-in). */
 export async function answerByLink(_prev: AnswerState, f: FormData): Promise<AnswerState> {
+  if (!financeInEdition()) return NOT_IN_EDITION;
   const token = String(f.get('token') ?? '');
   const answer = answerFrom(f);
   if (!answer) return { ok: false, message: 'Choose Approve or Decline.' };
@@ -62,6 +70,7 @@ export async function answerByLink(_prev: AnswerState, f: FormData): Promise<Ans
 
 /** The answer on the signed-in customer's own Job Card page. */
 export async function answerInPortal(_prev: AnswerState, f: FormData): Promise<AnswerState> {
+  if (!financeInEdition()) return NOT_IN_EDITION;
   const me = await currentCustomer();
   if (!me) return { ok: false, message: 'Your session has ended. Please sign in again.' };
   const jobCardId = String(f.get('jobCardId') ?? '');

@@ -9,6 +9,7 @@ import { FormPendingOverlay } from '@/components/FormPendingOverlay';
 import { SubmitButton } from '@/components/SubmitButton';
 import { formatDateTime } from '@/lib/utils/format-date';
 import { BackLink, PageTitle } from '@/components/ui';
+import { financeOn } from '@/lib/modules';
 
 /** One released vehicle: check it against what is at the gate, then
  * confirm the exit. */
@@ -37,7 +38,7 @@ export default async function ReleaseVehiclePage({ params, searchParams }: { par
           <Row k="Customer" val={`${v.customer.fullName}${v.customer.phone ? ` · ${v.customer.phone}` : ''}`} />
           <Row k="Released by the Workshop" val={v.releasedAt ? formatDateTime(v.releasedAt) : null} />
           <Row k="Collected by (at checkout)" val={v.collectedBy} />
-          <Row k="Customer total / paid" val={`${naira(v.total)} / ${naira(v.paid)}`} />
+          {financeOn() ? <Row k="Customer total / paid" val={`${naira(v.total)} / ${naira(v.paid)}`} /> : null}
           {(await allows('workshop.job_card.view')) ? <p className="mt-2 text-xs"><LoadingLink href={`/workshop/job-cards/${v.id}`} className="text-[var(--ejo-primary)] hover:underline">Open {v.number}</LoadingLink></p> : null}
         </dl>
         <div className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6">

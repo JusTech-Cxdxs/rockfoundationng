@@ -11,6 +11,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { whatsAppShareUrlFor } from '@ejo/utils/whatsapp';
+import { financeInEdition } from '@ejo/utils/edition';
 import { customerWhatsAppUrl, invoiceMessage, nairaText, readyForCollectionMessage, receiptMessage, serviceReminderMessage, vehicleText } from '../lib/whatsapp-messages';
 
 const ROOT = join(__dirname, '..', '..', '..', '..');
@@ -47,9 +48,15 @@ test('the service reminder: the vehicle, the plate, the due km and date, the wor
 test('ready for collection, the invoice and the receipt carry their numbers and amounts; the invoice links to the customer portal', () => {
   const ready = readyForCollectionMessage({ customerName: 'Tolani Bamgbose', vehicle: { make: 'Toyota', model: 'Camry', plateNumber: 'EKY 482 KJ' }, jobNumber: 'JC-2026-000123', balance: 54_312.5, workshop: { ...workshop, address: 'Ota, Ogun State' } });
   assert.match(ready, /ready for collection \(Job Card JC-2026-000123\)/);
-  assert.match(ready, /balance to pay on collection is ₦54,312\.50/);
   assert.match(ready, /Collect it from Ota, Ogun State/);
-  assert.match(readyForCollectionMessage({ customerName: 'Greenfield Agro Logistics', organisation: true, vehicle: {}, jobNumber: 'JC-1', balance: 10, onCredit: true, workshop }), /goes on your account/);
+  if (financeInEdition()) {
+    assert.match(ready, /balance to pay on collection is ₦54,312\.50/);
+    assert.match(readyForCollectionMessage({ customerName: 'Greenfield Agro Logistics', organisation: true, vehicle: {}, jobNumber: 'JC-1', balance: 10, onCredit: true, workshop }), /goes on your account/);
+  } else {
+    // Operations only: the amount is the workshop's to send from QuickBooks; the message never carries one.
+    assert.doesNotMatch(ready, /₦|balance|paid/i);
+    assert.doesNotMatch(readyForCollectionMessage({ customerName: 'Greenfield Agro Logistics', organisation: true, vehicle: {}, jobNumber: 'JC-1', balance: 10, onCredit: true, workshop }), /₦|account|invoice/i);
+  }
   const inv = invoiceMessage({ customerName: 'Greenfield Agro Logistics', organisation: true, invoiceNumber: 'INV-2026-000045', jobNumber: 'JC-2026-000123', total: 403_125, balance: 403_125, dueOn: new Date('2026-12-20T10:00:00Z'), portalUrl: 'https://portal.example.com/customer-portal/dashboard/services/jc/abc/invoice', workshop });
   assert.match(inv, /invoice INV-2026-000045 for Job Card JC-2026-000123 is ₦403,125\.00/);
   assert.match(inv, /Balance to pay: ₦403,125\.00, by 20 December 2026/);

@@ -5,7 +5,8 @@
  * Each staff tool belongs to a module of lib/modules.ts. A tool whose module
  * is switched off (status DISABLED) is never offered to the model and never
  * picked by keyword routing. The parts and stock tools belong to the Parts
- * store (inventory); everything else belongs to the platform and is always on.
+ * store (inventory), the revenue and takings tools to Money; everything else
+ * belongs to the platform and is always on.
  */
 import { moduleIsOn } from '../modules';
 
@@ -13,6 +14,8 @@ import { moduleIsOn } from '../modules';
 export const TOOL_MODULE: Readonly<Record<string, string>> = {
   // The Parts store: parts, stock and pricing alerts.
   part_lookup: 'inventory', stock_alerts: 'inventory', inventory_overview: 'inventory',
+  // Money: revenue, takings, profit (kept in QuickBooks in the operations-only edition).
+  business_summary: 'money', takings_summary: 'money', branch_briefing: 'money',
 };
 
 /** Whether a tool is offered (its module is switched on). */
@@ -37,7 +40,7 @@ export function editionDescription(name: string, description: string, isOn: (key
 
 /** How record numbers look, for the staff prompt (only the records of modules switched on). */
 export function referenceHint(isOn: (key: string) => boolean = moduleIsOn): string {
-  const refs = [...(isOn('inventory') ? ['PRS-', 'GRN-'] : []), 'RF-', 'INV-', 'RCT-', 'VX-', 'BC-', 'SUP-'];
+  const refs = [...(isOn('inventory') ? ['PRS-', 'GRN-'] : []), ...(isOn('money') ? ['RF-', 'INV-', 'RCT-'] : []), 'VX-', 'BC-', 'SUP-'];
   return `Reference numbers look like JC-2026-000412 (Job Card), ${refs.join(', ')}.`;
 }
 
@@ -46,6 +49,8 @@ export function referenceHint(isOn: (key: string) => boolean = moduleIsOn): stri
  * sends anyone to a page that is switched off.
  */
 export function offAreasHint(isOn: (key: string) => boolean = moduleIsOn): string {
-  if (isOn('inventory')) return '';
-  return 'The Parts store is switched off in this portal (no stock levels, goods receipts or parts requests). Never offer or link to those; if asked, say plainly that they are switched off.';
+  const out: string[] = [];
+  if (!isOn('inventory')) out.push('The Parts store is switched off in this portal (no stock levels, goods receipts or parts requests). Never offer or link to those; if asked, say plainly that they are switched off.');
+  if (!isOn('money')) out.push('Money is not kept in this portal: estimates, invoices, payments, receipts, refunds, credit notes, statements, prices and every amount are kept in QuickBooks Desktop by Accounts. Never quote, estimate or invent an amount, and never offer an estimate, an invoice or a payment step; if asked, say plainly that Accounts handles it in QuickBooks. A technician or the supervisor lists the parts a job needs on the Job Card (no prices), and Accounts puts the QuickBooks estimate and invoice numbers on it.');
+  return out.join(' ');
 }

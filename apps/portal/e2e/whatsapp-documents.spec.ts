@@ -3,6 +3,9 @@ import { CUSTOMER, SUPERMANAGER } from './people';
 import { as, open } from './helpers';
 import { db, freshVehicle } from './db';
 import { jobCardInProgress, nextStep } from './workflows';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
+
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 /**
  * Documents on WhatsApp. Accounts presses "Send on

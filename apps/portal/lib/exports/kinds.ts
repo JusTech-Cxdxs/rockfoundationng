@@ -24,6 +24,7 @@ import { matchesOutcomeFilter, parseOutcomeFilter } from '@/lib/visit-outcome';
 import { parseSourceFilter, sourceWhere } from '@/lib/source-filter';
 import { importIdsFor } from '@/lib/source-filter-server';
 import type { ExportColumn } from './format';
+import { financeOn } from '@/lib/modules';
 
 export type Params = Record<string, string | undefined>;
 type Ctx = { userId: string; organisationId: string | null };
@@ -553,7 +554,21 @@ export const EXPORT_KINDS: Record<string, ExportKind> = Object.fromEntries(
 );
 
 /** May this person export this list (open it, export, and — for contact details or payments — export those)? */
+/** Lists that are all money (invoices, invoice history): off in the operations-only edition. */
+const MONEY_KINDS = new Set(['invoices', 'history-invoices']);
+
+/** Whether a list exists in this edition at all. */
+export function kindInEdition(kind: ExportKind): boolean {
+  return financeOn() || !MONEY_KINDS.has(kind.key);
+}
+
+/** The columns a list has in this edition: no amount while Money is off (lib/modules.ts). */
+export function editionColumns<C extends { type?: string }>(columns: readonly C[]): C[] {
+  return financeOn() ? [...columns] : columns.filter((c) => c.type !== 'money');
+}
+
 export async function mayExport(kind: ExportKind): Promise<boolean> {
+  if (!kindInEdition(kind)) return false;
   if (!(await allows('dataexchange.export.run'))) return false;
   if (kind.sensitive && !(await allows('dataexchange.export.sensitive'))) return false;
   for (const v of kind.view) if (await allows(v)) return true;

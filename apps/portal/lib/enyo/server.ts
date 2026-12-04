@@ -5,6 +5,7 @@
  */
 import type { NextRequest } from 'next/server';
 import { prisma } from '@ejo/database';
+import { financeOn } from '@/lib/modules';
 import { asData, buildSystemPrompt, encodeEvent, lagosNow, SSE_HEADERS, type EnyoEvent } from '@ejo/enyo';
 import { getPrincipal, myOrganisationId } from '@/lib/authz/server';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '@/lib/authz/catalogue';
@@ -115,6 +116,7 @@ export async function staffSystemPrompt(o: { ctx: StaffCtx; settings: EnyoSettin
     now: lagosNow(),
     memory: o.memory,
     extra,
+    finance: financeOn(),
   });
 }
 

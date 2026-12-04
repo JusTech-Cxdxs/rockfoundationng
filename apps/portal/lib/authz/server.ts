@@ -6,6 +6,7 @@ import { requireUser } from '@/lib/actions/workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { decide as catalogueDecide, effectiveRoles, hasBranchLens, scopeFor, type Decision, type PermissionKey, type Principal, type RecordContext, PERMISSIONS } from './catalogue';
 import { isOffPermission } from '@/lib/edition';
+import { moduleIsOn } from '@/lib/modules';
 import { AREA_VIEW, moduleInView } from './navigation';
 
 /**
@@ -181,7 +182,7 @@ export async function guardPage(key: PermissionKey, where: string): Promise<void
   const d = decide(p, key);
   if (!d.allowed) {
     await logDenied(p.userId, key, where, d.reason);
-    redirect(`/access-denied?area=${encodeURIComponent(PERMISSIONS[key].label)}`);
+    redirect(`/access-denied?area=${encodeURIComponent(PERMISSIONS[key].label)}${isOffPermission(key) ? '&off=1' : ''}`);
   }
 }
 
@@ -198,13 +199,28 @@ export async function guardOrganisationWide(key: PermissionKey, where: string): 
   redirect(`/access-denied?area=${encodeURIComponent('Headquarters (the whole organisation)')}`);
 }
 
+/**
+ * Pages of a module this edition switches off (lib/modules.ts: Money, the
+ * parts store) that are not tied to one permission (printable invoices and
+ * receipts, refunds, parts requests): refused for everyone, the platform team
+ * included, exactly like a switched-off permission, so a pasted link leads to
+ * "Access denied".
+ */
+export async function guardModule(module: 'money' | 'inventory', where: string): Promise<void> {
+  if (moduleIsOn(module)) return;
+  const p = await getPrincipal();
+  const area = module === 'money' ? 'Money (kept in QuickBooks in this edition)' : 'Parts store (kept in QuickBooks in this edition)';
+  await logDenied(p.userId, module === 'money' ? 'money.statement.view' : 'store.view', where, 'Switched off in this edition');
+  redirect(`/access-denied?area=${encodeURIComponent(area)}&off=1`);
+}
+
 /** Pages open to people with ANY of several permissions (e.g. Deliveries:
  * the gate or the Store). Refuses on the server like guardPage. */
 export async function guardAnyPage(keys: PermissionKey[], where: string): Promise<void> {
   const p = await getPrincipal();
   if (keys.some((k) => decide(p, k).allowed)) return;
   await logDenied(p.userId, keys[0]!, where, 'No role grants any of the permissions this page needs');
-  redirect(`/access-denied?area=${encodeURIComponent(PERMISSIONS[keys[0]!].label)}`);
+  redirect(`/access-denied?area=${encodeURIComponent(PERMISSIONS[keys[0]!].label)}${keys.every((k) => isOffPermission(k)) ? '&off=1' : ''}`);
 }
 
 /** The reach of the FIRST permission this person holds — for lists shared by

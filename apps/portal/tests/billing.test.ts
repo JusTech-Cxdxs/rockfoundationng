@@ -197,7 +197,8 @@ test('completing a Job Card issues its invoice in the same step, once', () => {
   const claim = status.indexOf('claimed(await prisma.jobCard.updateMany');
   const issue = status.indexOf('await ensureInvoice(id, user.id)');
   assert.ok(claim > 0 && issue > claim, 'issued after the move to COMPLETED is claimed');
-  assert.match(status, /if \(status === JobCardStatus\.COMPLETED && priorStatus !== JobCardStatus\.COMPLETED\) \{\s*try \{/);
+  // Only with Money on: the operations-only edition writes invoices in QuickBooks (lib/modules.ts).
+  assert.match(status, /if \(financeOn\(\) && status === JobCardStatus\.COMPLETED && priorStatus !== JobCardStatus\.COMPLETED\) \{\s*try \{/);
   assert.match(status, /if \(issued\?\.created\) await sendInvoiceEmail\(issued\.invoice\.id\)/, 'the email goes once, with the new invoice');
   const inv = read('lib/invoices.ts');
   const ensure = inv.slice(inv.indexOf('export async function ensureInvoice'), inv.indexOf('/** Everything a printed'));

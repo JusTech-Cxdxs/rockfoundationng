@@ -3,6 +3,7 @@ import { after } from 'next/server';
 import { prisma, Prisma } from '@ejo/database';
 import { billingTotals, depositFractionFor, depositOf, vatSettingFor, workMayStart } from '@ejo/utils';
 import { hashApprovalToken, isApprovalToken } from '@ejo/utils/approval-link';
+import { financeInEdition } from '@ejo/utils/edition';
 import { sendEmail, websiteBaseUrl } from '@/lib/email';
 import { portalBaseUrl } from '@/lib/site-urls';
 import { logCustomerError } from '@/lib/error-events';
@@ -90,6 +91,8 @@ export type LinkView =
  * customer beyond this one estimate.
  */
 export async function viewApprovalLink(token: string, now = new Date()): Promise<LinkView> {
+  // Finance off (operations-only edition): no estimate is shown, whatever the link.
+  if (!financeInEdition()) return { state: 'not-found' };
   if (!isApprovalToken(token)) return { state: 'not-found' };
   const link = await prisma.estimateApprovalLink.findUnique({ where: { tokenHash: hashApprovalToken(token) }, select: { usedAt: true, revokedAt: true, expiresAt: true, estimate: { select: { jobCardId: true, customerApprovedAt: true, customerDeclinedAt: true } } } });
   if (!link) return { state: 'not-found' };
@@ -124,6 +127,8 @@ class Refused extends Error {
  * (`customerId` from the session, never from the browser).
  */
 export async function recordEstimateAnswer(o: { via: AnswerVia; answer: EstimateAnswer; note: string | null; token?: string; jobCardId?: string; customerId?: string; ipAddress?: string | null }): Promise<AnswerOutcome> {
+  // Finance off (operations-only edition): nothing is claimed, answered or started from here.
+  if (!financeInEdition()) return { ok: false, reason: 'not-waiting' };
   const now = new Date();
   try {
     const done = await prisma.$transaction(async (tx) => {

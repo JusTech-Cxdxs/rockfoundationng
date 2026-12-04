@@ -2,6 +2,9 @@ import { test, expect, type Page } from '@playwright/test';
 import { as, uniq, open } from './helpers';
 import { db } from './db';
 import { who } from './people';
+import { STORE_ON, STORE_OFF } from './edition';
+
+test.skip(!STORE_ON, STORE_OFF);
 
 /**
  * Data Exchange: the Store's records from the old system: suppliers, the parts

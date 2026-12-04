@@ -31,6 +31,8 @@ export type GuideEntry = {
   who?: string;
   /** Only while this module is switched on (lib/modules.ts). */
   module?: string;
+  /** Only while this module is switched OFF (the operations-only edition's own steps). */
+  withoutModule?: string;
 };
 
 const WORKSHOP: PermissionKey[] = ['workshop.view'];
@@ -87,7 +89,7 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'job-card-estimate', title: 'Prepare and submit an estimate', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.estimate.edit'], who: 'Front Desk, the supervisor or the technician on the job',
+    id: 'job-card-estimate', module: 'money', title: 'Prepare and submit an estimate', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.estimate.edit'], who: 'Front Desk, the supervisor or the technician on the job',
     keywords: ['estimate', 'quote', 'quotation', 'price', 'line', 'labour', 'parts', 'submit', 'cost', 'outside part'],
     steps: [
       'Open the Job Card and go to the Estimate section.',
@@ -98,7 +100,7 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'job-card-estimate-approve', title: 'Approve an estimate (supervisor, then the Owner)', page: '/approvals', needs: EVERYONE, does: ['workshop.estimate.approve', 'workshop.estimate.final_approve'], who: 'The supervisor, then the Owner / GMD',
+    id: 'job-card-estimate-approve', module: 'money', title: 'Approve an estimate (supervisor, then the Owner)', page: '/approvals', needs: EVERYONE, does: ['workshop.estimate.approve', 'workshop.estimate.final_approve'], who: 'The supervisor, then the Owner / GMD',
     keywords: ['approve estimate', 'final approval', 'owner', 'gmd', 'send back', 'validate', 'estimate', 'discount'],
     steps: [
       'Open Approvals and choose the estimate.',
@@ -107,7 +109,7 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'job-card-notify', title: 'Send an approved estimate to the customer', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.customer.notify'], who: 'Front Desk',
+    id: 'job-card-notify', module: 'money', title: 'Send an approved estimate to the customer', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.customer.notify'], who: 'Front Desk',
     keywords: ['notify', 'customer', 'send estimate', 'tell customer', 'email customer', 'whatsapp', 'approval link'],
     steps: [
       'Open the Job Card once the Owner has approved the estimate.',
@@ -117,7 +119,7 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'job-card-payment', title: 'Record a payment on a Job Card', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.payment.record'], who: 'Front Desk or Accounts',
+    id: 'job-card-payment', module: 'money', title: 'Record a payment on a Job Card', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.payment.record'], who: 'Front Desk or Accounts',
     keywords: ['payment', 'pay', 'deposit', 'balance', 'money', 'cash', 'transfer', 'pos', 'receipt', 'takings', 'credit'],
     steps: [
       'Open the Job Card and go to Payments.',
@@ -137,7 +139,7 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'job-card-close', title: 'Close a Job Card and check the vehicle out', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.close.request', 'workshop.close.approve'], who: 'Front Desk or the supervisor asks; the Owner approves',
+    id: 'job-card-close', module: 'money', title: 'Close a Job Card and check the vehicle out', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.close.request', 'workshop.close.approve'], who: 'Front Desk or the supervisor asks; the Owner approves',
     keywords: ['close', 'check out', 'checkout', 'collect', 'collection', 'pickup', 'release vehicle', 'finish', 'done', 'gate pass'],
     steps: [
       'When the customer has paid in full (or the Owner has approved release on credit), open the Job Card and press "Request close".',
@@ -147,16 +149,44 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
+    id: 'job-card-close-ops', withoutModule: 'money', title: 'Close a Job Card and check the vehicle out', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.close.request', 'workshop.close.approve'], who: 'Front Desk or the supervisor asks; the Owner approves',
+    keywords: ['close', 'check out', 'checkout', 'collect', 'collection', 'pickup', 'release vehicle', 'finish', 'done', 'gate pass'],
+    steps: [
+      'When the vehicle is Ready for Collection, open the Job Card and press "Request close". (Payment is handled by Accounts in QuickBooks, not here.)',
+      'The Owner presses "Approve close" (or "Decline" with a note).',
+      'Front Desk then checks the vehicle out in the Status section, entering the name of the person collecting it.',
+      'At the gate, the vehicle leaves on its gate pass ("Confirm exit").',
+    ],
+  },
+  {
+    id: 'parts-needed', withoutModule: 'money', title: 'List the parts a job needs', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.parts_needed.edit'], who: 'The technician or the supervisor on the job',
+    keywords: ['parts needed', 'parts list', 'list parts', 'what parts', 'add part', 'spare parts', 'parts for the job'],
+    steps: [
+      'Open the Job Card and go to "Parts needed".',
+      'Type the part, the quantity and a note if it helps (for example "genuine Toyota"), then press "Add part". No prices: Accounts prices it in QuickBooks.',
+      'Take a line off with "Remove" if it was added by mistake. The list is fixed once the Job Card is closed.',
+    ],
+  },
+  {
+    id: 'quickbooks-numbers', withoutModule: 'money', title: 'Put the QuickBooks estimate and invoice numbers on a Job Card', page: '/workshop/ready-to-invoice', needs: WORKSHOP, does: ['workshop.quickbooks_ref.manage'], who: 'Accounts (or the Owner)',
+    keywords: ['quickbooks', 'qb', 'estimate number', 'invoice number', 'memo', 'ready to invoice', 'invoice', 'estimate', 'accounts'],
+    steps: [
+      'Write the estimate in QuickBooks from the Job Card\'s "Parts needed" list, and type the Job Card number (for example JC-2026-000412) in its Memo field.',
+      'On the Job Card, in the QuickBooks section, put the QuickBooks estimate number and press "Save QuickBooks numbers".',
+      'When the work is finished, the Job Card appears on "Ready to invoice". Write the invoice in QuickBooks (Job Card number in the Memo), then put the invoice number on the Job Card: it leaves the list.',
+    ],
+  },
+  {
     id: 'job-card-cancel', title: 'Cancel a Job Card', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.close.request', 'workshop.close.approve'], who: 'Front Desk or the supervisor asks; the Owner approves',
     keywords: ['cancel', 'cancellation', 'stop job', 'customer withdrew', 'abandon'],
     steps: [
       'Open the Job Card, fill in "Request cancellation" with the reason and press "Request cancellation".',
       'The Owner presses "Approve cancellation" or "Decline".',
-      'If the customer paid anything, the refund is recorded before the vehicle is handed back.',
+      ...(moduleIsOn('money') ? ['If the customer paid anything, the refund is recorded before the vehicle is handed back.'] : []),
     ],
   },
   {
-    id: 'refund', title: 'Record a refund', page: '/workshop/refunds', needs: WORKSHOP, does: ['workshop.refund.record'], who: 'Accounts (Front Desk when that role is off)',
+    id: 'refund', module: 'money', title: 'Record a refund', page: '/workshop/refunds', needs: WORKSHOP, does: ['workshop.refund.record'], who: 'Accounts (Front Desk when that role is off)',
     keywords: ['refund', 'money back', 'return money', 'overpaid', 'repay'],
     steps: [
       'Open the Job Card that was cancelled or overpaid.',
@@ -175,7 +205,7 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'who-pays', title: 'Mark an estimate line Under warranty, goodwill or internal', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.estimate.final_approve'], who: 'The Owner / GMD',
+    id: 'who-pays', module: 'money', title: 'Mark an estimate line Under warranty, goodwill or internal', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.estimate.final_approve'], who: 'The Owner / GMD',
     keywords: ['who pays', 'warranty', 'under warranty', 'comeback', 'goodwill', 'internal', 'not charged', 'bill to', 'free'],
     steps: [
       'Open the Job Card and find the "Who pays" panel next to the estimate.',
@@ -366,7 +396,7 @@ export const GUIDE: GuideEntry[] = [
     steps: ['Go to Departments.', 'Add the department (for example Mechanical, Electrical, Spraying or Car wash) and place staff in it from their page under Staff.'],
   },
   {
-    id: 'business-analytics', title: 'Read business analytics (revenue, profit, cash)', page: '/analytics', needs: ['analytics.business.view'], who: 'The Owner / GMD',
+    id: 'business-analytics', module: 'money', title: 'Read business analytics (revenue, profit, cash)', page: '/analytics', needs: ['analytics.business.view'], who: 'The Owner / GMD',
     keywords: ['analytics', 'sales', 'revenue', 'profit', 'takings', 'collections', 'business', 'report', 'outstanding'],
     steps: ['Go to Business Analytics and choose the period.', 'See revenue, gross profit, collections, work in progress, money owed and what to do now.'],
   },
@@ -380,7 +410,7 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'quickbooks-export', title: 'Send the month to QuickBooks', page: '/money/quickbooks', needs: ['money.quickbooks.export'], who: 'Accounts (or the Owner)',
+    id: 'quickbooks-export', module: 'money', title: 'Send the month to QuickBooks', page: '/money/quickbooks', needs: ['money.quickbooks.export'], who: 'Accounts (or the Owner)',
     keywords: ['quickbooks', 'qb', 'iif', 'accounts', 'books', 'post', 'accounting', 'month end', 'export sales', 'vat return', 'quickbooks online'],
     steps: [
       'Once: open Settings → QuickBooks and make each account and item name match your QuickBooks company file exactly.',
@@ -400,7 +430,7 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'fleet-report', title: 'Send a fleet customer their report', page: '/crm', needs: ['crm.view', 'money.fleet_report.view'], who: 'Front Desk, Accounts or the Owner',
+    id: 'fleet-report', module: 'money', title: 'Send a fleet customer their report', page: '/crm', needs: ['crm.view', 'money.fleet_report.view'], who: 'Front Desk, Accounts or the Owner',
     keywords: ['fleet', 'fleet report', 'company report', 'vehicles report', 'account report', 'monthly report'],
     steps: [
       'Open the company under Customers. On its overview, under "Fleet report", choose the period (this month, last month, the last 3 months or this year).',
@@ -409,7 +439,7 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'takings', title: 'See the takings', page: '/money/statements', needs: ['money.takings.view'], who: 'Accounts (or the Owner)',
+    id: 'takings', module: 'money', title: 'See the takings', page: '/money/statements', needs: ['money.takings.view'], who: 'Accounts (or the Owner)',
     keywords: ['takings', 'money received', 'cash today', 'pos today', 'transfers today', 'collections', 'how much did we take'],
     steps: [
       'Ask Enyo "What are today\'s takings?" (or this week, this month): money received on jobs and counter sales by method, refunds paid out, credit notes approved and what customers owe by age.',
@@ -583,9 +613,9 @@ export type GuideHit = { id: string; title: string; href: string; youCanDoThis: 
  * The best matching entries this person can open, plus the titles of
  * matches they can't (so Enyo can say it exists but is someone else's).
  */
-/** Whether an entry is offered now (the Parts store's steps only while that module is on). */
+/** Whether an entry is offered now (the Parts store's and Money's steps only while their module is on; the operations-only steps only while Money is off). */
 export function guideInEdition(e: GuideEntry, isOn: (key: string) => boolean = moduleIsOn): boolean {
-  return !e.module || isOn(e.module);
+  return (!e.module || isOn(e.module)) && (!e.withoutModule || !isOn(e.withoutModule));
 }
 
 export function searchGuide(q: string, p: Principal, limit = 3): { results: GuideHit[]; notYours: string[] } {

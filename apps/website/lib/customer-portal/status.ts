@@ -4,6 +4,8 @@
  * every customer portal page so a status always reads the same way.
  */
 
+import { financeInEdition } from '@ejo/utils/edition';
+
 export type Tone = 'info' | 'progress' | 'attention' | 'success' | 'neutral' | 'danger';
 
 export type StatusInfo = { label: string; explain: string; tone: Tone };
@@ -21,8 +23,23 @@ export const JOB_CARD_STATUS: Record<string, StatusInfo> = {
   CANCELLED: { label: 'Cancelled', tone: 'danger', explain: 'This Job Card was cancelled. If you paid anything, our team will talk to you about a refund.' },
 };
 
-export function jobCardStatus(s: string): StatusInfo {
-  return JOB_CARD_STATUS[s] ?? { label: titleCase(s), tone: 'neutral', explain: '' };
+/**
+ * The operations-only edition (finance off, @ejo/utils/edition): the
+ * workshop keeps estimates, invoices and payments outside EJO and sends
+ * them to the customer itself, so no status may talk about approving an
+ * estimate here, a balance, a deposit or a refund. Only the statuses whose
+ * words mention money are replaced; the rest read the same.
+ */
+export const JOB_CARD_STATUS_OPERATIONS: Record<string, StatusInfo> = {
+  CHECKED_IN: { label: 'Checked in', tone: 'info', explain: 'Your vehicle is with us. Our team is inspecting it and will contact you before any work starts.' },
+  AWAITING_CUSTOMER_APPROVAL: { label: 'Waiting to start', tone: 'attention', explain: 'Our team will contact you about the work on your vehicle before it starts. Questions? Call your branch.' },
+  READY_FOR_COLLECTION: { label: 'Ready for collection', tone: 'success', explain: 'Your vehicle is ready. Come and pick it up whenever suits you.' },
+  CLOSED: { label: 'Signed off', tone: 'success', explain: 'Everything is signed off. Your vehicle is ready to leave with you.' },
+  CANCELLED: { label: 'Cancelled', tone: 'danger', explain: 'This Job Card was cancelled. Your branch will contact you about anything still open.' },
+};
+
+export function jobCardStatus(s: string, finance: boolean = financeInEdition()): StatusInfo {
+  return (!finance ? JOB_CARD_STATUS_OPERATIONS[s] : undefined) ?? JOB_CARD_STATUS[s] ?? { label: titleCase(s), tone: 'neutral', explain: '' };
 }
 
 function titleCase(s: string): string {
@@ -40,6 +57,21 @@ export function jobCardPhase(status: string): Phase {
 
 /** The progress stepper — the steps every Job Card goes through. */
 export const JOB_CARD_STEPS = ['Checked in', 'Approval', 'Repair', 'Final checks', 'Ready', 'Collected'] as const;
+
+/** The steps when finance is off: there is no estimate to approve in EJO, so no "Approval" step. */
+export const JOB_CARD_STEPS_OPERATIONS = ['Checked in', 'Repair', 'Final checks', 'Ready', 'Collected'] as const;
+
+/** The stepper's steps for this edition. */
+export function jobCardSteps(finance: boolean = financeInEdition()): readonly string[] {
+  return finance ? JOB_CARD_STEPS : JOB_CARD_STEPS_OPERATIONS;
+}
+
+/** The current step for this edition's steps (jobCardSteps). -1 = cancelled. */
+export function jobCardStepFor(status: string, finance: boolean = financeInEdition()): number {
+  const step = jobCardStep(status);
+  // Without the "Approval" step: checked in and waiting both sit on step 0; every later step moves down one.
+  return finance || step <= 0 ? step : step - 1;
+}
 
 /** Index of the current step (all earlier steps are done). -1 = cancelled. */
 export function jobCardStep(status: string): number {

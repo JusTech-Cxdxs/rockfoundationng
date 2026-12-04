@@ -2,6 +2,7 @@
 
 import { useActionState, useEffect, useRef } from 'react';
 import { Icon } from './Icon';
+import { financeInEdition } from '@ejo/utils/edition';
 import { Spinner } from '@/components/Spinner';
 import { openSupportRequest } from '@/lib/customer-portal/support';
 import type { ActionState } from '@/lib/customer-portal/actions';
@@ -12,7 +13,8 @@ const ABOUT: { value: string; title: string; text: string }[] = [
   { value: 'vehicle', title: 'My vehicle or a job', text: 'Progress, a fault, collection.' },
   { value: 'payment', title: 'A payment or an estimate', text: 'What you owe, a payment you made.' },
   { value: 'complaint', title: 'A complaint', text: 'Something went wrong — our customer care team takes it up.' },
-];
+// Finance off (operations-only edition): no payment or estimate topic; the workshop handles those directly.
+].filter((o) => o.value !== 'payment' || financeInEdition());
 const field = 'w-full rounded-[var(--ejo-radius-md)] border bg-[var(--ejo-bg)] px-3.5 py-2.5 text-base text-[var(--ejo-text)] outline-none placeholder:text-[var(--ejo-text-muted)]/70 focus:border-[var(--ejo-primary)] focus:ring-2 focus:ring-[var(--ejo-primary)]/20 sm:text-sm';
 
 /** A new support request or complaint, written by the signed-in customer (Help & support). */
