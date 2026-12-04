@@ -16,7 +16,7 @@ async function send(page: import('@playwright/test').Page, opts: { start: 'Messa
   await page.goto('/notifications/broadcasts');
   if (opts.start === 'Message all staff') await page.getByRole('link', { name: 'Message all staff' }).click();
   else await page.goto('/notifications/broadcasts/new?for=department');
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(opts.start === 'Message all staff' ? 'Message all staff' : 'Message a department');
+  await expect(page.getByRole('heading', { level: 1, name: opts.start === 'Message all staff' ? 'Message all staff' : 'Message a department', exact: true })).toBeVisible();
   const form = jcForm(page, 'Publish broadcast');
   // An announcement, now, by email: already chosen.
   await expect(form.locator('select[name="sendEmail"]')).toHaveValue('yes');

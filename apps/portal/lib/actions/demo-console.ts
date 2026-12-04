@@ -16,7 +16,7 @@
  * in demo_records).
  */
 import { revalidatePath } from 'next/cache';
-import { authorize, getPrincipal, refuse } from '@/lib/authz/server';
+import { getPrincipal, refuse } from '@/lib/authz/server';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { prisma } from '@ejo/database';
 import { describeDemoPeople, disableStrayDemoPeople, loadDemoPeople, markDemoOrganisation } from '@/lib/demo/people-load';
@@ -32,9 +32,9 @@ const ONLY = 'The demo organisation is the platform team’s.';
 export type DemoConsoleOrg = { id: string; name: string; slug: string; isDemo: boolean; isReal: boolean; records: number; people: number; signIns: number; loadedAt: Date | null; lastPulseDay: string | null };
 export type DemoConsoleState = { orgs: DemoConsoleOrg[]; passwordSet: boolean; pulseOn: boolean; demoSlug: string; demoName: string; demoExists: boolean };
 
-/** The platform team only: authorize, then the Platform Administrator check. */
+/** The platform team only: the Platform Administrator check (refused and recorded for anyone else). */
 async function platformTeam(where: string): Promise<string> {
-  await authorize('admin.organisation.manage', undefined, where, ONLY);
+  // The platform account itself (also when it is limited to the IT control room and settings); nobody else.
   const p = await getPrincipal();
   if (!p.isSuperAdmin) return refuse('admin.organisation.manage', where, ONLY);
   return p.userId;
