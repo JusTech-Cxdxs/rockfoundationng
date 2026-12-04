@@ -26,7 +26,7 @@ function StateChip({ r }: { r: RecycleBinRow }) {
 
 const field = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]';
 
-/** Second step for a staff member in the bin: the platform administrator only.
+/** Second step for a staff member in the bin: the Owner / GMD only.
  * The Owner and the Administrator never see it (they switch people off). */
 function DeletePermanently({ r, state, startOpen }: { r: RecycleBinRow; state: string; startOpen: boolean }) {
   const email = r.email ?? '';

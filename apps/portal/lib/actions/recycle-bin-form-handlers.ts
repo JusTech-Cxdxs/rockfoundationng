@@ -78,7 +78,7 @@ export async function purgeExpiredFormAction() {
   redirect(`/recycle-bin?state=purged&purged=${n}`);
 }
 
-/** Platform administrator: delete a staff member in the bin permanently (typed email + reason). */
+/** Owner / GMD only: delete a staff member in the bin permanently (typed email + reason). */
 export async function deleteStaffPermanentlyFormAction(formData: FormData) {
   const itemId = str(formData, 'itemId');
   const back = str(formData, 'state') === 'expired' ? 'expired' : 'in_bin';

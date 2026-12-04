@@ -176,7 +176,7 @@ export type RecycleBinRow = {
   href: string | null;
   /** A staff account kept in the bin: it leaves only by "Delete permanently". */
   keptAccount: boolean;
-  /** What the platform team types to confirm deleting the person permanently: their sign-in email, or without a login their employee ID. Platform team only. */
+  /** What the Owner / GMD types to confirm deleting the person permanently: their sign-in email, or without a login their employee ID. Owner / GMD only. */
   email: string | null;
   confirmWhat: string;
 };
