@@ -88,7 +88,7 @@ test('a staff member without a login: on the staff list with an employee ID, nev
   await expect(page.getByRole('status').filter({ hasText: 'Staff member added' })).toBeVisible();
   await expect(page.getByText('They are on the staff list without a login')).toBeVisible();
   const idText = (await page.getByRole('status').filter({ hasText: 'employee ID' }).textContent()) ?? '';
-  expect(/employee ID ([A-Z0-9-]+)/.exec(idText)?.[1]).toMatch(EMPLOYEE_ID);
+  expect(/employee ID ([A-Z0-9]+(?:-[A-Z0-9]+)?-\d{4})/.exec(idText)?.[1]).toMatch(EMPLOYEE_ID);
   await expect(page.getByRole('listitem', { name })).toBeVisible();
   // No login: no sign-in record and no real address, so nothing is ever emailed to them.
   const u = await db().user.findFirstOrThrow({ where: { fullName: name }, select: { email: true, _count: { select: { accounts: true } } } });
