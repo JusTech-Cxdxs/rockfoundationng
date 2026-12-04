@@ -67,7 +67,11 @@ Three things hold for everyone:
 | **Platform support (JusTech)** | – | The IT control room and system settings only. No workshop, customer or staff record; no step of the job flow needs it. |
 | **Customers** (customer portal) | – | Their own vehicles and the progress of their jobs. |
 
-The Store Keeper role is hidden while the parts store is off.
+The Store Keeper role is hidden while the parts store is off. The staff
+calendar (Schedule: meeting rooms, aides) is the Owner / GMD's; Front Desk's
+appointments are the customers' Bookings. A page of an area this edition
+switches off (money, the parts store, warranty claims to suppliers) is closed
+to everyone, the Owner included, and says it is kept in QuickBooks Desktop.
 
 **Workshop Analytics for someone else:** the Owner / GMD opens the person's
 staff page and switches on *Workshop analytics*. It gives them the
@@ -89,7 +93,9 @@ puts the QuickBooks invoice number) → Collected and closed.
   technician steps are off by default. When a job needs them, Front Desk picks
   them from the staff list on the Job Card (*Supervisor and technician
   (optional)*): anyone on the staff list, **with or without a login**, as on
-  the paper job card. Nobody has to accept.
+  the paper job card. Nobody has to accept. (Check-in records the job as
+  approved by the desk itself; that is not a supervisor's decision, so a Job
+  Card opened by mistake can still go to the Recycle bin.)
 - **Front Desk can do, approve or skip any step** on anyone's behalf in one
   tap. When the step belongs to someone **with a login**, Front Desk writes a
   short reason (3 to 300 characters) and the history reads, for example,
