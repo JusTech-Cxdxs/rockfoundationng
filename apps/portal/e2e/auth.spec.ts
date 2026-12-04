@@ -63,7 +63,9 @@ test.describe('Sign-in', () => {
     await page.getByRole('button', { name: 'Set password' }).click();
     await page.waitForURL(/\/login\?reset=done/);
     await signIn(page, email, fresh);
-    // The same link a second time: refused, with a way forward.
+    // The same link a second time: refused, with a way forward. Leave the
+    // signed-in page first, so its session check cannot redirect over the link.
+    await page.goto('about:blank');
     await page.context().clearCookies();
     await page.goto(link);
     await expect(page.getByRole('heading', { name: 'This link can’t be used' })).toBeVisible();
