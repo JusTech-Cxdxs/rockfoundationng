@@ -26,7 +26,8 @@ const X = 'e2e-not-a-real-id';
 /** Every money and stock address, typed in. */
 const MONEY_PAGES = [
   '/money/statements', `/money/statements/${X}`, '/money/credit-notes', '/money/quickbooks', `/money/quickbooks/exports/${X}`,
-  '/settings/quickbooks', '/analytics', '/analytics/workflows', '/workshop/refunds',
+  // (Analytics is the Owner / GMD's Workshop analytics in this edition, no money: covered by role-matrix.spec.ts.)
+  '/settings/quickbooks', '/workshop/refunds',
   `/print/invoices/${X}`, `/print/receipts/${X}`, `/print/refunds/${X}`, `/print/job-cards/${X}/estimate`,
 ];
 const STOCK_PAGES = [

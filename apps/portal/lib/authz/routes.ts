@@ -18,9 +18,11 @@
  */
 import { EDITION } from '@ejo/utils/edition';
 import { isOffPermission } from '../edition';
+import { moduleIsOn } from '../modules';
 import { APPROVAL_PERMISSIONS, decide, type PermissionKey, type Principal } from './catalogue';
 
-export type RouteRule = { pattern: string; needs?: PermissionKey[]; everyone?: boolean; platform?: boolean; multiBranch?: boolean };
+/** module: the page belongs to an area this edition may switch off (money, the parts store): closed to everyone while it is off. */
+export type RouteRule = { pattern: string; needs?: PermissionKey[]; everyone?: boolean; platform?: boolean; multiBranch?: boolean; module?: 'money' | 'inventory' };
 
 const WORKSHOP: PermissionKey[] = ['workshop.view'];
 /** Customers and vehicles, and every vehicle in the workshop: the desk (Front Desk, the Administrator, the Owner), not the floor, whose people see their own jobs only. */
@@ -93,7 +95,7 @@ export const ROUTE_RULES: RouteRule[] = [
   { pattern: '/workshop/job-cards', needs: WORKSHOP },
   { pattern: '/workshop/job-cards/[id]', needs: ['workshop.job_card.view'] },
   { pattern: '/workshop/job-cards/[id]/inspection', needs: WORKSHOP },
-  { pattern: '/workshop/job-cards/[id]/request-parts', needs: ['sourcing.request'] },
+  { pattern: '/workshop/job-cards/[id]/request-parts', needs: ['sourcing.request'], module: 'inventory' },
   { pattern: '/workshop/customers', needs: DESK },
   { pattern: '/workshop/vehicles', needs: DESK },
   { pattern: '/workshop/vehicles/[id]/edit', needs: ['workshop.customer.manage'] },
@@ -103,9 +105,9 @@ export const ROUTE_RULES: RouteRule[] = [
   // Accounts' list to estimate and buy from (Front Desk lists the parts on each Job Card).
   { pattern: '/workshop/parts-needed', needs: ['workshop.quickbooks_ref.manage'] },
   { pattern: '/workshop/ready-to-invoice', needs: ['workshop.quickbooks_ref.manage'] },
-  { pattern: '/workshop/parts-requests', needs: ['store.view'] },
-  { pattern: '/workshop/parts-requests/[id]', needs: ['store.view'] },
-  { pattern: '/workshop/refunds', needs: ['workshop.refund.record', 'workshop.payment.record'] },
+  { pattern: '/workshop/parts-requests', needs: ['store.view'], module: 'inventory' },
+  { pattern: '/workshop/parts-requests/[id]', needs: ['store.view'], module: 'inventory' },
+  { pattern: '/workshop/refunds', needs: ['workshop.refund.record', 'workshop.payment.record'], module: 'money' },
   { pattern: '/vehicles/[vin]', needs: ['workshop.view', 'crm.view', 'security.view'] },
   // Customers
   { pattern: '/crm', needs: ['crm.view'] },
@@ -137,8 +139,8 @@ export const ROUTE_RULES: RouteRule[] = [
   { pattern: '/schedule/rooms', needs: ['schedule.view', 'schedule.manage'] },
   // Warranty
   { pattern: '/warranty', needs: ['workshop.warranty.report'] },
-  { pattern: '/warranty/claims', needs: ['workshop.warranty.claims', 'workshop.warranty.report'] },
-  { pattern: '/warranty/claims/[id]', needs: ['workshop.warranty.claims', 'workshop.warranty.report'] },
+  { pattern: '/warranty/claims', needs: ['workshop.warranty.claims', 'workshop.warranty.report'], module: 'inventory' },
+  { pattern: '/warranty/claims/[id]', needs: ['workshop.warranty.claims', 'workshop.warranty.report'], module: 'inventory' },
   // Data Exchange
   { pattern: '/data-exchange', needs: DATA_IMPORT },
   { pattern: '/data-exchange/new', needs: ['dataexchange.import.run'] },
@@ -146,7 +148,7 @@ export const ROUTE_RULES: RouteRule[] = [
   { pattern: '/data-exchange/timeline', needs: DATA_IMPORT },
   { pattern: '/data-exchange/cutover', needs: DATA_IMPORT },
   { pattern: '/data-exchange/cutover/[branchId]', needs: DATA_IMPORT },
-  { pattern: '/data-exchange/documents', needs: ['dataexchange.export.sensitive'] },
+  { pattern: '/data-exchange/documents', needs: ['dataexchange.export.sensitive'], module: 'money' },
   { pattern: '/data-exchange/exports', needs: ['dataexchange.export.run'] },
   { pattern: '/data-exchange/exports/[id]', needs: ['dataexchange.export.run'] },
   // Money (switched off in this edition)
@@ -156,35 +158,35 @@ export const ROUTE_RULES: RouteRule[] = [
   { pattern: '/money/quickbooks', needs: ['money.quickbooks.export'] },
   { pattern: '/money/quickbooks/exports/[id]', needs: ['money.quickbooks.export'] },
   // The parts store (switched off in this edition)
-  { pattern: '/inventory', needs: ['store.view'] },
-  { pattern: '/inventory/analytics', needs: ['analytics.inventory.view'] },
-  { pattern: '/inventory/counter-sales', needs: ['store.counter.sell', 'workshop.payment.record'] },
-  { pattern: '/inventory/counter-sales/new', needs: ['store.counter.sell'] },
-  { pattern: '/inventory/counter-sales/[id]', needs: ['store.counter.sell', 'workshop.payment.record'] },
-  { pattern: '/inventory/estimate-matching', needs: ['store.matching'] },
-  { pattern: '/inventory/estimate-matching/[jobCardId]', needs: ['store.matching'] },
-  { pattern: '/inventory/goods-receipts', needs: ['store.grn.record', 'store.cost.view'] },
-  { pattern: '/inventory/goods-receipts/new', needs: ['store.grn.record'] },
-  { pattern: '/inventory/goods-receipts/[id]', needs: ['store.grn.record', 'store.cost.view'] },
-  { pattern: '/inventory/part-types', needs: ['store.view'] },
-  { pattern: '/inventory/parts', needs: ['store.view'] },
-  { pattern: '/inventory/parts/[id]', needs: ['store.view'] },
-  { pattern: '/inventory/parts/[id]/edit', needs: ['store.parts.manage'] },
-  { pattern: '/inventory/pricing', needs: ['store.cost.view'] },
-  { pattern: '/inventory/reports', needs: ['store.view'] },
-  { pattern: '/inventory/stock-counts', needs: ['store.stock.count', 'store.stock.approve'] },
-  { pattern: '/inventory/stock-counts/new', needs: ['store.stock.count'] },
-  { pattern: '/inventory/stock-counts/[id]', needs: ['store.stock.count', 'store.stock.approve'] },
-  { pattern: '/inventory/suppliers', needs: ['store.view'] },
+  { pattern: '/inventory', needs: ['store.view'], module: 'inventory' },
+  { pattern: '/inventory/analytics', needs: ['analytics.inventory.view'], module: 'inventory' },
+  { pattern: '/inventory/counter-sales', needs: ['store.counter.sell', 'workshop.payment.record'], module: 'inventory' },
+  { pattern: '/inventory/counter-sales/new', needs: ['store.counter.sell'], module: 'inventory' },
+  { pattern: '/inventory/counter-sales/[id]', needs: ['store.counter.sell', 'workshop.payment.record'], module: 'inventory' },
+  { pattern: '/inventory/estimate-matching', needs: ['store.matching'], module: 'inventory' },
+  { pattern: '/inventory/estimate-matching/[jobCardId]', needs: ['store.matching'], module: 'inventory' },
+  { pattern: '/inventory/goods-receipts', needs: ['store.grn.record', 'store.cost.view'], module: 'inventory' },
+  { pattern: '/inventory/goods-receipts/new', needs: ['store.grn.record'], module: 'inventory' },
+  { pattern: '/inventory/goods-receipts/[id]', needs: ['store.grn.record', 'store.cost.view'], module: 'inventory' },
+  { pattern: '/inventory/part-types', needs: ['store.view'], module: 'inventory' },
+  { pattern: '/inventory/parts', needs: ['store.view'], module: 'inventory' },
+  { pattern: '/inventory/parts/[id]', needs: ['store.view'], module: 'inventory' },
+  { pattern: '/inventory/parts/[id]/edit', needs: ['store.parts.manage'], module: 'inventory' },
+  { pattern: '/inventory/pricing', needs: ['store.cost.view'], module: 'inventory' },
+  { pattern: '/inventory/reports', needs: ['store.view'], module: 'inventory' },
+  { pattern: '/inventory/stock-counts', needs: ['store.stock.count', 'store.stock.approve'], module: 'inventory' },
+  { pattern: '/inventory/stock-counts/new', needs: ['store.stock.count'], module: 'inventory' },
+  { pattern: '/inventory/stock-counts/[id]', needs: ['store.stock.count', 'store.stock.approve'], module: 'inventory' },
+  { pattern: '/inventory/suppliers', needs: ['store.view'], module: 'inventory' },
   // Printouts
   { pattern: '/print/job-cards/[id]', needs: ['workshop.job_card.view'] },
-  { pattern: '/print/job-cards/[id]/estimate', needs: ['workshop.estimate.edit'] },
+  { pattern: '/print/job-cards/[id]/estimate', needs: ['workshop.estimate.edit'], module: 'money' },
   { pattern: '/print/vehicle-inspections/[id]', needs: ['workshop.job_card.view'] },
   { pattern: '/print/vehicle-exit/[id]', needs: ['security.view', 'workshop.close.request'] },
-  { pattern: '/print/invoices/[id]', needs: ['workshop.payment.record'] },
-  { pattern: '/print/receipts/[id]', needs: ['workshop.payment.record'] },
-  { pattern: '/print/refunds/[id]', needs: ['workshop.refund.record'] },
-  { pattern: '/print/parts-requests/[id]', needs: ['store.view'] },
+  { pattern: '/print/invoices/[id]', needs: ['workshop.payment.record'], module: 'money' },
+  { pattern: '/print/receipts/[id]', needs: ['workshop.payment.record'], module: 'money' },
+  { pattern: '/print/refunds/[id]', needs: ['workshop.refund.record'], module: 'money' },
+  { pattern: '/print/parts-requests/[id]', needs: ['store.view'], module: 'inventory' },
 ];
 
 const segs = (path: string) => path.split('?')[0]!.split('#')[0]!.replace(/\/+$/, '').split('/').filter(Boolean);
@@ -213,6 +215,7 @@ export function routeAllowed(p: Principal, path: string): boolean {
   const rule = ruleFor(path);
   if (!rule) return false;
   if (rule.multiBranch && !EDITION.multiBranch) return false;
+  if (rule.module && !moduleIsOn(rule.module)) return false;
   if (p.isSuperAdmin && EDITION.platformSupportLimited) {
     if (!rule.platform) return false;
     return rule.everyone || (rule.needs ?? []).some((k) => !isOffPermission(k) && decide(p, k).allowed);

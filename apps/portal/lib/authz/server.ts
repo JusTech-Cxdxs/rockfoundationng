@@ -192,10 +192,11 @@ export async function guardRoute(pattern: string, where: string = pattern): Prom
   if (routeAllowed(p, pattern)) return;
   // A page of an area this edition switches off (money, the parts store)
   // says so — kept in QuickBooks — rather than "your role doesn't include it".
-  const needs = ruleFor(pattern)?.needs ?? [];
-  const off = needs.length > 0 && needs.every((k) => isOffPermission(k));
+  const rule = ruleFor(pattern);
+  const needs = rule?.needs ?? [];
+  const off = Boolean(rule?.module && !moduleIsOn(rule.module)) || (needs.length > 0 && needs.every((k) => isOffPermission(k)));
   await logDenied(p.userId, 'workshop.view', where, off ? `Switched off in this edition: ${pattern}` : `Page not open to this role: ${pattern}`);
-  redirect(`/access-denied?page=${encodeURIComponent(where.slice(0, 200))}${off ? `&area=${encodeURIComponent(PERMISSIONS[needs[0]!].label)}&off=1` : ''}`);
+  redirect(`/access-denied?page=${encodeURIComponent(where.slice(0, 200))}${off ? `${needs[0] ? `&area=${encodeURIComponent(PERMISSIONS[needs[0]].label)}` : ''}&off=1` : ''}`);
 }
 
 export async function guardPage(key: PermissionKey, where: string): Promise<void> {
