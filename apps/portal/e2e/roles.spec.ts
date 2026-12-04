@@ -27,6 +27,8 @@ for (const c of CASES) {
   // Operations-only Accounts: the Job Cards and Ready to invoice, not the customers.
   // Operations-only Accounts and Supervisor: the Job Cards (their own work), not the customers.
   if (!FINANCE_ON && (c.role === 'accounts' || c.role === 'workshop-supervisor')) { c.sees = c.sees.filter((x) => x !== 'Customers'); c.hidden.push('Customers'); }
+  // Operations-only Accounts: Ready to invoice and Parts needed (and the Job Cards they open from there), nothing else.
+  if (!FINANCE_ON && c.role === 'accounts') { c.sees = ['Ready to invoice', 'Parts needed']; c.hidden.push('Workshop'); }
 }
 
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
@@ -54,9 +56,12 @@ test('only the Owner sees cost prices: the Store Keeper is refused the pricing p
   await expect(page).not.toHaveURL(/\/access-denied/);
 });
 
-test('the Master Administrator signs in and sees the platform', async ({ page }) => {
+test('the platform account (JusTech) signs in and sees the IT control room and settings only', async ({ page }) => {
   await signIn(page, MASTER.email, MASTER.password);
-  await expect(nav(page).getByRole('link', { name: 'Staff', exact: true })).toBeVisible();
+  await expect(nav(page).getByRole('link', { name: 'IT control room', exact: true })).toBeVisible();
+  for (const h of ['Staff', 'Workshop', 'Customers', 'Recycle bin']) await expect(nav(page).getByRole('link', { name: h, exact: true }), h).toHaveCount(0);
+  await page.goto('/users');
+  await expect(page).toHaveURL(/access-denied/);
 });
 
 test.describe('optional roles', () => {
