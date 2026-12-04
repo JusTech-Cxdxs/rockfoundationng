@@ -1,7 +1,7 @@
 'use server';
 
 import { prisma } from '@ejo/database';
-import { authorize, getPrincipal, lensPeopleWhere, orgWhere } from '@/lib/authz/server';
+import { allows, authorize, getPrincipal, lensPeopleWhere, orgWhere } from '@/lib/authz/server';
 import { rollingSince, rollingWindow } from '@/lib/audit-filters';
 import { ERROR_KINDS, isErrorKind, KIND_LABEL, KIND_TODO, normaliseRef, type ErrorKind } from '@/lib/error-events-core';
 
@@ -22,7 +22,8 @@ const PAGE = 50;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 export async function getErrorLogPage(f: { ref?: string; app?: string; kind?: string; route?: string; from?: string; to?: string; cursor?: string; within?: string }) {
-  await authorize('audit.view', undefined, 'error-log');
+  // The audit trail's readers and the IT control room's people (the Owner / GMD, the platform account).
+  if (!(await allows('it.control_room.view'))) await authorize('audit.view', undefined, 'error-log');
   const ref = normaliseRef(f.ref);
   const app = f.app === 'portal' || f.app === 'website' ? f.app : undefined;
   const kind = isErrorKind(f.kind) ? f.kind : undefined;
