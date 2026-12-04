@@ -39,6 +39,17 @@ export type WhatsAppTemplateDef = {
   readonly footer: string;
 };
 
+/**
+ * The templates that carry money (estimates, invoices, payments, refunds).
+ * While Money is switched off (packages/utils/src/edition.ts) they are never
+ * sent and Settings → WhatsApp leaves them, and their ₦ samples, out.
+ */
+export const MONEY_TEMPLATE_KEYS: readonly string[] = ['estimate_ready', 'estimate_approval_link', 'estimate_reminder', 'invoice', 'payment_receipt', 'refund'];
+
+export function isMoneyTemplate(t: { key: string; params?: readonly { example: string }[] }): boolean {
+  return MONEY_TEMPLATE_KEYS.includes(t.key) || Boolean(t.params?.some((p) => /₦|NGN\s?\d/.test(p.example)));
+}
+
 const CUSTOMER_FOOTER = 'Automatic message. Call us on 0803 304 9194.';
 const STAFF_FOOTER = 'Automatic notice from the staff portal.';
 

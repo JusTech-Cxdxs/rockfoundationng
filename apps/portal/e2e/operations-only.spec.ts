@@ -169,20 +169,22 @@ test.describe.serial('the Job Card and QuickBooks', () => {
     await expectStatus(page, 'Completed');
   });
 
-  test('ready for collection, the Owner closes it, the vehicle is checked out and leaves through the gate; no money step', async ({ page }) => {
+  test('ready for collection, Front Desk closes it (no Owner step), the vehicle is checked out and leaves through the gate; no money step', async ({ page }) => {
     test.setTimeout(240_000);
     await as(page, 'workshop-supervisor');
     await open(page, S.url);
     await nextStep(page, 'Mark Ready for Collection', 'Ready for Collection');
     await expect(page.getByText(/collect the balance/i)).toHaveCount(0);
+    // The supervisor may still ask for the close; Front Desk closes it.
+    await page.getByRole('button', { name: 'Request close' }).click();
+    await expect(page.getByText('Close requested — Front Desk or the Owner closes it.')).toBeVisible();
     await as(page, 'front-desk');
     await open(page, S.url);
-    await page.getByRole('button', { name: 'Request close' }).click();
-    await expect(page.getByText(/Close requested — waiting on the Owner.s approval\./)).toBeVisible();
-    await as(page, 'owner');
-    await open(page, S.url);
-    await page.locator('#close-request').getByRole('button', { name: 'Approve close' }).click();
+    await page.locator('#close-at-desk').getByRole('button', { name: 'Close Job Card' }).click();
     await expectStatus(page, 'Closed');
+    // Recorded as an approved close (the supervisor's request is settled by it).
+    expect(await db().closeRequest.count({ where: { jobCardId: S.id, status: 'APPROVED' } })).toBe(1);
+    expect(await db().closeRequest.count({ where: { jobCardId: S.id, status: 'PENDING' } })).toBe(0);
     await open(page, S.url);
     const checkout = jcForm(page, 'Check out vehicle');
     await checkout.getByRole('button', { name: 'Check out vehicle' }).click();
@@ -243,6 +245,9 @@ test('the customer portal shows progress, never an amount', async ({ page, reque
   await page.goto(portal('/dashboard/payments'));
   await expect(page).toHaveURL(/\/customer-portal\/dashboard$/);
   await expect(page.getByRole('link', { name: 'Payments' })).toHaveCount(0);
+  // An old invoice link (from an email) is a real 404, not a page sent with 200.
+  const old = await page.goto(portal('/dashboard/services/jc/e2e-old-link/invoice'));
+  expect(old?.status()).toBe(404);
 });
 
 test('old money records stay in the database and never show (hide, do not destroy)', async ({ page, request }) => {
@@ -295,9 +300,10 @@ test('old money records stay in the database and never show (hide, do not destro
     const body = (await page.locator('body').textContent()) ?? '';
     expect(body).not.toMatch(AMOUNT);
     expect(body).not.toMatch(FIGURES);
-    // The invoice page is simply not there: "We couldn't find that", with no invoice number or amount.
-    await page.goto(portal(`/dashboard/services/jc/${id}/invoice`));
-    await expect(page.getByRole('heading', { name: 'We couldn’t find that' })).toBeVisible();
+    // The invoice page is simply not there: a real 404 ("Page not found"), with no invoice number or amount.
+    const res = await page.goto(portal(`/dashboard/services/jc/${id}/invoice`));
+    expect(res?.status()).toBe(404);
+    await expect(page.getByRole('heading', { name: 'Page not found' })).toBeVisible();
     await expect(page.locator('body')).not.toContainText(`INV-OLD-${tag}`);
     await expect(page.locator('body')).not.toContainText(FIGURES);
   }
@@ -307,3 +313,78 @@ test('old money records stay in the database and never show (hide, do not destro
   expect(await prisma.payment.count({ where: { id: payment.id } })).toBe(1);
   expect(await prisma.estimateLineItem.count({ where: { estimateId: estimate.id } })).toBe(1);
 });
+
+/**
+ * Front Desk runs the whole job, even with the Workshop Supervisor and
+ * Technician roles switched on: every step that is theirs asks Front Desk
+ * for a short reason and is recorded as done on their behalf.
+ */
+test('Front Desk does every step on behalf of the supervisor and technician, with reasons in the history', async ({ page }) => {
+  test.setTimeout(300_000);
+  const tech = who('technician');
+  await as(page, 'front-desk');
+  const plate = (await freshVehicle('FDC')).plate;
+  const url = await openJobCard(page, { plate, complaint: 'Car pulls to the left' });
+  const id = url.split('/').pop()!;
+  const behalf = (form: ReturnType<Page['locator']>, reason: string) => form.getByTestId('on-behalf-reason').fill(reason);
+
+  // Approve for the supervisor: the reason is asked.
+  const review = page.locator('#review-approval');
+  await behalf(review.locator('form').filter({ has: page.getByRole('button', { name: 'Approve' }) }), 'supervisor at the dealer today');
+  await review.getByRole('button', { name: 'Approve' }).click();
+  await expect(review).toHaveCount(0);
+
+  // Assign the technician for the supervisor.
+  const assign = page.locator('form').filter({ has: page.locator('select[name="technicianId"]') });
+  const value = await assign.locator('select[name="technicianId"] option', { hasText: tech.name }).first().getAttribute('value');
+  await assign.locator('select[name="technicianId"]').selectOption(value!);
+  await behalf(assign, 'supervisor away');
+  await assign.getByRole('button', { name: 'Assign' }).click();
+  await expect(page.getByText(`Currently: ${tech.name}`)).toBeVisible();
+
+  // Accept for the technician, who has not logged in.
+  const answer = page.locator('#technician-response');
+  await behalf(answer.locator('form').first(), 'told me by phone');
+  await answer.getByRole('button', { name: 'Accept' }).click();
+  await expect(answer).toHaveCount(0);
+
+  // Every status step, each with its reason.
+  const step = async (button: string, status: string) => {
+    const form = statusPanel(page).locator('form').filter({ has: page.getByRole('button', { name: button }) });
+    await behalf(form, `covering: ${button}`);
+    await nextStep(page, button, status);
+  };
+  await step('Start the work', 'In Progress');
+  await step('Work done — send to quality check', 'Quality Check');
+  await step('Passed quality check — mark Completed', 'Completed');
+  await step('Mark Ready for Collection', 'Ready for Collection');
+  // A step with no reason is refused by the browser (required field) and never reaches the server.
+  await page.locator('#close-at-desk').getByRole('button', { name: 'Close Job Card' }).click();
+  await expectStatus(page, 'Closed');
+  await open(page, url);
+  await jcForm(page, 'Check out vehicle').getByRole('button', { name: 'Check out vehicle' }).click();
+  await expect(statusPanel(page).locator('span').first()).toHaveText('Checked Out', { timeout: 30_000 });
+
+  // The history says who did it, for whom, and why.
+  const audit = await db().auditLog.findMany({ where: { entityType: 'JobCard', entityId: id }, select: { action: true, metadata: true } });
+  const covered = audit.filter((a) => a.metadata && typeof a.metadata === 'object' && 'onBehalf' in (a.metadata as object));
+  expect(covered.map((a) => a.action)).toEqual(expect.arrayContaining(['job_card.approved', 'job_card.technician_assigned', 'assignment.accepted', 'job_card.status_updated']));
+  await open(page, url);
+  // The history shows the latest entries first; open it all.
+  const more = page.getByText(/Show all \d+ entries/);
+  if (await more.count()) await more.first().click();
+  await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Technician');
+  await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Workshop Supervisor');
+  await expect(page.locator('main')).toContainText('supervisor at the dealer today');
+
+  // A technician who logs in sees only their own jobs.
+  await as(page, 'front-desk');
+  const other = await openJobCard(page, { plate: (await freshVehicle('FDD')).plate, complaint: 'Not for this technician' });
+  const otherNumber = await jobNumber(page);
+  await as(page, tech);
+  await page.goto('/workshop/job-cards');
+  await expect(page.locator('main')).not.toContainText(otherNumber);
+  await page.goto(other);
+  await expect(page.locator('main')).not.toContainText(otherNumber);
+});
+

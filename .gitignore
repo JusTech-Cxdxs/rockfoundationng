@@ -6,6 +6,11 @@ dist/
 build/
 .env
 .env.local
+# The production set-up's variables (docs/SETUP.md): never committed
+.env.setup
+# The evening database copy on the free plan (docs/SETUP.md §0.1): never committed
+.env.backup
+*.dump
 *.log
 .DS_Store
 coverage/

@@ -29,7 +29,7 @@ Preview database, never the live one). What each does:
 | Needed by | Names |
 |---|---|
 | Both projects | `DATABASE_URL` (pooler), `DIRECT_URL` (direct), `BETTER_AUTH_SECRET` (same value in both), `NEXT_PUBLIC_PORTAL_URL`, `NEXT_PUBLIC_WEBSITE_URL`, `NEXT_PUBLIC_ORGANISATION_NAME`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM` |
-| Staff portal | `BETTER_AUTH_URL`, `CRON_SECRET`, `PLATFORM_OWNER_EMAIL`, `MASTER_ADMIN_NAME`, `MASTER_ADMIN_EMAIL`, `MASTER_ADMIN_PASSWORD`, `NEXT_PUBLIC_SITE_TAGLINE` |
+| Staff portal | `BETTER_AUTH_URL`, `CRON_SECRET`, `PLATFORM_OWNER_EMAIL`, `NEXT_PUBLIC_SITE_TAGLINE` (not `MASTER_ADMIN_*` for a real installation: the set-up script makes the first sign-in, [SETUP.md](SETUP.md) §4.1) |
 | Customer portal | `WEBSITE_ORGANISATION_SLUG` (`rock-foundation`), `NEXT_PUBLIC_ORGANISATION_LEGAL_NAME`, `NEXT_PUBLIC_CONTACT_ADDRESS`, `NEXT_PUBLIC_CONTACT_PHONE` |
 | Enyo (optional) | `ENYO_LLM_PROVIDER`, `ENYO_LLM_API_KEY`, `ENYO_LLM_MODEL` ([ENYO.md](ENYO.md)) |
 | Automatic WhatsApp (off until set) | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID` ([SETUP.md](SETUP.md) §5a) |
@@ -48,22 +48,24 @@ wrong form; the live site keeps running on the previous version. Use Supabase's
 1. Supabase project on Pro in an EU region; enable `pg_cron` and `pg_net`.
 2. The two Vercel projects ([SETUP.md](SETUP.md) §2), their settings above.
 3. Deploy the **staff portal** first. Its build pushes the database schema
-   (never with data loss allowed), turns row-level security on, and creates
-   Rock Foundation Automobile, the Ota Workshop, its departments (Workshop,
-   Mechanical, Electrical and diagnostics, Body and spraying, Car wash,
-   Store), the roles and the platform administrator.
+   (never with data loss allowed) and turns row-level security on.
 4. Deploy the **customer portal**.
-5. Scheduled jobs: the Supabase scheduler SQL ([SETUP.md](SETUP.md) §6).
-6. Domains ([SETUP.md](SETUP.md) §7): `portal.` and `my.` on
+5. Run `npm run setup:production` from a trusted computer
+   ([SETUP.md](SETUP.md) §4.1): Rock Foundation Automobile, one branch (Ota
+   Workshop, its departments), the roles and one Owner account, with a
+   one-time set-password link. No demo or sample records. It refuses a
+   database that already has an organisation.
+6. Scheduled jobs: the Supabase scheduler SQL ([SETUP.md](SETUP.md) §6).
+7. Domains ([SETUP.md](SETUP.md) §7): `portal.` and `my.` on
    rockfoundationng.com; then update the three address settings and the
    scheduler, and redeploy.
-7. Sign in as the platform administrator, fill in the business details, add
+8. Sign in as the Owner, check the business details, add
    the staff, switch on the optional roles you have people for (Settings →
    Roles), set car wash prices, the guarantee per job type and the estimate
    approval rule (Settings → Estimates, car wash and warranty), the QuickBooks
    account names (Settings → QuickBooks) and the booking days and places
    (Settings → Bookings).
-8. Run the checks below, then the backup once by hand.
+9. Run the checks below, then the backup once by hand.
 
 ## Every later deploy
 

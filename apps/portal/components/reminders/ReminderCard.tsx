@@ -51,7 +51,7 @@ export function ReminderCard({ r, bucket, focused = false }: { r: ReminderRow; b
         <div className="mt-3 flex flex-wrap gap-2">
           <form action={completeReminderFormAction}><FormPendingOverlay />{hidden}<SubmitButton label="Mark done" pendingLabel="Saving…" ariaLabel={`Mark done: ${r.title}`} className="min-h-10 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-3 text-xs font-medium text-white hover:brightness-110" /></form>
           <form action={snoozeReminderFormAction}><FormPendingOverlay />{hidden}<input type="hidden" name="until" value="1h" /><SubmitButton label="Snooze 1 hour" pendingLabel="Saving…" className={small} /></form>
-          <form action={snoozeReminderFormAction}><FormPendingOverlay />{hidden}<input type="hidden" name="until" value="tomorrow" /><SubmitButton label="Tomorrow 9 am" pendingLabel="Saving…" className={small} /></form>
+          <form action={snoozeReminderFormAction}><FormPendingOverlay />{hidden}<input type="hidden" name="until" value="tomorrow" /><SubmitButton label="Tomorrow 09:00" pendingLabel="Saving…" className={small} /></form>
           <LoadingLink href={`/reminders/${r.id}/edit`} className={`${small} inline-flex items-center`}>Edit</LoadingLink>
           <form action={cancelReminderFormAction}><FormPendingOverlay />{hidden}<SubmitButton label="Cancel reminder" pendingLabel="Saving…" className="min-h-10 rounded-[var(--ejo-radius-md)] px-3 text-xs font-medium text-[var(--ejo-error)] hover:underline" /></form>
         </div>

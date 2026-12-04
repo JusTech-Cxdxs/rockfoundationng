@@ -149,13 +149,23 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'job-card-close-ops', withoutModule: 'money', title: 'Close a Job Card and check the vehicle out', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.close.request', 'workshop.close.approve'], who: 'Front Desk or the supervisor asks; the Owner approves',
+    id: 'job-card-close-ops', withoutModule: 'money', title: 'Close a Job Card and check the vehicle out', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.job_card.create', 'workshop.close.request'], who: 'Front Desk (or the Owner) closes it',
     keywords: ['close', 'check out', 'checkout', 'collect', 'collection', 'pickup', 'release vehicle', 'finish', 'done', 'gate pass'],
     steps: [
-      'When the vehicle is Ready for Collection, open the Job Card and press "Request close". (Payment is handled by Accounts in QuickBooks, not here.)',
-      'The Owner presses "Approve close" (or "Decline" with a note).',
+      'When the vehicle is Ready for Collection, open the Job Card and press "Close Job Card". No approval is needed: payment is handled by Accounts in QuickBooks, not here.',
+      'A supervisor or technician can press "Request close" instead; Front Desk or the Owner then closes it.',
       'Front Desk then checks the vehicle out in the Status section, entering the name of the person collecting it.',
       'At the gate, the vehicle leaves on its gate pass ("Confirm exit").',
+    ],
+  },
+  {
+    id: 'front-desk-covers', title: 'Do a step for the supervisor or technician', page: '/workshop/job-cards', needs: WORKSHOP, does: ['workshop.job_card.create'], who: 'Front Desk or the Owner',
+    keywords: ['on behalf', 'cover', 'technician absent', 'supervisor absent', 'skip step', 'skip inspection', 'do it for', 'not logged in', 'approve for supervisor', 'assign technician'],
+    steps: [
+      'Open the Job Card. Front Desk sees every step: approve, assign the technician, accept for the technician, start or skip the inspection, the status steps, and close.',
+      'When the step belongs to the supervisor or the technician, a short "Reason" box appears. Type why (for example "technician off today") and press the step.',
+      'The Job Card history reads "Done by Front Desk on behalf of the Technician — <reason>", and that person is emailed.',
+      'To give the job to another supervisor, use "Change supervisor" with a reason.',
     ],
   },
   {

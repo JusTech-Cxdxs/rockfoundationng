@@ -5,7 +5,7 @@ import { db } from './db';
 import { as, gotoSettled, signIn } from './helpers';
 import { MASTER } from './people';
 import { DEMO_ORG_SLUG as ORGANISATION_SLUG } from '../lib/demo/organisation';
-import { DEMO_ENABLED, DEMO_OFF } from './edition';
+import { DEMO_ENABLED, DEMO_OFF, FINANCE_ON } from './edition';
 
 /**
  * D3 — the demo lives every day (lib/demo/pulse.ts) and the platform team's
@@ -38,27 +38,42 @@ test('today is already in the story (the load claimed it); a later Monday adds i
   expect(pulse()).toMatch(/: already/);
   const monday = later(0); // 2030-01-07 + whole weeks: a Monday
   const out = pulse(monday);
-  expect(out).toMatch(/: added .*"jobCards":3.*"broadcasts":1/);
   // A service is a Job Card with Service ticked: Monday's three repairs and its one service all check in as Job Cards.
-  expect(out).toMatch(/"servicesToday":1/);
+  // Money off, the demo is smaller and holds fewer free vehicles: Monday checks in what is free (at least one).
+  const added = JSON.parse(out.match(/: added (\{.*\})/)?.[1] ?? '{}') as Record<string, number>;
+  const checkedIn = (added.jobCards ?? 0) + (added.servicesToday ?? 0);
+  expect(added.broadcasts, out).toBe(1);
+  if (FINANCE_ON) { expect(added.jobCards).toBe(3); expect(added.servicesToday).toBe(1); } else expect(checkedIn).toBeGreaterThanOrEqual(1);
   expect(pulse(monday)).toMatch(/: already/);
   const dayKey = monday.slice(0, 10);
   const marker = await db().demoRecord.findUnique({ where: { model_recordId: { model: 'DemoPulse', recordId: `${org.id}:${dayKey}` } } });
   expect(marker).not.toBeNull();
   const jobs = await db().demoRecord.findMany({ where: { organisationId: org.id, model: 'PulseJobCard' }, select: { recordId: true } });
   const monJobs = await db().jobCard.findMany({ where: { id: { in: jobs.map((j) => j.recordId) }, createdAt: { gte: new Date(`${dayKey}T00:00:00Z`), lt: new Date(new Date(`${dayKey}T00:00:00Z`).getTime() + DAY) } }, select: { id: true, status: true, technicianAcceptanceStatus: true, jobNumber: true, isService: true } });
-  expect(monJobs).toHaveLength(4);
-  expect(monJobs.filter((j) => j.isService).length).toBeGreaterThanOrEqual(1);
+  expect(monJobs).toHaveLength(checkedIn);
+  if (FINANCE_ON) expect(monJobs.filter((j) => j.isService).length).toBeGreaterThanOrEqual(1);
   for (const j of monJobs) { expect(j.status).toBe('CHECKED_IN'); expect(j.jobNumber).toMatch(new RegExp(`^JC-${dayKey.slice(0, 4)}-\\d{6}$`)); }
   // Every record it made is listed for the reset.
   for (const j of monJobs) expect(await db().demoRecord.count({ where: { model: 'JobCard', recordId: j.id } })).toBe(1);
   // Monday's notice: to the workshop only, never emailed.
   const notice = await db().broadcast.findFirstOrThrow({ where: { organisationId: org.id, title: 'This week in the workshop', startsAt: { gte: new Date(`${dayKey}T00:00:00Z`) } }, orderBy: { startsAt: 'asc' }, select: { sendEmail: true, audience: true } });
   expect(notice).toEqual({ sendEmail: false, audience: 'BRANCH' });
-  // Tuesday: Monday's check-ins accepted and estimated (no money, no stock).
-  expect(pulse(later(1))).toMatch(/: added .*"estimatesWritten":4/);
-  const moved = await db().jobCard.findMany({ where: { id: { in: monJobs.map((j) => j.id) } }, select: { technicianAcceptanceStatus: true, status: true, payments: { select: { id: true } }, partRequestSlips: { select: { id: true } }, estimate: { select: { status: true } } } });
-  for (const j of moved) { expect(j.technicianAcceptanceStatus).toBe('ACCEPTED'); expect(j.status).toBe('CHECKED_IN'); expect(j.estimate?.status).toBe('SUBMITTED'); expect(j.payments).toHaveLength(0); expect(j.partRequestSlips).toHaveLength(0); }
+  // Tuesday: Monday's check-ins move on (no money, no stock).
+  const tuesday = pulse(later(1));
+  if (FINANCE_ON) {
+    // Accepted and estimated.
+    expect(tuesday).toMatch(/: added .*"estimatesWritten":4/);
+    const moved = await db().jobCard.findMany({ where: { id: { in: monJobs.map((j) => j.id) } }, select: { technicianAcceptanceStatus: true, status: true, payments: { select: { id: true } }, partRequestSlips: { select: { id: true } }, estimate: { select: { status: true } } } });
+    for (const j of moved) { expect(j.technicianAcceptanceStatus).toBe('ACCEPTED'); expect(j.status).toBe('CHECKED_IN'); expect(j.estimate?.status).toBe('SUBMITTED'); expect(j.payments).toHaveLength(0); expect(j.partRequestSlips).toHaveLength(0); }
+  } else {
+    // Operations only: no estimate step. The technician accepts, lists the parts needed and starts the work; Accounts enters the QuickBooks estimate number.
+    expect(tuesday).toMatch(/: added /);
+    const moved = await db().jobCard.findMany({ where: { id: { in: monJobs.map((j) => j.id) } }, select: { technicianAcceptanceStatus: true, status: true, quickbooksEstimateNo: true, payments: { select: { id: true } }, partRequestSlips: { select: { id: true } }, estimate: { select: { id: true } }, partsNeeded: { select: { id: true } } } });
+    const started = moved.filter((j) => j.status === 'IN_PROGRESS');
+    if (started.length) expect(tuesday).toMatch(/"workStarted":[1-9].*"partsListed":[1-9]|"partsListed":[1-9].*"workStarted":[1-9]|"workStarted":[1-9]/);
+    for (const j of started) { expect(j.technicianAcceptanceStatus).toBe('ACCEPTED'); expect(j.partsNeeded.length).toBeGreaterThanOrEqual(1); expect(j.quickbooksEstimateNo).toMatch(/^EST-\d+$/); }
+    for (const j of moved) { expect(['CHECKED_IN', 'IN_PROGRESS']).toContain(j.status); expect(j.payments).toHaveLength(0); expect(j.partRequestSlips).toHaveLength(0); expect(j.estimate).toBeNull(); }
+  }
   // Switched off: nothing.
   expect(pulse(later(2), { DEMO_DAILY_ACTIVITY: 'off' })).toMatch(/off/);
   expect(await db().demoRecord.count({ where: { model: 'DemoPulse', recordId: `${org.id}:${later(2).slice(0, 10)}` } })).toBe(0);

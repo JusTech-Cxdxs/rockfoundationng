@@ -1,3 +1,4 @@
+import { lagosWeekdayDate } from '@ejo/utils/dates';
 import { addWorkingDays } from '@/lib/utils/working-days';
 
 /**
@@ -49,8 +50,8 @@ export function ordinal(n: number): string {
   return `${n}${n % 10 === 1 ? 'st' : n % 10 === 2 ? 'nd' : n % 10 === 3 ? 'rd' : 'th'}`;
 }
 
-/** "3rd approval reminder can be sent from Mon, 12 Oct" — refusal text. */
+/** "3rd approval reminder can be sent from Mon 12/10/2026" — refusal text. */
 export function notDueYetMessage(kind: CustodyReminderKind, state: CustodyReminderState): string {
-  const when = state.dueFrom.toLocaleDateString('en-NG', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' });
+  const when = lagosWeekdayDate(state.dueFrom, 'short');
   return `The ${ordinal(state.nextNumber)} ${CUSTODY_REMINDER_SCHEDULE[kind].label} isn't due yet — it can be sent from ${when}.`;
 }

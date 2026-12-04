@@ -14,7 +14,7 @@ export type PromptContext = {
   personName?: string;
   /** Plain description of the person's role(s), staff only. */
   roleDescription?: string;
-  /** Today's date and time in Lagos, e.g. "Wednesday 14 October 2026, 6:40 pm (Lagos)". */
+  /** Today's date and time in Lagos, e.g. "Wednesday 14/10/2026, 18:40 (Lagos)". */
   now: string;
   /** Facts the person asked Enyo to remember. */
   memory?: string[];
@@ -128,13 +128,11 @@ export function buildSystemPrompt(p: PromptContext): string {
   ].join('\n');
 }
 
-/** "Wednesday 14 October 2026, 6:40 pm (Lagos)" */
+/** "Wednesday 14/10/2026, 18:40 (Lagos)": DD/MM/YYYY and a 24-hour time, as everywhere else. */
 export function lagosNow(d: Date = new Date()): string {
-  const date = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-    .format(d)
-    .replace(',', '');
-  const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', hour: 'numeric', minute: '2-digit', hour12: true }).format(d).replace(/\s?([ap])m/i, (_, x: string) => ` ${x.toLowerCase()}m`);
-  return `${date}, ${time} (Lagos)`;
+  const p: Record<string, string> = {};
+  for (const x of new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', weekday: 'long', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(d)) p[x.type] = x.value;
+  return `${p.weekday} ${p.day}/${p.month}/${p.year}, ${p.hour === '24' ? '00' : p.hour}:${p.minute} (Lagos)`;
 }
 
 /** Keeps the newest turns that fit a character budget (a cheap stand-in for tokens). */

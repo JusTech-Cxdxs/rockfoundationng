@@ -1,3 +1,4 @@
+import { lagosTime } from '@ejo/utils/dates';
 import { prisma } from '@ejo/database';
 import { sendLoggedEmail } from '@/lib/logged-email';
 
@@ -9,7 +10,7 @@ import { sendLoggedEmail } from '@/lib/logged-email';
  * dashboard or Scheduling is opened. Each reminder goes out ONCE
  * (reminderSentAt, claimed before sending) and every email is logged.
  */
-const time = (d: Date) => new Date(d).toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos', hour: 'numeric', hourCycle: 'h12', minute: '2-digit' });
+const time = (d: Date) => lagosTime(d);
 
 export async function sendDueMeetingReminders(now: Date = new Date()): Promise<number> {
   const due = await prisma.staffAppointment.findMany({

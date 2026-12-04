@@ -33,6 +33,11 @@ export type JobCardRoleContext = {
   isAssignedTechnician: boolean;
   /** Holds the branch-wide Owner role. */
   isEligibleManager: boolean;
+  /**
+   * Front Desk (or the Owner) of the job's branch: may take any step on
+   * someone else's behalf, with a reason (lib/workshop/on-behalf.ts).
+   */
+  mayCover?: boolean;
 };
 
 /** Rework: the one allowed backward move. */
@@ -56,6 +61,17 @@ export function isReworkTransition(from: string, to: string): boolean {
 }
 
 /**
+ * A move Front Desk may make only by covering for the supervisor or the
+ * technician: allowed with the cover, not without it. Checking the vehicle
+ * out is Front Desk's own step, never "on behalf".
+ */
+export function needsOnBehalf(currentStatus: JobCardStatus, to: JobCardStatus, ctx: JobCardRoleContext): boolean {
+  if (ctx.isMasterAdmin || !ctx.mayCover || to === 'CHECKED_OUT') return false;
+  const own = getSelectableJobCardStatuses(currentStatus, { ...ctx, mayCover: false });
+  return !own.includes(to) && getSelectableJobCardStatuses(currentStatus, ctx).includes(to);
+}
+
+/**
  * Statuses a non-Master-Admin viewer may move this Job Card to directly.
  * Used for the dropdown options and by updateJobCardStatus to refuse
  * anything else server-side. Platform Administrator bypasses it.
@@ -72,10 +88,12 @@ export function getSelectableJobCardStatuses(
   }
 
   // The people doing or overseeing the work move it through day-to-day steps.
-  const canProgress = ctx.isSupervisor || ctx.isAssignedTechnician;
+  // Front Desk covering the job can take every step (on someone else's behalf).
+  const canProgress = ctx.isSupervisor || ctx.isAssignedTechnician || Boolean(ctx.mayCover);
   // Sign-off authority: the supervisor (own Job Card) or a branch Owner,
-  // never the technician alone.
-  const canSignOff = ctx.isSupervisor || ctx.isEligibleManager;
+  // never the technician alone (Front Desk covering signs off on the
+  // supervisor's behalf, with a reason).
+  const canSignOff = ctx.isSupervisor || ctx.isEligibleManager || Boolean(ctx.mayCover);
 
   switch (currentStatus) {
     case 'IN_PROGRESS':

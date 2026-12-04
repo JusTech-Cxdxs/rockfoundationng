@@ -1,3 +1,4 @@
+import { formatDateTime } from '@/lib/utils/format-date';
 import { notFound } from 'next/navigation';
 import { guardPage } from '@/lib/authz/server';
 import { getExportDetail } from '@/lib/actions/exports';
@@ -8,7 +9,7 @@ import { ScheduleExportForm } from '@/components/data-exchange/ExportSchedules';
 
 export const dynamic = 'force-dynamic';
 
-const when = (d: Date) => d.toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+const when = (d: Date) => formatDateTime(d);
 const size = (b: number) => (b < 1024 * 1024 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1)} MB`);
 
 /** One export: which list and filters, who made it, its download for you, and everyone who has downloaded it. */

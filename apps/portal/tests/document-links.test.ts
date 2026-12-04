@@ -229,7 +229,7 @@ test('the invoice and the receipt carry their PDF link, their numbers and the ri
   const inv = invoiceMessage({ customerName: 'Tolu Example', invoiceNumber: 'INV-2026-000012', jobNumber: 'JC-2026-000123', total: 403_125, balance: 103_125.5, dueOn: new Date('2026-12-20T10:00:00Z'), portalUrl: 'https://my.example.com/customer-portal/dashboard/services/jc/abc/invoice', pdfUrl: PDF, workshop });
   assert.match(inv, /^Hello Tolu,/);
   assert.match(inv, /invoice INV-2026-000012 for Job Card JC-2026-000123 is ₦403,125\.00/);
-  assert.match(inv, /Balance to pay: ₦103,125\.50, by 20 December 2026\./);
+  assert.match(inv, /Balance to pay: ₦103,125\.50, by 20\/12\/2026\./);
   assert.ok(inv.includes(`Your invoice (PDF): ${PDF}`));
   assert.match(inv, /The link works for 30 days\./);
   assert.match(inv, /customer portal: https:\/\/my\.example\.com\//);
@@ -238,7 +238,7 @@ test('the invoice and the receipt carry their PDF link, their numbers and the ri
   assert.doesNotMatch(invoiceMessage({ customerName: 'A', invoiceNumber: 'INV-1', jobNumber: 'JC-1', total: 1, balance: 0, dueOn: null, portalUrl: null, workshop }), /PDF/);
   const rct = receiptMessage({ customerName: 'Example Fleet Limited', organisation: true, receiptNumber: 'RCT-2026-000077', amount: 50_000, jobNumber: 'JC-2026-000123', paidAt: new Date('2026-11-20T10:00:00Z'), balance: 12_500, pdfUrl: PDF, workshop });
   assert.match(rct, /^Hello Example Fleet Limited,/);
-  assert.match(rct, /received ₦50,000\.00 on 20 November 2026 for Job Card JC-2026-000123\. Your receipt number is RCT-2026-000077\./);
+  assert.match(rct, /received ₦50,000\.00 on 20\/11\/2026 for Job Card JC-2026-000123\. Your receipt number is RCT-2026-000077\./);
   assert.match(rct, /Balance still to pay: ₦12,500\.00\./);
   assert.ok(rct.includes(`Your receipt (PDF): ${PDF}`));
   // The whole message, link and ₦ included, survives the wa.me address.
@@ -251,7 +251,7 @@ test('the estimate carries both links — the PDF and the approval — with the 
   assert.match(m, /estimate for your Toyota Camry \(EKY 482 KJ\) is ready: Job Card JC-2026-000123, total ₦116,000\.00, deposit to start the work ₦81,200\.00\./);
   assert.ok(m.includes(`Your estimate (PDF): ${PDF}`));
   assert.ok(m.includes(`Approve or decline it here: ${approval}`));
-  assert.match(m, /works once, until 28 November 2026\. It replaces any approval link we sent you before\./);
+  assert.match(m, /works once, until 28\/11\/2026\. It replaces any approval link we sent you before\./);
   assert.ok(m.indexOf(PDF) < m.indexOf(approval), 'the PDF first, then the answer');
   const none = estimateMessage({ customerName: 'Example Fleet Limited', organisation: true, vehicle: {}, jobNumber: 'JC-1', total: 10, deposit: 0, approvalUrl: approval, approvalExpiresOn: null, pdfUrl: PDF, portalUrl: null, workshop });
   assert.doesNotMatch(none, /deposit/, 'no deposit wording when none applies');
@@ -272,7 +272,7 @@ test('the welcome names the portal, the set-password link, the workshop — and 
 
 test('the refund, the last Job Card notices and the custody reminders say what their emails say', () => {
   const r = refundMessage({ customerName: 'Tolu Example', referenceNumber: 'RF-2026-000004', recordLabel: 'Job Card', recordNumber: 'JC-2026-000123', amount: 20_000, method: 'BANK_TRANSFER', refundedAt: new Date('2026-11-20T10:00:00Z'), remaining: 5_000, workshop });
-  assert.match(r, /refunded ₦20,000\.00 on 20 November 2026 \(bank transfer\) for Job Card JC-2026-000123\. Your refund receipt number is RF-2026-000004\./);
+  assert.match(r, /refunded ₦20,000\.00 on 20\/11\/2026 \(bank transfer\) for Job Card JC-2026-000123\. Your refund receipt number is RF-2026-000004\./);
   assert.match(r, /Still to be refunded: ₦5,000\.00/);
   assert.match(supportReplyMessage({ customerName: 'Tolu Example', ticketNumber: 'SUP-000012', subject: 'Brake noise', reply: '  Your car is ready.  ', workshop }), /^Hello Tolu,\nAbout your request SUP-000012 \(Brake noise\):\nYour car is ready\.\n/);
   assert.doesNotMatch(r, /PDF|\/d\//, 'there is no refund PDF, so no document link');
@@ -284,7 +284,7 @@ test('the refund, the last Job Card notices and the custody reminders say what t
   assert.match(jobCardNoticeMessage({ notice: 'IN_PROGRESS', customerName: 'A B', vehicle: v, jobNumber: 'JC-1', portalUrl: null, workshop }), /started work on your Toyota Camry/);
   assert.match(jobCardNoticeMessage({ notice: 'QUALITY_CHECK', customerName: 'A B', vehicle: v, jobNumber: 'JC-1', portalUrl: null, workshop }), /final checks, including a road test/);
   assert.match(jobCardNoticeMessage({ notice: 'COMPLETED', customerName: 'A B', vehicle: v, jobNumber: 'JC-1', portalUrl: null, workshop }), /passed our final quality inspection/);
-  assert.match(custodyReminderMessage({ kind: 'READY', customerName: 'A B', vehicle: v, jobNumber: 'JC-1', collectBy: new Date('2026-11-25T10:00:00Z'), workshop }), /A reminder that your Toyota Camry \(EKY 482 KJ\) is ready for collection \(Job Card JC-1\)\. Please collect it by 25 November 2026/);
+  assert.match(custodyReminderMessage({ kind: 'READY', customerName: 'A B', vehicle: v, jobNumber: 'JC-1', collectBy: new Date('2026-11-25T10:00:00Z'), workshop }), /A reminder that your Toyota Camry \(EKY 482 KJ\) is ready for collection \(Job Card JC-1\)\. Please collect it by 25\/11\/2026/);
   assert.match(custodyReminderMessage({ kind: 'CANCELLED', customerName: 'A B', vehicle: v, jobNumber: 'JC-1', collectBy: null, workshop }), /was cancelled, and the vehicle is still with us/);
 });
 
@@ -300,7 +300,7 @@ test('no usable phone, no button', () => {
 const head = letterhead({ name: 'Demo Autocare Limited', legalName: 'Demo Autocare Limited', hqAddress: '1 Example Road, Lagos', poBox: null, rcNumber: 'RC 000001', hotlines: ['0800 000 0001'], website: null, email: 'hello@example.com' }, { name: 'Lekki', address: '2 Example Close', hotlines: [], email: null }, 'https://portal.example.com');
 
 test('the receipt PDF: the printed receipt\'s figures, the letterhead, Noto Sans and the ₦', async () => {
-  const p = receiptPdfProps({ letterhead: head, receiptNumber: 'RCT-2026-000077', receivedOnLabel: '20 November 2026, 10:00', customerName: 'Ada Example', jobNumber: 'JC-2026-000123', vehicle: { make: 'Toyota', model: 'Camry', plateNumber: 'EKY 482 KJ' }, amount: '50000', method: 'CASH', reference: '  ', receivedByName: 'A Cashier', total: 116_000, paidToDate: 81_200 });
+  const p = receiptPdfProps({ letterhead: head, receiptNumber: 'RCT-2026-000077', receivedOnLabel: '20/11/2026 10:00', customerName: 'Ada Example', jobNumber: 'JC-2026-000123', vehicle: { make: 'Toyota', model: 'Camry', plateNumber: 'EKY 482 KJ' }, amount: '50000', method: 'CASH', reference: '  ', receivedByName: 'A Cashier', total: 116_000, paidToDate: 81_200 });
   assert.deepEqual([p.amountReceived, p.totalAmount, p.paidToDate, p.balanceAfter, p.statusLabel], ['₦50,000.00', '₦116,000.00', '₦81,200.00', '₦34,800.00', 'Part payment']);
   assert.equal(p.methodLabel, 'Cash');
   assert.equal(p.reference, null, 'a blank note is left out');

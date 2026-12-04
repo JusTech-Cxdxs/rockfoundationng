@@ -1,5 +1,6 @@
 'use server';
 
+import { lagosWeekdayDate } from '@ejo/utils/dates';
 import { prisma, JobCardStatus } from '@ejo/database';
 import { allows, authorizeOnJobCard, refuse, requireModuleOn } from '@/lib/authz/server';
 import { claimed, lockExisting } from '@/lib/integrity';
@@ -147,7 +148,7 @@ export async function sendEstimateApprovalLink(jobCardId: string): Promise<Appro
   const websiteUrl = websiteBaseUrl();
   const url = approvalLinkUrl(websiteUrl, token);
   const vehicle = [jc.vehicle.make, jc.vehicle.model].filter(Boolean).join(' ') || 'Vehicle';
-  const expiresOn = expiresAt.toLocaleDateString('en-NG', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Africa/Lagos' });
+  const expiresOn = lagosWeekdayDate(expiresAt);
   const orgContext = await getWorkshopOrgContext();
 
   // On WhatsApp too, when the customer agreed (whether or not they have an email): the same link and date.

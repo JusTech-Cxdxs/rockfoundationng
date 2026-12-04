@@ -507,6 +507,7 @@ const users: ExportKind<UserExportRow> = {
   columns: [
     { header: 'Name', type: 'text', width: 24, get: (r) => r.fullName },
     { header: 'Email', type: 'text', width: 28, get: (r) => r.email },
+    { header: 'Company email', type: 'text', width: 28, get: (r) => r.companyEmail },
     { header: 'Employee ID', type: 'code', width: 12, get: (r) => r.employeeId },
     { header: 'Branch', type: 'text', width: 16, get: (r) => r.branch },
     { header: 'Department', type: 'text', width: 16, get: (r) => r.department },

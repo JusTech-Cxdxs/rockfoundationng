@@ -23,7 +23,7 @@ import { JobCardBillingPanel } from '@/components/JobCardBillingPanel';
 import { humanizeAction } from '@/lib/humanize-action';
 import { JobCardStatusForm } from '@/components/JobCardStatusForm';
 import { AuditTrail } from '@/components/AuditTrail';
-import { getSelectableJobCardStatuses, isReworkTransition } from '@/lib/job-card-status-rules';
+import { getSelectableJobCardStatuses, isReworkTransition, needsOnBehalf } from '@/lib/job-card-status-rules';
 import { carWashNextStatuses } from '@/lib/workshop/car-wash';
 import { guaranteeRuns, guaranteeText } from '@/lib/money/warranty';
 import { visitDurations } from '@/lib/visit-durations';
@@ -38,7 +38,7 @@ import { EstimateLineItemForm } from '@/components/EstimateLineItemForm';
 import { EstimateLinesTable, EstimateLineEditLink, EstimateLineRemoveButton, EstimateLineEditor, type EstimateLineView } from '@/components/EstimateLinesTable';
 import { requestStoreMatchingFormAction } from '@/lib/actions/store-form-handlers';
 import { COMMON_ESTIMATE_LINE_DESCRIPTIONS } from '@/lib/workshop-constants';
-import { assignTechnicianFormAction, approveJobCardFormAction, rejectJobCardFormAction, acceptTechnicianAssignmentFormAction, rejectTechnicianAssignmentFormAction, reassignSupervisorFormAction, updateEstimateLineItemFormAction, deleteEstimateLineItemFormAction, notifySupervisorAboutEstimateFormAction, notifyTechnicianAboutEstimateFormAction, submitEstimateForValidationFormAction, approveEstimateFormAction, approveEstimateAsManagerFormAction, setEstimateDiscountFormAction, setEstimateLineDiscountFormAction, returnEstimateForChangesFormAction, notifyCustomerOfApprovedEstimateFormAction, recordPaymentFormAction, requestJobCardCancellationFormAction, approveCancellationRequestFormAction, declineCancellationRequestFormAction, requestJobCardCloseFormAction, approveCloseRequestFormAction, declineCloseRequestFormAction, updateJobCardStatusFormAction } from '@/lib/actions/workshop-form-handlers';
+import { assignTechnicianFormAction, approveJobCardFormAction, rejectJobCardFormAction, acceptTechnicianAssignmentFormAction, rejectTechnicianAssignmentFormAction, reassignSupervisorFormAction, updateEstimateLineItemFormAction, deleteEstimateLineItemFormAction, notifySupervisorAboutEstimateFormAction, notifyTechnicianAboutEstimateFormAction, submitEstimateForValidationFormAction, approveEstimateFormAction, approveEstimateAsManagerFormAction, setEstimateDiscountFormAction, setEstimateLineDiscountFormAction, returnEstimateForChangesFormAction, notifyCustomerOfApprovedEstimateFormAction, recordPaymentFormAction, requestJobCardCancellationFormAction, approveCancellationRequestFormAction, declineCancellationRequestFormAction, requestJobCardCloseFormAction, closeJobCardDirectlyFormAction, approveCloseRequestFormAction, declineCloseRequestFormAction, updateJobCardStatusFormAction } from '@/lib/actions/workshop-form-handlers';
 import { formatDateOnly, formatDateTime } from '@/lib/utils/format-date';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
@@ -56,6 +56,7 @@ import { financeOn, moduleIsOn } from '@/lib/modules';
 import { addPartNeededFormAction, removePartNeededFormAction, setQuickbooksNumbersFormAction } from '@/lib/actions/job-card-ops';
 import { quantityText } from '@/lib/job-card-ops-core';
 import { getVehicleInspection } from '@/lib/actions/vehicle-inspection';
+import { onBehalfLine, statusStepRole, type OnBehalf } from '@/lib/workshop/on-behalf';
 import { serviceJobCardCycle } from '@/lib/vehicle-service-cycle';
 import { JobTypeBadge } from '@/components/JobTypeBadge';
 import { WhatsAppLink } from '@/components/WhatsAppLink';
@@ -160,9 +161,39 @@ const PART_REQUEST_STATUS_BADGE_CLASS: Record<string, string> = {
   REJECTED: 'bg-[var(--ejo-error)]/15 text-[var(--ejo-error)]',
 };
 
+/** The short reason asked of Front Desk when it does a step that is someone else's. */
+function OnBehalfField({ role, id }: { role: string; id: string }) {
+  return (
+    <div className="space-y-1">
+      <label htmlFor={id} className="block text-[11px] font-medium text-[var(--ejo-text-muted)]">
+        You are doing this on behalf of the {role}. Reason
+      </label>
+      <input
+        id={id}
+        name="onBehalfReason"
+        required
+        minLength={3}
+        maxLength={300}
+        data-testid="on-behalf-reason"
+        placeholder="e.g. technician off today"
+        className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] px-2 py-1.5 text-xs text-[var(--ejo-text)]"
+      />
+    </div>
+  );
+}
+
 /** Builds a one-line detail ("priced at X", "Reason: …") from the metadata
  * writeAuditLog() stored. Returns null when there is nothing to add. */
 function formatAuditDetail(entry: { action: string; metadata: unknown }): string | null {
+  const base = formatAuditDetailBase(entry);
+  const meta = entry.metadata as Record<string, unknown> | null;
+  // A step done on someone else's behalf says so, with the reason given.
+  const behalf = meta && typeof meta.onBehalf === 'object' ? onBehalfLine(meta.onBehalf as Partial<OnBehalf>) : null;
+  const desk = meta?.closedAtDesk === true ? 'closed at the desk' : null;
+  return [base, desk, behalf].filter(Boolean).join(' · ') || null;
+}
+
+function formatAuditDetailBase(entry: { action: string; metadata: unknown }): string | null {
   const meta = entry.metadata as Record<string, unknown> | null;
   if (!meta) return null;
   switch (entry.action) {
@@ -401,6 +432,9 @@ export default async function JobCardDetailPage({
     name: category.name,
     types: partTypes.filter((t: (typeof partTypes)[number]) => t.categoryId === category.id).map((t: (typeof partTypes)[number]) => ({ id: t.id, name: t.name, typicalUnit: t.typicalUnit })),
   }));
+  // Front Desk (or the Owner) may do or skip any step on the job; a step that
+  // is the supervisor's or technician's asks for a reason (lib/workshop/on-behalf.ts).
+  const mayCover = (await can('workshop.job_card.create', { branchId: jobCard.branchId })).allowed;
   const isApprover = isMasterAdmin || jobCard.supervisor?.id === viewerId;
   const isAssignedTechnician = isMasterAdmin || jobCard.assignedTechnician?.id === viewerId;
   const isCreator = isMasterAdmin || jobCard.createdBy.id === viewerId;
@@ -408,7 +442,7 @@ export default async function JobCardDetailPage({
   const isEligibleManager = isMasterAdmin || eligibleManagers.supervisors.some((m: { id: string }) => m.id === viewerId);
   const isEligibleFinance = isMasterAdmin || eligibleFinance.supervisors.some((m: { id: string }) => m.id === viewerId);
   const canRequestCancellation = isCreator || isApprover;
-  const canRequestClose = isCreator || isApprover;
+  const canRequestClose = isCreator || isApprover || mayCover;
   const pendingCancellationRequest = cancellationRequests.find((r: (typeof cancellationRequests)[number]) => r.status === 'PENDING');
   const approvedCancellation = cancellationRequests.find((r: (typeof cancellationRequests)[number]) => r.status === 'APPROVED') ?? null;
   const refundedTotal = refunds.reduce((sum: number, r: (typeof refunds)[number]) => sum + Number(r.amount), 0);
@@ -498,7 +532,8 @@ export default async function JobCardDetailPage({
   // a front-desk step (the server checks the same).
   // A quick car wash (lib/workshop/car-wash.ts): from the wash to completed, then checked out once paid.
   const quickWash = jobCard.jobType === 'CAR_WASH' && estimate?.customerApprovedVia === 'COUNTER';
-  const canFrontDesk = isCancelled || quickWash ? (await can('workshop.job_card.create', { branchId: jobCard.branchId })).allowed : false;
+  const canFrontDesk = isCancelled || quickWash ? mayCover : false;
+  const coverAs = mayCover && !isMasterAdmin;
   // Operations-only edition: the links to QuickBooks (lib/actions/job-card-ops.ts).
   const jobRecord = { branchId: jobCard.branchId, assigneeIds: [jobCard.supervisorId, jobCard.assignedTechnicianId], ownerIds: [jobCard.createdById] };
   const [qbDecision, partsEditDecision, partsViewDecision] = await Promise.all([
@@ -518,6 +553,7 @@ export default async function JobCardDetailPage({
         isSupervisor: isApprover,
         isAssignedTechnician,
         isEligibleManager,
+        mayCover,
       }) as string[]);
   const selectableStatuses = isCancelled
     ? (canFrontDesk ? (['CHECKED_OUT'] as const) : ([] as const))
@@ -526,7 +562,15 @@ export default async function JobCardDetailPage({
         isSupervisor: isApprover,
         isAssignedTechnician,
         isEligibleManager,
+        mayCover,
       }) as string[]) as typeof jobCard.status[]).filter((s) => s !== 'CHECKED_OUT' || isPaidInFull || mayLeaveOnCredit);
+
+  // A step that is the supervisor's or technician's, done by Front Desk: whose it is.
+  // Operations-only edition: no payment to check, so Front Desk closes the job itself.
+  const closeAtDesk = !FINANCE_ON && (mayCover || isMasterAdmin) && jobCard.status === 'READY_FOR_COLLECTION';
+  const statusCtx = { isMasterAdmin, isSupervisor: isApprover, isAssignedTechnician, isEligibleManager, mayCover };
+  const behalfFor = (to: string): string | null =>
+    needsOnBehalf(jobCard.status, to as typeof jobCard.status, statusCtx) ? statusStepRole(jobCard.status, to, Boolean(jobCard.assignedTechnician)) : null;
 
   return (
     <div className="p-8">
@@ -1656,7 +1700,7 @@ export default async function JobCardDetailPage({
         </div>
 
         <div className="space-y-6 ejo-side-panel xl:pb-6">
-          {isCreator && !jobCard.supervisor && !isCheckedOut ? (
+          {(isCreator || mayCover) && !jobCard.supervisor && !isCheckedOut ? (
             <div className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-error)]/30 bg-[var(--ejo-error)]/5 p-5">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Reassign supervisor</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
@@ -1698,12 +1742,52 @@ export default async function JobCardDetailPage({
             </div>
           ) : null}
 
-          {isApprover && jobCard.approvalStatus === 'PENDING' && !isCheckedOut ? (
+          {jobCard.supervisor && (coverAs || isMasterAdmin) && !isCheckedOut && !isCancelled && jobCard.supervisor.id !== viewerId && eligibleSupervisors.supervisors.some((s) => s.id !== jobCard.supervisor?.id) ? (
+            <details className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5" data-testid="change-supervisor">
+              <summary className="cursor-pointer text-sm font-semibold text-[var(--ejo-text)]">Change supervisor</summary>
+              <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
+                {jobCard.supervisor.fullName} supervises this job now. Give it to someone else, with a short reason.
+                {jobCard.approvalStatus === 'APPROVED' ? ' The job stays approved.' : ''}
+              </p>
+              <form action={reassignSupervisorFormAction} className="mt-3 space-y-2">
+                <FormPendingOverlay />
+                <input type="hidden" name="jobCardId" value={jobCard.id} />
+                <select aria-label="New supervisor"
+                  name="supervisorId"
+                  required
+                  defaultValue=""
+                  className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]"
+                >
+                  <option value="" disabled>Select a supervisor…</option>
+                  {eligibleSupervisors.supervisors.filter((s) => s.id !== jobCard.supervisor?.id).map((s) => (
+                    <option key={s.id} value={s.id}>{s.fullName}</option>
+                  ))}
+                </select>
+                <input
+                  name="reason"
+                  required
+                  minLength={3}
+                  maxLength={300}
+                  aria-label="Reason for the change"
+                  placeholder="Reason for the change (required)"
+                  className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]"
+                />
+                <SubmitButton
+                  label="Change supervisor"
+                  pendingLabel="Changing…"
+                  className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-4 py-2 text-sm font-medium text-[var(--ejo-text)] hover:bg-[var(--ejo-bg)]"
+                />
+              </form>
+            </details>
+          ) : null}
+
+          {(isApprover || coverAs) && jobCard.approvalStatus === 'PENDING' && !isCheckedOut ? (
             <div id="review-approval" className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-warning)]/30 bg-[var(--ejo-warning)]/5 p-5">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Review this Job Card</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
                 Approve to let the work go ahead, or reject it back to {jobCard.createdBy.fullName} with a reason
                 (availability or workload are fine reasons).
+                {!isApprover ? ` You are deciding on behalf of the Workshop Supervisor${jobCard.supervisor ? ` (${jobCard.supervisor.fullName})` : ''}; it is recorded in the history.` : ''}
               </p>
               <form action={approveJobCardFormAction} className="mt-4 space-y-2">
                 <FormPendingOverlay />
@@ -1715,6 +1799,7 @@ export default async function JobCardDetailPage({
                   className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]"
                 />
                 <RefineTextButton targetId="jc-approve-notes" />
+                {!isApprover ? <OnBehalfField role="Workshop Supervisor" id="jc-approve-behalf" /> : null}
                 <SubmitButton
                   label="Approve"
                   pendingLabel="Approving…"
@@ -1772,7 +1857,11 @@ export default async function JobCardDetailPage({
             ) : null}
             {jobCard.status === 'READY_FOR_COLLECTION' && !pendingCloseRequest ? (
               <p className="mt-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-xs text-[var(--ejo-text)]">
-                {isPaidInFull || !FINANCE_ON
+                {closeAtDesk
+                  ? 'Next: close the Job Card below, then check the vehicle out.'
+                  : !FINANCE_ON
+                  ? 'Next: Front Desk closes the Job Card, then checks the vehicle out.'
+                  : isPaidInFull
                   ? 'Next: request the close below — the Owner approves it, then the vehicle can be checked out.'
                   : credit?.onCredit
                     ? `On credit: ${formatNaira(outstanding)} goes on the invoice${credit.paymentTermsDays ? ` (due in ${credit.paymentTermsDays} days)` : ''}. Request the close below.${credit.withinLimit ? '' : ' It takes the organisation over its credit limit, so only the Owner can close it.'}`
@@ -1781,7 +1870,7 @@ export default async function JobCardDetailPage({
             ) : null}
             {jobCard.status === 'READY_FOR_COLLECTION' && pendingCloseRequest ? (
               <p className="mt-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-info)]/40 bg-[var(--ejo-info)]/10 px-3 py-2 text-xs text-[var(--ejo-text)]">
-                Close requested — waiting on the Owner&apos;s approval.
+                {FINANCE_ON ? <>Close requested — waiting on the Owner&apos;s approval.</> : <>Close requested — Front Desk or the Owner closes it.</>}
               </p>
             ) : null}
 
@@ -1791,10 +1880,11 @@ export default async function JobCardDetailPage({
                 {nextSteps
                   .filter((to) => to !== 'CHECKED_OUT' && !isReworkTransition(jobCard.status, to))
                   .map((to) => (
-                    <form key={to} action={updateJobCardStatusFormAction}>
+                    <form key={to} action={updateJobCardStatusFormAction} className="space-y-2">
                       <FormPendingOverlay />
                       <input type="hidden" name="jobCardId" value={jobCard.id} />
                       <input type="hidden" name="status" value={to} />
+                      {behalfFor(to) ? <OnBehalfField role={behalfFor(to)!} id={`jc-behalf-${to}`} /> : null}
                       <SubmitButton
                         label={NEXT_STEP_LABEL[`${jobCard.status}>${to}`] ?? `Move to ${STATUS_LABEL[to]}`}
                         pendingLabel="Saving…"
@@ -1859,6 +1949,7 @@ export default async function JobCardDetailPage({
                       <RefineTextButton targetId="jc-rework-reason" />
                       <p className="text-[11px] text-[var(--ejo-text-muted)]">
                         Back to In Progress, logged as &quot;Sent back for rework&quot; with this reason.
+                        {behalfFor('IN_PROGRESS') ? ` Recorded as done on behalf of the ${behalfFor('IN_PROGRESS')}.` : ''}
                         {jobCard.status !== 'QUALITY_CHECK' ? ' The earlier completion is cleared so the final finish is what gets recorded.' : ''}
                       </p>
                       <SubmitButton
@@ -1900,7 +1991,7 @@ export default async function JobCardDetailPage({
             ) : null}
           </div>
 
-          {!isCancelled && !isCheckedOut && (isMasterAdmin || jobCard.supervisorId === viewerId) ? (
+          {!isCancelled && !isCheckedOut && (isMasterAdmin || jobCard.supervisorId === viewerId || coverAs) ? (
             <div className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Assign technician</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
@@ -1922,6 +2013,7 @@ export default async function JobCardDetailPage({
                   </option>
                 ))}
               </select>
+              {!isMasterAdmin && jobCard.supervisorId !== viewerId ? <OnBehalfField role="Workshop Supervisor" id="jc-assign-behalf" /> : null}
               <SubmitButton
                 label="Assign"
                 pendingLabel="Assigning…"
@@ -1931,16 +2023,18 @@ export default async function JobCardDetailPage({
           </div>
           ) : null}
 
-          {!isCancelled && !isCheckedOut && isAssignedTechnician && jobCard.technicianAcceptanceStatus === 'PENDING' ? (
+          {!isCancelled && !isCheckedOut && (isAssignedTechnician || (coverAs && jobCard.assignedTechnician)) && jobCard.technicianAcceptanceStatus === 'PENDING' ? (
             <div id="technician-response" className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-warning)]/30 bg-[var(--ejo-warning)]/5 p-5">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Respond to this assignment</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
-                You&apos;ve been assigned to this Job Card. Accept to start, or reject with a reason if you can&apos;t
-                take it on.
+                {isAssignedTechnician
+                  ? <>You&apos;ve been assigned to this Job Card. Accept to start, or reject with a reason if you can&apos;t take it on.</>
+                  : <>{jobCard.assignedTechnician?.fullName} has not answered yet. You can accept or reject for them; it is recorded in the history and they are emailed.</>}
               </p>
-              <form action={acceptTechnicianAssignmentFormAction} className="mt-4">
+              <form action={acceptTechnicianAssignmentFormAction} className="mt-4 space-y-2">
                 <FormPendingOverlay />
                 <input type="hidden" name="jobCardId" value={jobCard.id} />
+                {!isAssignedTechnician ? <OnBehalfField role="Technician" id="jc-accept-behalf" /> : null}
                 <SubmitButton
                   label="Accept"
                   pendingLabel="Accepting…"
@@ -2035,7 +2129,31 @@ export default async function JobCardDetailPage({
             </div>
           ) : null}
 
-          {pendingCloseRequest && isEligibleManager && !isCheckedOut ? (
+          {closeAtDesk ? (
+            <div id="close-at-desk" className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-primary)]/30 bg-[var(--ejo-primary)]/5 p-5">
+              <h2 className="text-sm font-semibold text-[var(--ejo-primary)]">Close the Job Card</h2>
+              <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
+                The work is finished. Close it here, then check the vehicle out.
+                {pendingCloseRequest ? ` ${pendingCloseRequest.requestedBy.fullName} asked for it to be closed.` : ''}
+              </p>
+              <form action={closeJobCardDirectlyFormAction} className="mt-3 space-y-2">
+                <FormPendingOverlay />
+                <input type="hidden" name="jobCardId" value={jobCard.id} />
+                <input
+                  name="notes"
+                  maxLength={300}
+                  aria-label="Note (optional)"
+                  placeholder="Note (optional)"
+                  className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-2 text-xs text-[var(--ejo-text)]"
+                />
+                <SubmitButton
+                  label="Close Job Card"
+                  pendingLabel="Closing…"
+                  className="w-full rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90"
+                />
+              </form>
+            </div>
+          ) : pendingCloseRequest && isEligibleManager && !isCheckedOut ? (
             <div id="close-request" className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-primary)]/30 bg-[var(--ejo-primary)]/5 p-5">
               <h2 className="text-sm font-semibold text-[var(--ejo-primary)]">Close requested</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
@@ -2089,7 +2207,7 @@ export default async function JobCardDetailPage({
             <div className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-primary)]/30 bg-[var(--ejo-primary)]/5 p-5">
               <h2 className="text-sm font-semibold text-[var(--ejo-primary)]">Request close</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
-                The Owner must approve before this Job Card is closed.
+                {FINANCE_ON ? 'The Owner must approve before this Job Card is closed.' : 'Front Desk or the Owner then closes it.'}
               </p>
               <form action={requestJobCardCloseFormAction} className="mt-3">
                 <FormPendingOverlay />

@@ -50,7 +50,7 @@ test('a briefing request is the whole picture, not one record or a how-to', () =
 
 const pack: BriefingPack = {
   branch: null,
-  generatedAt: 'Monday 19 October 2026, 4:10 pm (Lagos)',
+  generatedAt: 'Monday 19/10/2026, 16:10 (Lagos)',
   toolRuns: [{ name: 'daily_brief', ok: true }, { name: 'branch_briefing', ok: true }, { name: 'stock_alerts', ok: false, refused: true }],
   sources: [{ label: 'Dashboard', href: '/dashboard' }, { label: 'Business analytics', href: '/analytics' }],
   sections: [
@@ -106,7 +106,7 @@ test('with Money off, the hand-written briefing and its prompt carry no amount a
   assert.match(text, /Integrity watch[\s\S]*Counts: new 0, reviewing 2, high 1\./);
   assert.match(text, /Workshop now:\*\* 9 job cards/);
   assert.match(text, /Ota Workshop — Healthy: opened 30, finished 28, in workshop 11/);
-  const prompt = briefingSystemPrompt({ assistantName: 'Enyo', organisationName: 'Example Motors', personName: 'Tunde', roleDescription: 'Owner', now: 'Friday 4 December 2026', branch: null });
+  const prompt = briefingSystemPrompt({ assistantName: 'Enyo', organisationName: 'Example Motors', personName: 'Tunde', roleDescription: 'Owner', now: 'Friday 04/12/2026', branch: null });
   assert.doesNotMatch(prompt, /₦|revenue|takings|gross profit|what customers owe/);
   assert.match(prompt, /never write an amount/);
 });

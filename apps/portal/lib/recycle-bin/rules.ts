@@ -18,7 +18,7 @@ export const BIN_KIND: Record<BinEntity, { noun: string; plural: string; audit: 
   CustomerVehicle: { noun: 'Vehicle', plural: 'Vehicles', audit: 'vehicle', icon: 'car' },
   Part: { noun: 'Part', plural: 'Parts', audit: 'part', icon: 'boxes' },
   Supplier: { noun: 'Supplier', plural: 'Suppliers', audit: 'supplier', icon: 'truck' },
-  // Only an undone staff import, for accounts never invited or used: a person is otherwise switched off, never deleted from here.
+  // Never from a record page: an undone staff import (accounts never invited or used), or the platform administrator deleting a person on Staff.
   User: { noun: 'Staff account', plural: 'Staff accounts', audit: 'user', icon: 'user' },
 };
 
@@ -30,7 +30,7 @@ export function binHref(entity: BinEntity, id: string): string {
     case 'CustomerVehicle': return `/workshop/vehicles/${id}/edit`;
     case 'Part': return `/inventory/parts/${id}`;
     case 'Supplier': return `/inventory/suppliers?q=${encodeURIComponent(id)}`;
-    case 'User': return `/users?q=${encodeURIComponent(id)}`;
+    case 'User': return `/users/${encodeURIComponent(id)}`;
   }
 }
 
@@ -168,7 +168,8 @@ export type PartFacts = {
   stockReserved: number;
 };
 
-/** A staff account is switched off on the Users page, never put in the bin by hand: only undoing the import that brought it in, before anyone was invited. */
+/** A staff account is never put in the bin from a record page: undoing the import that brought it in (before anyone was invited) takes the account out,
+ * and the platform administrator's Delete on Staff keeps it (see KEPT_ACCOUNT). Everyone else switches a person off. */
 export function staffAccountEligibility(): Eligibility {
   return verdict('staff account', ['is a person’s account'], 'Switch it off on the Users page instead.');
 }
@@ -233,6 +234,20 @@ export const SNAPSHOT_ORDER: Record<BinEntity, string[]> = {
   // No password, session or set-password link is ever kept: a restored account gets a new unusable password and stays switched off.
   User: ['user', 'userRole'],
 };
+
+/**
+ * A staff member deleted by the platform administrator is NOT taken out of
+ * the database: job cards, payments, approvals and the audit trail still
+ * name them. Their account is marked deleted and switched off, and the bin
+ * item carries this marker instead of a copy of rows; restoring clears the
+ * mark (the account comes back switched off).
+ */
+export const KEPT_ACCOUNT = { v: 1, entity: 'User', kept: true } as const;
+export function isKeptAccount(json: unknown): boolean {
+  if (!json || typeof json !== 'object') return false;
+  const s = json as { v?: unknown; entity?: unknown; kept?: unknown };
+  return s.v === 1 && s.entity === 'User' && s.kept === true;
+}
 
 export type SnapshotRow = { model: string; data: Record<string, unknown> };
 export type Snapshot = { v: 1; entity: BinEntity; rows: SnapshotRow[] };

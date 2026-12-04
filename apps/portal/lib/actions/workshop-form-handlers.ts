@@ -42,6 +42,7 @@ import {
   approveCancellationRequest,
   declineCancellationRequest,
   requestJobCardClose,
+  closeJobCardDirectly,
   approveCloseRequest,
   declineCloseRequest,
   sendApprovalReminder,
@@ -173,7 +174,7 @@ export async function updateJobCardStatusFormAction(formData: FormData) {
   const id = str(formData, 'jobCardId');
   try {
     const status = str(formData, 'status') as JobCardStatus;
-    await updateJobCardStatus(id, status, str(formData, 'collectedByName'), str(formData, 'reworkReason'));
+    await updateJobCardStatus(id, status, str(formData, 'collectedByName'), str(formData, 'reworkReason'), str(formData, 'onBehalfReason') || undefined);
   } catch (err) {
     const message = friendlyError(err, 'Could not update status.', 'workshop-form-handlers');
     redirect(`/workshop/job-cards/${id}?error=${encodeURIComponent(message)}`);
@@ -188,7 +189,7 @@ export async function updateJobCardStatusFormAction(formData: FormData) {
 export async function approveJobCardFormAction(formData: FormData) {
   const id = str(formData, 'jobCardId');
   try {
-    await approveJobCard(id, str(formData, 'notes') || undefined);
+    await approveJobCard(id, str(formData, 'notes') || undefined, str(formData, 'onBehalfReason') || undefined);
   } catch (err) {
     const message = friendlyError(err, 'Could not approve Job Card.', 'workshop-form-handlers');
     redirect(`/workshop/job-cards/${id}?error=${encodeURIComponent(message)}`);
@@ -210,7 +211,7 @@ export async function rejectJobCardFormAction(formData: FormData) {
 export async function acceptTechnicianAssignmentFormAction(formData: FormData) {
   const id = str(formData, 'jobCardId');
   try {
-    await acceptTechnicianAssignment(id);
+    await acceptTechnicianAssignment(id, str(formData, 'onBehalfReason') || undefined);
   } catch (err) {
     const message = friendlyError(err, 'Could not accept assignment.', 'workshop-form-handlers');
     redirect(`/workshop/job-cards/${id}?error=${encodeURIComponent(message)}`);
@@ -232,7 +233,7 @@ export async function rejectTechnicianAssignmentFormAction(formData: FormData) {
 export async function reassignSupervisorFormAction(formData: FormData) {
   const id = str(formData, 'jobCardId');
   try {
-    await reassignSupervisor(id, str(formData, 'supervisorId'));
+    await reassignSupervisor(id, str(formData, 'supervisorId'), str(formData, 'reason') || undefined);
   } catch (err) {
     const message = friendlyError(err, 'Could not reassign supervisor.', 'workshop-form-handlers');
     redirect(`/workshop/job-cards/${id}?error=${encodeURIComponent(message)}`);
@@ -393,7 +394,7 @@ export async function assignTechnicianFormAction(formData: FormData) {
   const technicianId = str(formData, 'technicianId');
   if (!technicianId) return; // "Unassigned" placeholder selected — nothing to do
   try {
-    await assignTechnician(jobCardId, technicianId);
+    await assignTechnician(jobCardId, technicianId, str(formData, 'onBehalfReason') || undefined);
   } catch (err) {
     const message = friendlyError(err, 'Could not assign the technician.', 'workshop-form-handlers');
     redirect(`/workshop/job-cards/${jobCardId}?error=${encodeURIComponent(message)}`);
@@ -448,6 +449,19 @@ export async function requestJobCardCloseFormAction(formData: FormData) {
   }
   revalidatePath(`/workshop/job-cards/${jobCardId}`);
   revalidatePath('/workshop/custody');
+}
+
+export async function closeJobCardDirectlyFormAction(formData: FormData) {
+  const jobCardId = str(formData, 'jobCardId');
+  try {
+    await closeJobCardDirectly(jobCardId, str(formData, 'notes') || undefined);
+  } catch (err) {
+    const message = friendlyError(err, 'Could not close the Job Card.', 'workshop-form-handlers');
+    redirect(`/workshop/job-cards/${jobCardId}?error=${encodeURIComponent(message)}`);
+  }
+  revalidatePath(`/workshop/job-cards/${jobCardId}`);
+  revalidatePath('/workshop/custody');
+  revalidatePath('/workshop/job-cards');
 }
 
 export async function approveCloseRequestFormAction(formData: FormData) {

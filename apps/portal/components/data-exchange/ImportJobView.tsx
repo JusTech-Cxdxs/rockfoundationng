@@ -1,5 +1,6 @@
 'use client';
 
+import { formatDateOnly, formatDateTime, formatDayKey } from '@/lib/utils/format-date';
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -19,7 +20,7 @@ import { financeOn } from '@/lib/modules';
 const nf = (n: number) => n.toLocaleString('en-NG');
 // Operations-only edition: no amount is shown (finance is in QuickBooks).
 const naira = (n: number) => (financeOn() ? `₦${n.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : '(amount kept in QuickBooks)');
-const day = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-NG', { dateStyle: 'medium' });
+const day = (d: string) => formatDayKey(d);
 const qf = (n: number) => n.toLocaleString('en-NG', { maximumFractionDigits: 3 });
 const btn = 'inline-flex items-center gap-2 rounded-[var(--ejo-radius-md)] px-4 py-2 text-sm font-medium disabled:opacity-50';
 const primary = `${btn} bg-[var(--ejo-primary)] text-white hover:opacity-90`;
@@ -245,7 +246,7 @@ export function ImportJobView({ job }: { job: ImportJobDetail }) {
           {job.entity === 'stock' && job.totals?.check ? (
             <div className="mt-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-primary)]/30 bg-[var(--ejo-primary)]/5 p-3 text-sm text-[var(--ejo-text)]">
               <p className="font-medium">To load into {job.branch?.name ?? 'the branch'}: {nf(job.totals.check.lines)} stock lines · {qf(job.totals.check.quantity)} units · <span className="tabular-nums">{naira(job.totals.check.value)}</span></p>
-              <p className="mt-0.5 text-xs text-[var(--ejo-text-muted)]">Compare these with the stock count for the same branch and date{job.asOf ? ` (${new Date(job.asOf).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium' })})` : ''} before sending it for approval. It loads as opening-balance goods receipts on that date.</p>
+              <p className="mt-0.5 text-xs text-[var(--ejo-text-muted)]">Compare these with the stock count for the same branch and date{job.asOf ? ` (${formatDateOnly(new Date(job.asOf))})` : ''} before sending it for approval. It loads as opening-balance goods receipts on that date.</p>
             </div>
           ) : null}
           {job.entity === 'invoices' && job.totals?.check ? (
@@ -333,7 +334,7 @@ export function ImportJobView({ job }: { job: ImportJobDetail }) {
       ) : null}
 
       {['COMPLETED', 'UNDOING', 'UNDONE'].includes(job.status) ? (
-        <SectionCard icon="receipt" tone={job.status === 'UNDONE' ? 'neutral' : 'success'} title={job.status === 'UNDONE' ? 'Undone' : 'Report'} description={job.completedAt ? `Loaded ${new Date(job.completedAt).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' })}${job.approvedBy ? ` · approved by ${job.approvedBy}` : ''}` : undefined}
+        <SectionCard icon="receipt" tone={job.status === 'UNDONE' ? 'neutral' : 'success'} title={job.status === 'UNDONE' ? 'Undone' : 'Report'} description={job.completedAt ? `Loaded ${formatDateTime(new Date(job.completedAt))}${job.approvedBy ? ` · approved by ${job.approvedBy}` : ''}` : undefined}
           actions={<>
             <a className={secondary} href={`/data-exchange/imports/${job.id}/rows?kind=all`}><Icon name="download" size={14} /> Every row and its outcome</a>
             <button type="button" className={secondary} onClick={() => window.print()}><Icon name="printer" size={14} /> Print</button>
@@ -377,7 +378,7 @@ export function ImportJobView({ job }: { job: ImportJobDetail }) {
               {job.totals.receipts?.length ? <p className="text-xs text-[var(--ejo-text-muted)]">Opening-balance receipts: {job.totals.receipts.slice(0, 12).map((r, i) => <span key={r.id}>{i ? ', ' : ''}<a className="font-medium text-[var(--ejo-primary)] hover:underline" href={`/inventory/goods-receipts/${r.id}`}>{r.number}</a></span>)}{job.totals.receipts.length > 12 ? ` and ${job.totals.receipts.length - 12} more` : ''}. They feed stock value, FIFO costs and the <a className="font-medium text-[var(--ejo-primary)] hover:underline" href="/inventory/analytics">inventory analytics</a>.</p> : null}
               <div className="border-t border-[var(--ejo-border)] pt-2">
                 {job.signedOff ? (
-                  <p className="text-xs text-[var(--ejo-success)]"><Icon name="check" size={12} /> {job.entity === 'invoices' || job.entity === 'openJobs' ? 'Totals' : 'Value'} confirmed by {job.signedOff.by} (Accounts), {new Date(job.signedOff.at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' })}.</p>
+                  <p className="text-xs text-[var(--ejo-success)]"><Icon name="check" size={12} /> {job.entity === 'invoices' || job.entity === 'openJobs' ? 'Totals' : 'Value'} confirmed by {job.signedOff.by} (Accounts), {formatDateTime(new Date(job.signedOff.at))}.</p>
                 ) : job.status === 'COMPLETED' ? (
                   job.me.canSignOff ? (
                     <button type="button" className={primary} disabled={pending} onClick={() => act(() => signOffImportTotals(job.id))}><Icon name="check" size={14} /> {job.entity === 'invoices' || job.entity === 'openJobs' ? 'Confirm the totals (Accounts)' : 'Confirm the value (Accounts)'}</button>
@@ -548,7 +549,7 @@ function MappingEditor({ job, onSaved }: { job: ImportJobDetail; onSaved: () => 
 /** The staged copy of the file: its size, and its release (automatic after the organisation's period, or now by an approver). */
 function StagedFile({ job, pending, act }: { job: ImportJobDetail; pending: boolean; act: (fn: () => Promise<unknown>) => void }) {
   const s = job.staged;
-  const when = (d: Date) => new Date(d).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium' });
+  const when = (d: Date) => formatDateOnly(new Date(d));
   return (
     <section aria-labelledby="staged-file" className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-4 text-sm">
       <h2 id="staged-file" className="font-semibold text-[var(--ejo-text)]">Staged file <span className="ml-1 font-normal tabular-nums text-[var(--ejo-text-muted)]">{bytesText(s.bytes)}</span></h2>

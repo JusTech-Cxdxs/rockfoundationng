@@ -15,7 +15,7 @@ function str(formData: FormData, key: string): string {
 export async function startVehicleInspectionFormAction(formData: FormData) {
   const jobCardId = str(formData, 'jobCardId');
   try {
-    await startVehicleInspection(jobCardId);
+    await startVehicleInspection(jobCardId, str(formData, 'onBehalfReason') || undefined);
   } catch (err) {
     const message = friendlyError(err, 'Could not start this inspection.', 'vehicle-inspection-form-handlers');
     redirect(`/workshop/job-cards/${jobCardId}/inspection?error=${encodeURIComponent(message)}`);

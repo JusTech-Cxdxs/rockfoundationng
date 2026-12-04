@@ -3,6 +3,7 @@
  * file). Results are compact JSON; figures are computed here, in code, so the
  * model only ever quotes them.
  */
+import { lagosTime, lagosWeekdayDate } from '@ejo/utils/dates';
 import type { Source, ToolResult } from '@ejo/enyo';
 import { NOT_PERMITTED } from './types';
 
@@ -28,19 +29,16 @@ export const r2 = (n: number): number => Math.round(n * 100) / 100;
 
 export const money = (v: unknown): number => (v === null || v === undefined ? 0 : r2(Number(v)));
 
-/** "Wed 14 Oct 2026" in Lagos. */
+/** "Wed 14/10/2026" in Lagos. */
 export function day(d: Date | string | null | undefined): string | null {
   if (!d) return null;
-  return new Date(d).toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+  return lagosWeekdayDate(d, 'short');
 }
 
-/** "Wed 14 Oct, 3:05 pm" in Lagos. */
+/** "Wed 14/10/2026 15:05" in Lagos (24-hour). */
 export function when(d: Date | string | null | undefined): string | null {
   if (!d) return null;
-  const x = new Date(d);
-  const date = x.toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short' });
-  const time = x.toLocaleTimeString('en-GB', { timeZone: 'Africa/Lagos', hour: 'numeric', minute: '2-digit', hour12: true }).replace(/\s?([ap])m/i, (_, a: string) => ` ${a.toLowerCase()}m`);
-  return `${date}, ${time}`;
+  return `${lagosWeekdayDate(d, 'short')} ${lagosTime(d)}`;
 }
 
 /** Midnight in Lagos (UTC+1, no daylight saving) for a date offset in days from today. */

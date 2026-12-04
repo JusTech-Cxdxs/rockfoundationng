@@ -155,6 +155,11 @@ export const ROLE_GRANTS: Record<string, Partial<Record<PermissionKey, Scope>>> 
     'crm.view': B, 'crm.manage': B, 'support.tickets.manage': B, 'store.view': B, 'store.counter.sell': B,
     'workshop.appointment.view': B, 'workshop.appointment.manage': B, 'money.fleet_report.view': B,
     'dataexchange.import.run': B, 'dataexchange.export.run': B, 'schedule.view': OWN,
+    // Front Desk runs the whole job (lib/workshop/on-behalf.ts): it inspects
+    // and lists the parts a job needs on any job in its branch, even while
+    // the supervisor and technician roles are on. A step that is someone
+    // else's asks for a reason and is recorded as done on their behalf.
+    'workshop.inspection.perform': B, 'workshop.parts_needed.edit': B, 'workshop.parts_needed.view': B,
   },
   // Workshop Supervisor / Service Advisor: assigns technicians, inspects,
   // checks the estimate before the Owner, and does the quality check.
@@ -220,7 +225,6 @@ export function effectiveRoles(roleSlugs: string[], enabledOptional: readonly st
 /** Steps only the platform team may take — never grantable to organisation roles. */
 export const PLATFORM_ONLY: string[] = [
   'Permanently remove items from the Recycle bin before their time runs out',
-  "Change a job's supervisor after it has been set",
   'Override a Job Card status directly',
 ];
 
@@ -288,6 +292,9 @@ export const ROLE_LABELS: Record<string, string> = {
   owner: 'Owner / GMD', chairman: 'Chairman', administrator: 'Administrator', 'front-desk': 'Front Desk / Customer Care', 'workshop-supervisor': 'Workshop Supervisor / Service Advisor', technician: 'Technician',
   'store-keeper': 'Store Keeper', accounts: 'Accounts', security: 'Security',
 };
+
+/** How the platform team (the Platform Administrator role) is shown to an organisation's own people. */
+export const PLATFORM_SUPPORT_LABEL = 'Platform support';
 
 /** The role a person is shown with (their most senior one), e.g. "Ada Obi (Front Desk)". */
 const ROLE_SENIORITY = ['chairman', 'owner', 'administrator', 'workshop-supervisor', 'accounts', 'front-desk', 'store-keeper', 'technician', 'security'];

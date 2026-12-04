@@ -19,7 +19,7 @@ import { writeAuditLog } from '@/lib/workshop-core';
 import { StaleStateError, isUniqueClashOn, numberClashPause } from '@/lib/integrity-core';
 import { lagosYear } from '@/lib/utils/format-date';
 import {
-  BIN_KIND, binLabel, customerEligibility, jobCardEligibility, orderedSnapshot, parseSnapshot, partEligibility, plainRow, supplierEligibility,
+  BIN_KIND, binLabel, customerEligibility, isKeptAccount, jobCardEligibility, KEPT_ACCOUNT, orderedSnapshot, parseSnapshot, partEligibility, plainRow, supplierEligibility,
   purgeAfterFrom, restoredReference, retentionDays, vehicleEligibility, staffAccountEligibility,
   type BinEntity, type Eligibility, type SnapshotRow,
 } from './rules';
@@ -317,6 +317,35 @@ export async function moveImportedStaffToBinInTx(tx: Tx, ids: string[], importJo
   return moved;
 }
 
+/**
+ * The platform administrator deletes a staff member: the account goes to the
+ * Recycle bin but stays in the database (KEPT_ACCOUNT), so every record that
+ * names the person keeps working. One transaction, under the account's lock:
+ * it must still be switched off and not already deleted; it is marked
+ * deleted, every open session is removed (they cannot sign in: the account is
+ * switched off), and the bin item is written. Who may do this is checked by
+ * the caller (lib/actions/users-admin.ts, deleteRefusal).
+ */
+export async function moveStaffToBinKept(id: string, reason: string, actorId: string, now: Date = new Date()): Promise<{ itemId: string; record: BinRecord; purgeAfter: Date }> {
+  const gone = 'This staff account no longer exists — it may already be in the Recycle bin.';
+  return prisma.$transaction(async (tx) => {
+    await lockExisting(tx, 'user', [id], gone);
+    const u = await tx.user.findUnique({ where: { id }, select: { isActive: true, deletedAt: true } });
+    const record = await binRecord('User', id, tx);
+    if (!u || !record || u.deletedAt) throw new StaleStateError(gone);
+    if (u.isActive) throw new RecycleBinError('Switch the account off first, then delete it.');
+    const purgeAfter = purgeAfterFrom(now, RETENTION_DAYS());
+    const item = await tx.recycleBinItem.create({
+      data: { organisationId: record.organisationId, branchId: record.branchId, entityType: 'User', entityId: id, reference: record.reference, label: record.label, reason, snapshot: KEPT_ACCOUNT as unknown as Prisma.InputJsonValue, deletedById: actorId, deletedAt: now, purgeAfter },
+      select: { id: true },
+    });
+    await tx.user.update({ where: { id }, data: { deletedAt: now, isActive: false } });
+    await tx.session.deleteMany({ where: { userId: id } });
+    await tx.verification.deleteMany({ where: { value: id, identifier: { startsWith: 'reset-password:' } } });
+    return { itemId: item.id, record, purgeAfter };
+  }, { timeout: 20_000 });
+}
+
 const group = <T extends Record<string, unknown>>(rows: T[], key: keyof T) => {
   const m = new Map<string, T[]>();
   for (const r of rows) { const k = String(r[key]); const list = m.get(k); if (list) list.push(r); else m.set(k, [r]); }
@@ -572,6 +601,14 @@ export async function restoreFromBin(itemId: string, actorId: string, now: Date 
     // Claim it first: two people pressing Restore at once restore it once.
     const claim = await tx.recycleBinItem.updateMany({ where: { id: itemId, restoredAt: null, purgedAt: null }, data: { restoredAt: now, restoredById: actorId } });
     if (claim.count !== 1) throw new StaleStateError('This item was just restored or removed by someone else — refresh the page.');
+    // A staff member deleted on Staff: the account never left, the mark is cleared (still switched off).
+    if (item.entityType === 'User' && isKeptAccount(item.snapshot)) {
+      const u = await tx.user.findUnique({ where: { id: item.entityId }, select: { id: true } });
+      if (!u) throw new RecycleBinError('This staff account no longer exists, so it can\'t be restored.');
+      await tx.user.update({ where: { id: item.entityId }, data: { deletedAt: null, isActive: false } });
+      await tx.recycleBinItem.update({ where: { id: itemId }, data: { snapshot: Prisma.DbNull } });
+      return { entity: 'User' as const, entityId: item.entityId, reference: item.reference, originalReference: item.reference, changed: false, notes: ['The account is back on Staff, switched off, with its roles and history. Switch it on there when the person should sign in again.'], organisationId: item.organisationId };
+    }
     const snapshot = parseSnapshot(item.snapshot);
     if (!snapshot || snapshot.entity !== item.entityType || String(snapshot.rows[0]!.data.id) !== item.entityId) throw new RecycleBinError('This item can\'t be restored because its saved copy is incomplete. Ask the platform team for help.');
     const { reference, notes } = await prepareRestore(tx, snapshot.entity, item.organisationId, snapshot.rows);

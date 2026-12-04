@@ -8,7 +8,7 @@ import { SecurityHistory } from '@/components/SecurityHistory';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { FormPendingOverlay } from '@/components/FormPendingOverlay';
 import { SubmitButton } from '@/components/SubmitButton';
-import { formatDateTime } from '@/lib/utils/format-date';
+import { formatDateTime, formatTime, formatWeekdayDate } from '@/lib/utils/format-date';
 import { BackLink, PageTitle } from '@/components/ui';
 
 const DONE: Record<string, string> = {
@@ -27,7 +27,7 @@ export default async function AppointmentPage({ params, searchParams }: { params
   if (!a) notFound();
   const canManage = access.isAdmin || a.ownerId === access.userId || access.owners.some((o) => o.id === a.ownerId);
   const started = new Date(a.startsAt).getTime() <= Date.now();
-  const t = (d: Date) => new Date(d).toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos', hour: 'numeric', hourCycle: 'h12', minute: '2-digit' });
+  const t = (d: Date) => formatTime(new Date(d));
   const input = 'rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]';
   const btn = 'rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90';
   const line = 'rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-4 py-2 text-sm font-medium text-[var(--ejo-text)] hover:bg-[var(--ejo-bg)]';
@@ -39,7 +39,7 @@ export default async function AppointmentPage({ params, searchParams }: { params
       <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
         <div>
           <PageTitle icon="calendar">{a.title}</PageTitle>
-          <p className="mt-1 text-sm text-[var(--ejo-text-muted)]">{a.number} · {new Date(a.startsAt).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}, {t(a.startsAt)} – {t(a.endsAt)}</p>
+          <p className="mt-1 text-sm text-[var(--ejo-text-muted)]">{a.number} · {formatWeekdayDate(new Date(a.startsAt))}, {t(a.startsAt)} – {t(a.endsAt)}</p>
         </div>
         <span className="rounded-full bg-[var(--ejo-info)]/15 px-3 py-1 text-sm font-medium text-[var(--ejo-info)]">{STATUS[a.status]}</span>
       </div>

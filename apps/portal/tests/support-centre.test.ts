@@ -33,7 +33,9 @@ test('targets: urgent counts every hour; others business hours; stored targets a
   assert.equal(t.HIGH.resolve, DEFAULT_TARGETS.HIGH.resolve);
   assert.equal(t.LOW.first, DEFAULT_TARGETS.LOW.first);
   assert.deepEqual(readHours({ 1: ['09:00', '08:00'] }), DEFAULT_HOURS);
-  assert.match(promiseLabel(L('2026-10-17T09:30:00'), L('2026-10-16T16:30:00')), /^by 9:30 am tomorrow$/);
+  assert.equal(promiseLabel(L('2026-10-17T09:30:00'), L('2026-10-16T16:30:00')), 'by 09:30 tomorrow');
+  assert.equal(promiseLabel(L('2026-10-16T15:30:00'), L('2026-10-16T10:00:00')), 'by 15:30 today');
+  assert.equal(promiseLabel(L('2026-11-02T14:05:00'), L('2026-10-16T10:00:00')), 'by 02/11/2026 14:05');
 });
 
 test('SLA state', () => {
@@ -165,10 +167,10 @@ test('Enyo’s triage and answers are parsed safely', () => {
 
 test('support emails: reference in the subject, reply marker, AI labelled with Solved / Person, everything escaped', () => {
   const common = { companyName: 'Fleet Motors', logoUrl: 'https://x/logo.png', queueName: 'Warranty', number: 'SUP-2026-000001', subject: 'Brakes <b>', customerName: 'Ada', responseUrl: 'https://site/support/request/tok' };
-  const ack = renderSupportAcknowledgement({ ...common, promise: 'by 9:30 am tomorrow', open: false });
+  const ack = renderSupportAcknowledgement({ ...common, promise: 'by 09:30 tomorrow', open: false });
   assert.match(ack.subject, /^\[#SUP-2026-000001\]/);
   assert.match(ack.html, /Please reply above this line/);
-  assert.match(ack.html, /by 9:30 am tomorrow/);
+  assert.match(ack.html, /by 09:30 tomorrow/);
   assert.match(ack.html, /Brakes &lt;b&gt;/);
   const ai = renderSupportReply({ ...common, body: 'We open at 8.\n\n<script>x</script>', by: 'ai', assistantName: 'Enyo', signature: null, statusLabel: 'Waiting for your reply' });
   assert.match(ai.html, /written by Enyo, our AI assistant/);

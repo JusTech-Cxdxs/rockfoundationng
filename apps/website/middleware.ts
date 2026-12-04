@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSessionCookie } from 'better-auth/cookies';
 import { newNonce, nonceCsp, themeScriptHash } from '@/lib/security-headers';
+import { financeInEdition } from '@ejo/utils/edition';
 
 /**
  * Only the customer area needs middleware on this site (the customer
@@ -41,6 +42,25 @@ async function pass(request: NextRequest, requestId: string): Promise<NextRespon
   return noStore(res, requestId);
 }
 
+/**
+ * Money switched off (operations-only edition): the invoice page does not
+ * exist (Payments leads back to the overview). An old link (in an email, a bookmark) must answer a
+ * real 404, not a "not found" page sent with 200 once the dashboard has
+ * started streaming, so it is answered here, before any page renders.
+ */
+const MONEY_PAGE = /^\/customer-portal\/dashboard\/services\/jc\/[^/]+\/invoice(\/.*)?$/;
+
+async function gone(request: NextRequest, requestId: string): Promise<NextResponse> {
+  const csp = nonceCsp(newNonce(), await themeScriptHash());
+  const forwarded = new Headers(request.headers);
+  forwarded.set('x-request-id', requestId);
+  forwarded.set('content-security-policy', csp);
+  // No page answers this address, so Next.js renders app/not-found.tsx with a 404 status.
+  const res = NextResponse.rewrite(new URL('/customer-portal/not-available', request.url), { request: { headers: forwarded } });
+  res.headers.set('Content-Security-Policy', csp);
+  return noStore(res, requestId);
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
   const requestId = crypto.randomUUID();
@@ -60,6 +80,7 @@ export async function middleware(request: NextRequest) {
       loginUrl.searchParams.set('redirect', pathname + (request.nextUrl.search || ''));
       return noStore(NextResponse.redirect(loginUrl), requestId);
     }
+    if (!financeInEdition() && MONEY_PAGE.test(pathname)) return gone(request, requestId);
     return pass(request, requestId);
   }
 

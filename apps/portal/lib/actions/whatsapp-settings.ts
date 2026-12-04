@@ -2,7 +2,8 @@
 
 import { whatsAppNumber } from '@ejo/utils/whatsapp';
 import { whatsAppCloudConfig, sendWhatsAppTemplate, lastFour } from '@ejo/utils/whatsapp-cloud';
-import { templateFor, bodyParameters, type WhatsAppTemplateDef } from '@ejo/utils/whatsapp-templates';
+import { templateFor, bodyParameters, isMoneyTemplate, type WhatsAppTemplateDef } from '@ejo/utils/whatsapp-templates';
+import { financeOn } from '@/lib/modules';
 import { prisma } from '@ejo/database';
 import { authorize, myOrganisationId } from '@/lib/authz/server';
 import { writeAuditLog } from '@/lib/workshop-core';
@@ -29,6 +30,7 @@ export async function sendWhatsAppTest(_prev: WhatsAppTestState, f: FormData): P
     if (!number) return { ok: false, message: 'Enter a mobile number WhatsApp can take, e.g. 0803 123 4567 or +234 803 123 4567.' };
     const t: WhatsAppTemplateDef | null = templateFor(String(f.get('template') ?? 'staff_update'));
     if (!t || t.header) return { ok: false, message: 'Choose a template without a PDF for the test.' };
+    if (!financeOn() && isMoneyTemplate(t)) return { ok: false, message: 'Money is kept in QuickBooks in this edition, so its templates are not sent.' };
     const organisationId = await myOrganisationId();
     const outcome = await sendWhatsAppTemplate(cfg, { to: number, template: t.name, language: cfg.language, body: bodyParameters(t, Object.fromEntries(t.params.map((p) => [p.key, p.example]))) });
     if (organisationId) {

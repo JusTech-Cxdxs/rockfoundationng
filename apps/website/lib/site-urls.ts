@@ -3,6 +3,9 @@
  *
  *   NEXT_PUBLIC_WEBSITE_URL  this website and its customer portal
  *   NEXT_PUBLIC_PORTAL_URL   the staff portal (the "Employee login" link)
+ *   BETTER_AUTH_TRUSTED_ORIGINS  extra addresses customers may sign in from
+ *                            (comma-separated), e.g. the vercel.app address
+ *                            while customers move to my.rockfoundationng.com
  *
  * In development a missing value falls back to the local dev port. In
  * production a missing value is a configuration error: it is logged once and
@@ -43,4 +46,39 @@ export function portalBaseUrl(): string {
   if (!isProduction()) return 'http://localhost:3001';
   configError('NEXT_PUBLIC_PORTAL_URL');
   return '';
+}
+
+/**
+ * Origins only (https://host[:port]) from a list of addresses: spaces, paths
+ * and trailing slashes are tidied away, duplicates and anything that is not
+ * an http(s) address are left out. A wildcard entry Better Auth understands
+ * (https://*.example.com) is kept as written.
+ */
+export function originsOf(values: readonly (string | null | undefined)[]): string[] {
+  const out = new Set<string>();
+  for (const raw of values) {
+    const v = (raw ?? '').trim().replace(/\/+$/, '');
+    if (!v) continue;
+    if (v.includes('*')) {
+      if (/^https?:\/\/[^/\s]+$/.test(v)) out.add(v);
+      continue;
+    }
+    try {
+      const u = new URL(v);
+      if (u.protocol === 'https:' || u.protocol === 'http:') out.add(u.origin);
+    } catch {
+      /* not an address: left out */
+    }
+  }
+  return [...out];
+}
+
+/**
+ * The addresses allowed to call the customer sign-in endpoints (Better
+ * Auth's trustedOrigins): this site's own (NEXT_PUBLIC_WEBSITE_URL) and each
+ * one listed in BETTER_AUTH_TRUSTED_ORIGINS. A custom address such as
+ * my.rockfoundationng.com therefore needs only those settings.
+ */
+export function customerAuthTrustedOrigins(env: Record<string, string | undefined> = process.env): string[] {
+  return originsOf([env.NEXT_PUBLIC_WEBSITE_URL, ...(env.BETTER_AUTH_TRUSTED_ORIGINS ?? '').split(',')]);
 }

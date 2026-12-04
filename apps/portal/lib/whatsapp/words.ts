@@ -6,6 +6,7 @@
  */
 import { nairaText } from '../whatsapp-messages';
 import { isJobType, type JobType } from '../workshop/job-types';
+import { lagosDate, lagosWeekday } from '@ejo/utils/dates';
 
 export { nairaText, vehicleText } from '../whatsapp-messages';
 
@@ -27,14 +28,13 @@ export function visitText(jobType: string | null | undefined): string {
 /** "20/11/2026", in Lagos. */
 export function waDate(d: Date | string | null | undefined): string {
   if (!d) return '-';
-  return new Intl.DateTimeFormat('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Africa/Lagos' }).format(new Date(d));
+  return lagosDate(d);
 }
 
 /** "Friday, 04/12/2026", in Lagos. */
 export function waLongDate(d: Date | string | null | undefined): string {
   if (!d) return '-';
-  const weekday = new Intl.DateTimeFormat('en-GB', { weekday: 'long', timeZone: 'Africa/Lagos' }).format(new Date(d));
-  return `${weekday}, ${waDate(d)}`;
+  return `${lagosWeekday(d)}, ${lagosDate(d)}`;
 }
 
 /** The details line of a staff notice: "Customer: … Vehicle: …", from label/value pairs, empty ones left out. */

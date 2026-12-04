@@ -1,6 +1,6 @@
 /**
  * Working days and Nigerian public holidays — for the calendar and the
- * booking form. Work runs Monday–Friday, 8 am – 5 pm (Lagos).
+ * booking form. Work runs Monday–Friday, 08:00 to 17:00 (Lagos).
  *
  * Fixed-date holidays are exact; Easter holidays are calculated; the
  * Islamic holidays follow the moon and are declared by the Federal
@@ -115,6 +115,6 @@ export function timingNote(start: Date, end: Date): string | null {
   if (k.weekend) return 'That is a weekend — outside working days.';
   const sh = new Date(start.getTime() + 3600000).getUTCHours() + new Date(start.getTime() + 3600000).getUTCMinutes() / 60;
   const eh = new Date(end.getTime() + 3600000).getUTCHours() + new Date(end.getTime() + 3600000).getUTCMinutes() / 60;
-  if (sh < WORK_START_HOUR || eh > WORK_END_HOUR || lagosYmd(end) !== lagosYmd(start)) return 'That is outside working hours (8 am – 5 pm).';
+  if (sh < WORK_START_HOUR || eh > WORK_END_HOUR || lagosYmd(end) !== lagosYmd(start)) return 'That is outside working hours (08:00 to 17:00).';
   return null;
 }

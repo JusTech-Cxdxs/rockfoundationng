@@ -1,3 +1,4 @@
+import { formatTime, formatWeekdayDate } from '@/lib/utils/format-date';
 import { guardAnyPage } from '@/lib/authz/server';
 import { getSchedulingAccess, listCalendar } from '@/lib/actions/scheduling';
 import { LoadingLink } from '@/components/LoadingLink';
@@ -15,7 +16,7 @@ const STATUS: Record<string, [string, string]> = {
 const lagosToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
 const dayStart = (ymd: string) => new Date(`${ymd}T00:00:00+01:00`);
 const ymdOf = (d: Date) => new Date(d.getTime() + 3600000).toISOString().slice(0, 10);
-const time = (d: Date) => new Date(d).toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos', hour: 'numeric', hourCycle: 'h12', minute: '2-digit' });
+const time = (d: Date) => formatTime(new Date(d));
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ date?: string; view?: string; owner?: string }> }) {
   // Calendars are for people who keep one (an appointment itself stays open to the people in it).
@@ -85,7 +86,7 @@ export default async function CalendarPage({ searchParams }: { searchParams: Pro
           return (
             <div key={ymd} className={`rounded-[var(--ejo-radius-lg)] border bg-[var(--ejo-surface)] ${k.working ? 'border-[var(--ejo-border)]' : 'border-dashed border-[var(--ejo-border)] opacity-90'}`}>
               <div className={`flex flex-wrap items-center gap-2 border-b border-[var(--ejo-border)] px-4 py-2 text-sm font-semibold ${!k.working ? 'bg-[var(--ejo-bg)]' : ''} ${ymd === lagosToday() ? 'text-[var(--ejo-primary)]' : 'text-[var(--ejo-text)]'}`}>
-                {d.toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', weekday: 'long', day: 'numeric', month: 'long' })}{ymd === lagosToday() ? ' — today' : ''}
+                {formatWeekdayDate(d)}{ymd === lagosToday() ? ' — today' : ''}
                 {k.holiday ? <span className="rounded-full bg-[var(--ejo-warning)]/15 px-2 py-0.5 text-[11px] font-medium text-[var(--ejo-warning-text)]">Public holiday: {k.holiday.name}{k.holiday.provisional ? ' (subject to FG declaration)' : ''}</span> : k.weekend ? <span className="rounded-full bg-[var(--ejo-text-muted)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--ejo-text-muted)]">Weekend</span> : <span className="rounded-full bg-[var(--ejo-success)]/10 px-2 py-0.5 text-[11px] font-medium text-[var(--ejo-success)]">Working day</span>}
                 <span className="text-xs font-normal text-[var(--ejo-text-muted)]">{items.length ? pluralize(items.length, 'appointment') : 'free'}</span>
               </div>

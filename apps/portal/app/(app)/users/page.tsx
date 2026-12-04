@@ -1,5 +1,6 @@
+import Link from 'next/link';
 import { guardPage } from '@/lib/authz/server';
-import { listUsersForAdmin, staffPlacementOptions } from '@/lib/actions/users-admin';
+import { ensureEmployeeIds, listUsersForAdmin, staffPlacementOptions } from '@/lib/actions/users-admin';
 import { assignRoleFormAction, removeRoleFormAction, setStaffActiveFormAction, signOutEverywhereFormAction, resendWelcomeFormAction, assignMissingEmployeeIdsFormAction, deleteStaffFormAction } from '@/lib/actions/users-admin-form-handlers';
 import { LiveSearchInput } from '@/components/LiveSearchInput';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -46,6 +47,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const { q, error, status } = sp;
   // Only something shaped like an employee ID is ever shown back.
   const id = sp.id && /^[A-Z0-9-]{3,24}$/.test(sp.id) ? sp.id : undefined;
+  // Everyone in reach gets an employee ID before the list is read (idempotent; one count when nothing is missing).
+  await ensureEmployeeIds();
   const [{ users, roles, me, isPlatformTeam, counts }, placement] = await Promise.all([
     listUsersForAdmin(q, { status: sp.show, branchId: sp.branch, roleId: sp.role }),
     staffPlacementOptions(),
@@ -57,7 +60,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
     : status === 'saved' ? { kind: 'success', title: 'Saved', text: 'The person has been emailed their updated access.' }
     : status === 'added' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: 'Their welcome email is on its way: employee ID, role, branch, what they can do, the rules, and a link to set their own password (valid 72 hours).' }
     : status === 'added_no_email' ? { kind: 'warning', title: `Staff member added${id ? ` — employee ID ${id}` : ''}, but the welcome email was not sent`, text: 'The mail server refused it — see Settings → Email delivery for the reason. Use “Send the welcome email again” on their card once mail is working.' }
-    : status === 'deleted' ? { kind: 'success', title: 'Account deleted', text: 'It is gone for good, and its email can be used for a new staff member. The deletion is on the audit log.' }
+    : status === 'deleted' ? { kind: 'success', title: 'Staff member deleted', text: 'They are in the Recycle bin and cannot sign in. Every record that names them stays as it was; restore them from the Recycle bin if this was a mistake. The deletion is on the audit trail.' }
+    : status === 'record_saved' ? { kind: 'success', title: 'Staff record saved', text: 'The change is on the audit trail.' }
     : status === 'signed_out' ? { kind: 'success', title: 'Signed out everywhere', text: 'They are signed out on every phone and computer. Their account stays on: they sign in again with their password.' }
     : status === 'welcome_sent' ? { kind: 'success', title: 'Welcome email sent again', text: 'With a new set-password link — any earlier link no longer works.' }
     : status === 'welcome_failed' ? { kind: 'warning', title: 'The welcome email could not be sent', text: 'The mail server refused it — see Settings → Email delivery for the reason.' }
@@ -73,9 +77,9 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         </div>
         <span className="flex flex-wrap items-start gap-2">
           <ExportAction kind="users" params={sp} />
-          <a href="/users/new" className="inline-flex items-center gap-2 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:opacity-95">
+          <Link href="/users/new" className="inline-flex items-center gap-2 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-semibold text-white shadow-sm hover:opacity-95">
             <span aria-hidden="true" className="text-base leading-none">+</span> Add staff member
-          </a>
+          </Link>
         </span>
       </div>
 
@@ -114,7 +118,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
           </select>
         </div>
         <button type="submit" className="rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-4 py-2 text-sm font-medium text-[var(--ejo-text)] hover:bg-[var(--ejo-bg)]">Apply</button>
-        {filtered ? <a href="/users" className="px-1 py-2 text-sm text-[var(--ejo-text-muted)] hover:text-[var(--ejo-text)]">Clear</a> : null}
+        {filtered ? <Link href="/users" className="px-1 py-2 text-sm text-[var(--ejo-text-muted)] hover:text-[var(--ejo-text)]">Clear</Link> : null}
       </form>
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
@@ -130,7 +134,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       {users.length === 0 ? (
         <div className="mt-3 rounded-[var(--ejo-radius-lg)] border border-dashed border-[var(--ejo-border)] p-10 text-center">
           <p className="text-sm font-medium text-[var(--ejo-text)]">{filtered ? 'Nobody matches those filters.' : 'No staff yet.'}</p>
-          <p className="mt-1 text-sm text-[var(--ejo-text-muted)]">{filtered ? 'Try a different search, or clear the filters.' : <a href="/users/new" className="font-medium text-[var(--ejo-primary)] hover:underline">Add the first staff member</a>}</p>
+          <p className="mt-1 text-sm text-[var(--ejo-text-muted)]">{filtered ? 'Try a different search, or clear the filters.' : <Link href="/users/new" className="font-medium text-[var(--ejo-primary)] hover:underline">Add the first staff member</Link>}</p>
         </div>
       ) : (
         <ul className="mt-3 grid gap-3 md:grid-cols-2 2xl:grid-cols-3">
@@ -139,8 +143,9 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               <div className="flex items-start gap-3">
                 <Avatar name={u.fullName} size={48} active={u.isActive} />
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-semibold text-[var(--ejo-text)]">{u.fullName}{u.id === me ? <span className="ml-1 text-[11px] font-normal text-[var(--ejo-text-muted)]">(you)</span> : null}</p>
+                  <p className="truncate text-sm font-semibold text-[var(--ejo-text)]"><a href={`/users/${u.id}`} className="hover:underline">{u.fullName}</a>{u.id === me ? <span className="ml-1 text-[11px] font-normal text-[var(--ejo-text-muted)]">(you)</span> : null}</p>
                   <p className="truncate text-xs text-[var(--ejo-text-muted)]">{u.email}</p>
+                  {u.companyEmail && u.companyEmail !== u.email ? <p className="truncate text-xs text-[var(--ejo-text-muted)]" title="Company email">Company: {u.companyEmail}</p> : null}
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     {u.employeeId ? <span className={`${chip} bg-[var(--ejo-bg)] font-mono text-[var(--ejo-text)]`} title="Employee ID">{u.employeeId}</span> : <span className={`${chip} bg-[var(--ejo-warning)]/15 text-[var(--ejo-warning)]`}>No employee ID</span>}
                     <span className={`${chip} ${u.isActive ? 'bg-[var(--ejo-success)]/15 text-[var(--ejo-success)]' : 'bg-[var(--ejo-text-muted)]/10 text-[var(--ejo-text-muted)]'}`}>{u.isActive ? 'Active' : 'Switched off'}</span>
@@ -195,13 +200,15 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                       <input name="reason" required={u.isActive} minLength={u.isActive ? 3 : 0} maxLength={200} aria-label={u.isActive ? 'Reason for switching off' : 'Note'} placeholder={u.isActive ? 'Reason (e.g. left the company)' : 'Note (optional)'} className="min-w-0 flex-1 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs text-[var(--ejo-text)]" />
                       <SubmitButton label={u.isActive ? 'Switch off and sign out' : 'Switch on'} pendingLabel="…" className={`rounded-[var(--ejo-radius-md)] border px-2 py-1 text-xs font-medium ${u.isActive ? 'border-[var(--ejo-error)]/40 text-[var(--ejo-error)]' : 'border-[var(--ejo-success)]/40 text-[var(--ejo-success)]'}`} />
                     </form>
+                    {/* Delete: the platform administrator only — the Owner and the Administrator switch people off instead. */}
                     {isPlatformTeam && !u.isActive && !u.roles.some((r) => r.isPlatform) ? (
                       <form action={deleteStaffFormAction} className="mt-1 space-y-1.5 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)]/30 p-2">
                         <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="q" value={q ?? ''} />
-                        <p className="text-[11px] text-[var(--ejo-text-muted)]">Delete for good (a test account, or one made by mistake) so the email can be used again. Only when they have no work on record. Type their email to confirm.</p>
+                        <p className="text-[11px] text-[var(--ejo-text-muted)]">Delete: they go to the Recycle bin and are hidden from Staff. Their records keep their name, and they can be restored from the bin. Type their email to confirm.</p>
+                        <input name="reason" required minLength={5} maxLength={300} aria-label={`Why ${u.fullName} is being deleted`} placeholder="Reason (e.g. test account, added by mistake)" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs" />
                         <div className="flex flex-wrap items-center gap-1.5">
                           <input name="confirmEmail" type="email" required autoComplete="off" aria-label={`Type ${u.email} to confirm deleting ${u.fullName}`} placeholder={u.email} className="min-w-0 flex-1 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs" />
-                          <SubmitButton label="Delete permanently" pendingLabel="Deleting…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-error)] px-2 py-1 text-xs font-semibold text-white" />
+                          <SubmitButton label="Delete" pendingLabel="Deleting…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-error)] px-2 py-1 text-xs font-semibold text-white" />
                         </div>
                       </form>
                     ) : null}

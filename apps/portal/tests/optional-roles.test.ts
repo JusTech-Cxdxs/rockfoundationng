@@ -51,3 +51,18 @@ test('the people a step is sent to follow the switches: the role while it is on,
   assert.deepEqual(fresh.roleSlugs, ['front-desk']);
   assert.ok(Object.keys(fresh.cover).length >= 10);
 });
+
+test('the trial: Owner/GMD, Administrator, Front Desk and Accounts on; Supervisor, Technician and Security off by default; Store Keeper hidden while the store is off', async () => {
+  const { DEFAULT_OPTIONAL_ROLES, EDITION } = await import('@ejo/utils/edition');
+  const { roleShown } = await import('../lib/edition');
+  assert.deepEqual([...DEFAULT_OPTIONAL_ROLES], ['accounts']);
+  for (const slug of DEFAULT_OPTIONAL_ROLES) assert.ok((OPTIONAL_ROLES as readonly string[]).includes(slug), slug);
+  for (const off of ['workshop-supervisor', 'technician', 'security', 'store-keeper']) assert.ok(!DEFAULT_OPTIONAL_ROLES.includes(off), off);
+  assert.equal(roleShown('store-keeper'), EDITION.inventory, 'Store Keeper is listed only while the store is on');
+  for (const slug of ['owner', 'administrator', 'front-desk', 'accounts', 'workshop-supervisor', 'technician', 'security']) assert.ok(roleShown(slug), slug);
+  // A new organisation starts with the defaults; the lists and the switch both honour the hiding.
+  assert.match(read('../../packages/database/prisma/seed.ts'), /optionalRoles: \[\.\.\.DEFAULT_OPTIONAL_ROLES\]/);
+  const roles = read('lib/actions/roles.ts');
+  assert.match(fn(roles, 'listOptionalRoles'), /OPTIONAL_ROLES\.filter\(\(slug\) => roleShown\(slug\)\)/);
+  assert.match(fn(roles, 'setOptionalRole'), /if \(!roleShown\(slug\)\) throw/);
+});

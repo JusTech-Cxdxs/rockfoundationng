@@ -89,7 +89,7 @@ test('every read action that takes an id checks the record it reads', () => {
 });
 
 const RECORD_CHECKS = [
-  ...READ_FENCES, 'requireJobCardApprover', 'requireAssignedTechnician', 'requireEstimateContributor', 'requireJobCardCreatorOrSupervisor', 'homeBranch',
+  ...READ_FENCES, 'requireJobCardApprover', 'requireAssignedTechnician', 'asSupervisorOrCover(', 'asTechnicianOrCover(', 'requireEstimateContributor', 'requireJobCardCreatorOrSupervisor', 'homeBranch',
   'canDecide', 'checkPair', 'ownBroadcast', 'editableRole', 'actorOrg', 'inMyOrganisation(',
   // Scheduling: the appointment found inside the person's organisation, and the right to change it (loadForChange).
   'loadForChange(',
@@ -169,8 +169,11 @@ test('a deactivated person cannot sign in and is signed out at once', () => {
   assert.match(read('app/(app)/layout.tsx'), /if \(!session\?\.user\?\.id\) \{[\s\S]{0,250}redirect\('\/signed-out'\)/);
   const setActive = read('lib/actions/users-admin.ts');
   assert.match(setActive, /if \(!active\) await tx\.session\.deleteMany\(\{ where: \{ userId \} \}\)/, 'switching off removes every open session');
-  assert.match(setActive, /You cannot switch off your own account/);
-  assert.match(setActive, /platform owner's account cannot be switched off/);
+  // Who may switch whom is decided in lib/staff-rules.ts, which setStaffActive asks.
+  assert.match(setActive, /activeChangeRefusal\(staffActor\(p, branchOnly\), staffTarget\(user\), active\)/);
+  const rules = read('lib/staff-rules.ts');
+  assert.match(rules, /You cannot switch off your own account/);
+  assert.match(rules, /platform owner's account cannot be switched off/);
 });
 
 test('adding a staff member never emails a password and stays inside the organisation', () => {

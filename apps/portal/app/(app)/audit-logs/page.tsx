@@ -1,3 +1,4 @@
+import { formatTime, formatWeekdayDate } from '@/lib/utils/format-date';
 import { guardPage } from '@/lib/authz/server';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { canSeeAuditLogs, getAuditLogPage, listAuditUsers } from '@/lib/actions/audit-logs';
@@ -13,7 +14,7 @@ import { ExportAction } from '@/components/ExportAction';
 
 const KINDS: [string, string][] = [['all', 'Everything'], ['business', 'Business events'], ['data', 'Data changes'], ['api', 'API requests'], ['system', 'Scheduled jobs']];
 const AREA_DOT: Record<string, string> = { Workshop: 'bg-[var(--ejo-primary)]', Store: 'bg-[var(--ejo-info)]', Warranty: 'bg-[var(--ejo-warning)]', Security: 'bg-[var(--ejo-error)]', Scheduling: 'bg-teal-500', System: 'bg-[var(--ejo-text-muted)]' };
-const timeOf = (d: Date) => new Date(d).toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos', hour: 'numeric', hourCycle: 'h12', minute: '2-digit' });
+const timeOf = (d: Date) => formatTime(new Date(d));
 function groupByDay<T extends { at: Date }>(rows: T[]): [string, T[]][] {
   const ymd = (d: Date) => new Date(new Date(d).getTime() + 3600000).toISOString().slice(0, 10);
   const today = ymd(new Date());
@@ -21,7 +22,7 @@ function groupByDay<T extends { at: Date }>(rows: T[]): [string, T[]][] {
   const groups = new Map<string, T[]>();
   for (const r of rows) {
     const k = ymd(r.at);
-    const label = k === today ? 'Today' : k === yesterday ? 'Yesterday' : new Date(r.at).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const label = k === today ? 'Today' : k === yesterday ? 'Yesterday' : formatWeekdayDate(new Date(r.at));
     if (!groups.has(label)) groups.set(label, []);
     groups.get(label)!.push(r);
   }

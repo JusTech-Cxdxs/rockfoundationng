@@ -7,7 +7,7 @@ import { redact } from '@/lib/errors';
 import { PERMISSIONS, type PermissionKey, type Principal } from '@/lib/authz/catalogue';
 import { describeAccess, roleLabel } from '@/lib/authz/describe-access';
 import { renderStaffAccessEmail } from '@/lib/email-templates/staff-access';
-import { formatEmployeeId, uniqueBranchPrefixes } from '@/lib/employee-id';
+import { nextEmployeeIdIn } from '@/lib/staff-ids';
 import { portalConfig } from '@/lib/site-config';
 import { portalBaseUrl } from '@/lib/portal-url';
 
@@ -22,19 +22,9 @@ const portalUrl = portalBaseUrl;
 
 /** The next free employee ID for a branch (ORG-BRANCH-NNNN). The column is
  * unique, so two administrators adding people at the same moment can never
- * get the same number — the caller retries on a clash. */
+ * get the same number — the caller retries on a clash. (lib/staff-ids.ts) */
 export async function nextEmployeeId(branchId: string): Promise<string> {
-  const branch = await prisma.branch.findUnique({ where: { id: branchId }, select: { businessUnit: { select: { organisationId: true, organisation: { select: { name: true } } } } } });
-  if (!branch) throw new Error('That branch no longer exists.');
-  // Every branch of the organisation, oldest first: two branches whose names
-  // give the same code ("Ikeja", "Ikeja Workshop") are told apart — the newer
-  // one gets a digit (ISO, ISO2) — and an existing branch's code never changes.
-  const siblings = await prisma.branch.findMany({ where: { businessUnit: { organisationId: branch.businessUnit.organisationId } }, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }], select: { id: true, name: true, code: true } });
-  const prefix = uniqueBranchPrefixes(branch.businessUnit.organisation.name, siblings).get(branchId)!;
-  const rows = await prisma.$queryRaw<{ max: number | null }[]>`
-    SELECT MAX(CAST(SUBSTRING("employeeId" FROM '([0-9]{1,9})$') AS INTEGER)) AS max
-    FROM "users" WHERE "employeeId" ~ ${`^${prefix}-[0-9]{1,9}$`}`;
-  return formatEmployeeId(prefix, Number(rows[0]?.max ?? 0) + 1);
+  return nextEmployeeIdIn(prisma, { branchId });
 }
 
 /** A one-time link to set (or reset) the password, through the auth library's

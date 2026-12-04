@@ -1,5 +1,6 @@
 'use server';
 
+import { lagosDayMonth, lagosWeekday } from '@ejo/utils/dates';
 import { prisma } from '@ejo/database';
 import { authorize, getPrincipal, lensPeopleWhere, myOrganisationId, refuse } from '@/lib/authz/server';
 import { ROLE_LABELS, scopeFor } from '@/lib/authz/catalogue';
@@ -70,7 +71,7 @@ export async function getItControlRoom(): Promise<ItControlRoom> {
   const okBy = new Map<string, number>(); const failBy = new Map<string, number>();
   for (const s of signIns) { const k = lagosYmd(s.createdAt); okBy.set(k, (okBy.get(k) ?? 0) + 1); }
   for (const s of failedIns) { const k = lagosYmd(s.createdAt); failBy.set(k, (failBy.get(k) ?? 0) + 1); }
-  const label = (ymd: string) => new Date(`${ymd}T12:00:00+01:00`).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric' });
+  const label = (ymd: string) => { const d = new Date(`${ymd}T12:00:00+01:00`); return `${lagosWeekday(d, 'short')} ${lagosDayMonth(d)}`; };
 
   const lastSeen = { d1: 0, d7: 0, d30: 0, older: 0, never: 0 };
   for (const u of staff) {

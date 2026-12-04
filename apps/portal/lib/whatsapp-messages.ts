@@ -20,6 +20,7 @@
  */
 import { whatsAppNumber, whatsAppShareUrlFor } from '@ejo/utils/whatsapp';
 import { financeInEdition } from '@ejo/utils/edition';
+import { lagosDate } from '@ejo/utils/dates';
 
 /** ₦12,345.00 */
 export function nairaText(amount: number | string | { toString(): string } | null | undefined): string {
@@ -28,8 +29,8 @@ export function nairaText(amount: number | string | { toString(): string } | nul
   return `${safe < 0 ? '-' : ''}₦${Math.abs(safe).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-/** 21 November 2026, in Lagos. */
-const dayText = (d: Date) => d.toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' });
+/** 21/11/2026, in Lagos. */
+const dayText = (d: Date) => lagosDate(d);
 
 /** "Hello Tolani" for a person; "Hello" and the company for an organisation. */
 function greeting(customerName: string, organisation: boolean): string {

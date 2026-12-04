@@ -1,9 +1,10 @@
 'use server';
 
+import { lagosDateTime } from '@ejo/utils/dates';
 import { prisma } from '@ejo/database';
 import { requireUser } from './workshop';
 import { allows, getPrincipal, lensPeopleWhere, orgWhere } from '@/lib/authz/server';
-import { nameWithRole } from '@/lib/authz/catalogue';
+import { PLATFORM_SUPPORT_LABEL, nameWithRole } from '@/lib/authz/catalogue';
 import { JOBS } from '@/lib/job-runs';
 import { securityActionLabel, securityActionDetail } from '@/lib/security-labels';
 import { recordUrl, describeApiEntry, areaOf, AREA_LABEL } from '@/lib/notification-rules';
@@ -79,10 +80,15 @@ export async function getAuditLogPage(f: { kind?: string; q?: string; userId?: s
   // Each person with the role they hold: "Justice Enefola (Owner)".
   const name = new Map(users.map((u: { id: string; fullName: string; roles: { role: { isSuperAdmin: boolean; slug: string } }[] }) => {
     const sa = u.roles.some((r) => r.role.isSuperAdmin);
-    return [u.id, !viewerPlatform && sa ? 'Platform support' : nameWithRole(u.fullName, u.roles.map((r) => r.role.slug), { isSuperAdmin: sa })];
+    return [u.id, !viewerPlatform && sa ? PLATFORM_SUPPORT_LABEL : nameWithRole(u.fullName, u.roles.map((r) => r.role.slug), { isSuperAdmin: sa })];
   }));
   const resolved = await resolveRecords(page.filter((r: { entityId: string | null; entityType: string }) => r.entityId && !r.entityType.startsWith('api:')).map((r: { entityType: string; entityId: string | null }) => ({ type: r.entityType, id: r.entityId! })));
-  const rec = (type: string, id: string | null) => (id ? [resolved.get(`${type}:${id}`) ?? { label: 'Record', url: recordUrl(type.replace(/^db:/, ''), id) }] : []);
+  // An entry about the platform team's own account (its sign-in, its link) names no record to the organisation.
+  const userEntityIds = page.filter((r: { entityType: string; entityId: string | null }) => r.entityId && (r.entityType === 'User' || r.entityType === 'db:User')).map((r: { entityId: string | null }) => r.entityId!);
+  const hiddenPlatform = new Set<string>(!viewerPlatform && userEntityIds.length
+    ? (await prisma.user.findMany({ where: { id: { in: userEntityIds }, roles: { some: { role: { isSuperAdmin: true } } } }, select: { id: true } })).map((u: { id: string }) => u.id)
+    : []);
+  const rec = (type: string, id: string | null) => (!id ? [] : (type === 'User' || type === 'db:User') && hiddenPlatform.has(id) ? [] : [resolved.get(`${type}:${id}`) ?? { label: 'Record', url: recordUrl(type.replace(/^db:/, ''), id) }]);
   const mapped: AuditRow[] = page.map((r: (typeof page)[number]) => {
     const meta = (r.metadata && typeof r.metadata === 'object' ? r.metadata : {}) as Record<string, unknown>;
     const who = r.userId ? name.get(r.userId) ?? 'Former user' : 'System';
@@ -128,16 +134,16 @@ export async function getAuditLogPage(f: { kind?: string; q?: string; userId?: s
     else if (/[pP]artId$/.test(c.key)) partIds.add(v);
   }
   const [uRows, pRows] = await Promise.all([
-    userIds.size ? prisma.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true, fullName: true } }) : [],
+    userIds.size ? prisma.user.findMany({ where: { id: { in: [...userIds] } }, select: { id: true, fullName: true, roles: { select: { role: { select: { isSuperAdmin: true } } } } } }) : [],
     partIds.size ? prisma.part.findMany({ where: { id: { in: [...partIds] } }, select: { id: true, partNumber: true, name: true } }) : [],
   ]);
-  const names = new Map<string, string>([...uRows.map((u: { id: string; fullName: string }) => [u.id, u.fullName] as [string, string]), ...pRows.map((x: { id: string; partNumber: string | null; name: string }) => [x.id, `${x.partNumber ? `${x.partNumber} ` : ''}${x.name}`] as [string, string])]);
+  const names = new Map<string, string>([...uRows.map((u: { id: string; fullName: string; roles: { role: { isSuperAdmin: boolean } }[] }) => [u.id, !viewerPlatform && u.roles.some((r) => r.role.isSuperAdmin) ? PLATFORM_SUPPORT_LABEL : u.fullName] as [string, string]), ...pRows.map((x: { id: string; partNumber: string | null; name: string }) => [x.id, `${x.partNumber ? `${x.partNumber} ` : ''}${x.name}`] as [string, string])]);
   const readable = (v: unknown, key?: string): string => {
     if (v === null || v === undefined || v === '') return '—';
     if (typeof v === 'boolean') return v ? 'Yes' : 'No';
     if (typeof v === 'string') {
       if (key && names.has(v)) return names.get(v)!;
-      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return new Date(v).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', hourCycle: 'h12', minute: '2-digit' });
+      if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(v)) return lagosDateTime(v);
       if (/^[A-Z][A-Z0-9_]+$/.test(v)) return v.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
       if (key && /Id$/.test(key) && /^c[a-z0-9]{20,}$/.test(v)) return 'A record';
       return v.slice(0, 200);

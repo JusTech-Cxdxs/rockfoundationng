@@ -1,3 +1,4 @@
+import { lagosDate } from '@ejo/utils/dates';
 /**
  * The workshop's warranty, pure (no database). The workshop guarantees its
  * own work for a time and/or a distance per job type ("whichever comes
@@ -107,7 +108,7 @@ export function partWarrantyText(months: number | null | undefined, km: number |
 
 /** The guarantee as fixed on a Job Card, in words: "until 21/02/2027 or 66,250 km, whichever comes first". */
 export function guaranteeText(g: { warrantyUntil: Date | null; warrantyUntilKm: number | null }): string | null {
-  const d = g.warrantyUntil ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', day: '2-digit', month: '2-digit', year: 'numeric' }).format(g.warrantyUntil) : null;
+  const d = g.warrantyUntil ? lagosDate(g.warrantyUntil) : null;
   if (d && g.warrantyUntilKm !== null) return `until ${d} or ${nf(g.warrantyUntilKm)} km, whichever comes first`;
   if (d) return `until ${d}`;
   if (g.warrantyUntilKm !== null) return `until ${nf(g.warrantyUntilKm)} km`;

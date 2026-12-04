@@ -1,5 +1,6 @@
 'use server';
 
+import { lagosDate } from '@ejo/utils/dates';
 import { prisma, type Prisma } from '@ejo/database';
 import { requireUser } from './workshop';
 import { navigationFor } from '@/lib/authz/navigation';
@@ -226,7 +227,7 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
     ref('IMP', 'Imports', imports.map((r) => ({ label: r.number, sub: dot(r.fileName, words(r.status)), href: referenceUrl('IMP', r.id) }))),
     ref('EXP', 'Exports', exportJobs.map((r) => ({ label: r.number, sub: dot(words(r.kind.replace(/-/g, ' ')), r.format.toUpperCase()), href: referenceUrl('EXP', r.id) }))),
     ref('QBX', 'QuickBooks exports', qbExports.map((r) => ({ label: r.number, sub: dot(`${r.fromDay.split('-').reverse().join('/')} to ${r.toDay.split('-').reverse().join('/')}`, r.format), href: referenceUrl('QBX', r.id) }))),
-    ref('MTG', 'Appointments', meetings.map((r) => ({ label: r.number, sub: dot(r.title, new Date(r.startsAt).toLocaleDateString('en-GB', { timeZone: 'Africa/Lagos' })), href: referenceUrl('MTG', r.id) }))),
+    ref('MTG', 'Appointments', meetings.map((r) => ({ label: r.number, sub: dot(r.title, lagosDate(r.startsAt)), href: referenceUrl('MTG', r.id) }))),
     // A vehicle with a VIN opens its one page (its whole history); one without opens its workshop record.
     { group: 'Vehicles', hits: vehicles.map((r) => ({ label: [r.make, r.model].filter(Boolean).join(' ') || 'Vehicle', sub: dot(r.plateNumber, r.chassisNumber, r.customer?.fullName), href: r.chassisNumber && isChassisLike(r.chassisNumber) ? vehiclePagePath(r.chassisNumber) : `/workshop/vehicles/${r.id}/edit` })) },
     // The customer's 360° page (CRM), or the Workshop customer list for people without the CRM.
@@ -304,7 +305,7 @@ async function oldNumberHits(q: string, ctx: { mineOrg: Where; sameOrg: Where; c
   ]);
   const names = invoices.length || pastJobs.length ? new Map((await prisma.customer.findMany({ where: { id: { in: [...new Set([...invoices.map((i) => i.customerId), ...pastJobs.map((j) => j.customerId)])] } }, select: { id: true, fullName: true } })).map((c) => [c.id, c.fullName])) : new Map<string, string>();
   const naira = (v: unknown) => `₦${Number(v ?? 0).toLocaleString('en-NG', { maximumFractionDigits: 2 })}`;
-  const day = (d: Date) => d.toISOString().slice(0, 10).split('-').reverse().join('/');
+  const day = (d: Date) => lagosDate(d);
   const dot = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ') || undefined;
   return [
     ...customers.map((c) => ({ label: `${label} customer ${c.externalId}`, sub: c.fullName, href: ctx.canCrm ? `/crm/customers/${c.id}` : `/workshop/customers?q=${encodeURIComponent(c.fullName)}` })),

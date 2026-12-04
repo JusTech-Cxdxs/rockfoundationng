@@ -12,7 +12,7 @@ import { join } from 'node:path';
 const DIR = join(__dirname, '..', '..', 'lib', 'actions');
 const GUARDS = [
   'authorize', 'authorizeOn', 'allows(', 'refuse(', 'branchWithinReach', 'requireStoreStaff', 'requireEligible', 'requireJobCardApprover',
-  'requireAssignedTechnician', 'requireEstimateContributor', 'requireJobCardCreatorOrSupervisor', 'requireGate', 'requireBroadcaster', 'canDecide',
+  'requireAssignedTechnician', 'asSupervisorOrCover(', 'asTechnicianOrCover(', 'requireEstimateContributor', 'requireJobCardCreatorOrSupervisor', 'requireGate', 'requireBroadcaster', 'canDecide',
   'currentUserIsMasterAdmin', 'isSuperAdmin', 'getSecurityRoles',
   // Support centre set-up (lib/actions/support-admin.ts): authorize('support.manage') + the person's own organisation.
   'supportOrg(',

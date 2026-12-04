@@ -3,6 +3,7 @@
  * database — so the same rules apply on every page.
  */
 import { billingTotals, depositOf, type VatSetting } from '@ejo/utils/billing';
+import { lagosDate, lagosDateTime, lagosDayMonth } from '@ejo/utils/dates';
 
 export function naira(value: number): string {
   return `₦${value.toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -28,17 +29,19 @@ export const num = (v: unknown): number => {
 };
 export const round2 = (n: number): number => Math.round(n * 100) / 100;
 
-const TZ = 'Africa/Lagos';
+/** "04/12/2026" in Lagos. */
 export function fmtDate(d: Date | null | undefined): string {
   if (!d) return '—';
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: TZ });
+  return lagosDate(d);
 }
+/** "04/12/2026 14:05" in Lagos (24-hour). */
 export function fmtDateTime(d: Date | null | undefined): string {
   if (!d) return '—';
-  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: TZ });
+  return lagosDateTime(d);
 }
+/** "04/12" in Lagos, for tight spaces such as chart labels. */
 export function fmtShortDate(d: Date): string {
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: TZ });
+  return lagosDayMonth(d);
 }
 
 /** "just now", "5 min ago", "3 h ago", "yesterday", "2 days ago", else the

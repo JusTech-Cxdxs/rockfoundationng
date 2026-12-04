@@ -1,3 +1,4 @@
+import { lagosTime, lagosWeekdayDate } from '@ejo/utils/dates';
 /**
  * Reminders — the plain rules shared by the pages, the server actions, Enyo's
  * tools and the unit tests. No database, no framework, relative imports only
@@ -81,11 +82,9 @@ export function lagosLocalInput(d: Date): string {
   return `${l.getUTCFullYear()}-${p(l.getUTCMonth() + 1)}-${p(l.getUTCDate())}T${p(l.getUTCHours())}:${p(l.getUTCMinutes())}`;
 }
 
-/** "Thu 15 Oct, 9:30 am" in Lagos time. */
+/** "Thu 15/10/2026 09:30" in Lagos time (24-hour). */
 export function formatLagos(d: Date): string {
-  const date = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', weekday: 'short', day: 'numeric', month: 'short' }).format(d).replace(',', '');
-  const time = new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', hour: 'numeric', minute: '2-digit', hour12: true }).format(d).replace(/\s?([ap])m/i, (_, x: string) => ` ${x.toLowerCase()}m`);
-  return `${date}, ${time}`;
+  return `${lagosWeekdayDate(d, 'short')} ${lagosTime(d)}`;
 }
 
 export function plural(n: number, one: string, many = `${one}s`): string {
@@ -139,7 +138,7 @@ export function delegateRefusal(ownerId: string, delegate: { id: string; isActiv
 
 export type SnoozeKind = '1h' | 'tomorrow';
 
-/** Snooze: one hour from now, or 9:00 am Lagos tomorrow. */
+/** Snooze: one hour from now, or 09:00 Lagos tomorrow. */
 export function snoozeUntil(kind: SnoozeKind, now: Date = new Date()): Date {
   if (kind === '1h') return new Date(now.getTime() + 3_600_000);
   const today = lagosLocalInput(now).slice(0, 10);

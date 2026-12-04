@@ -11,7 +11,7 @@ export type CustomerEstimateApprovalLinkEmailOptions = {
   depositPercent?: number;
   /** The secure link (works once, for 7 days). */
   approvalUrl: string;
-  /** "Friday, 27 November 2026": when the link stops working. */
+  /** "Friday 27/11/2026": when the link stops working. */
   expiresOn: string;
   dashboardUrl: string;
   logoUrl: string;

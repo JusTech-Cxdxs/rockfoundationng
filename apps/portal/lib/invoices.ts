@@ -1,3 +1,4 @@
+import { lagosDate } from '@ejo/utils/dates';
 import { renderToBuffer } from '@react-pdf/renderer';
 import { termText, warrantyTerms, type JobTypeKey } from '@/lib/money/warranty';
 import { prisma, type Prisma } from '@ejo/database';
@@ -34,8 +35,8 @@ async function nextInvoiceNumber(db: Pick<typeof prisma, 'invoice'>): Promise<st
   return `${prefix}${String(highestSequence(prefix, [latest?.invoiceNumber]) + 1).padStart(6, '0')}`;
 }
 
-/** "21 November 2026", in Lagos. */
-export const invoiceDate = (d: Date) => d.toLocaleDateString('en-NG', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' });
+/** "21/11/2026", in Lagos. */
+export const invoiceDate = (d: Date) => lagosDate(d);
 
 const net = (rows: { amount: unknown }[]) => rows.reduce((s, r) => s + Number(r.amount ?? 0), 0);
 

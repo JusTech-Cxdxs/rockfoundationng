@@ -109,7 +109,7 @@ export type InvoicePdfProps = {
   title?: string;
   invoiceNumber: string;
   issuedOnLabel: string;
-  /** "21 December 2026": printed as "Payment due by …"; null when due before collection. */
+  /** "21/12/2026": printed as "Payment due by …"; null when due before collection. */
   dueOnLabel?: string | null;
   /** The Job Card; null for a counter sale (no Job Card, no vehicle). */
   jobNumber: string | null;
@@ -147,7 +147,7 @@ export type ReceiptPdfProps = {
   branch: EstimatePdfProps['branch'];
   logoUrl: string;
   receiptNumber: string;
-  /** "21 November 2026, 10:15" */
+  /** "21/11/2026 10:15" */
   receivedOnLabel: string;
   /** The person, or the organisation for a company customer. */
   customerName: string;

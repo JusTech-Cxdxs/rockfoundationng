@@ -3,40 +3,42 @@
  * daylight saving). The servers run in UTC, and Intl without a timeZone uses
  * the server's zone, which put every time an hour behind. Pages call these
  * helpers instead of toLocaleString so that can never happen in one spot.
+ * Dates read DD/MM/YYYY and times HH:mm (24-hour): "04/12/2026 14:05".
  */
+import { dayKeyDate, lagosDate, lagosDateTime, lagosDayMonth, lagosTime, lagosWeekdayDate } from '@ejo/utils/dates';
+
 export function formatDateTime(date: Date): string {
-  return new Intl.DateTimeFormat('en-NG', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hourCycle: 'h12',
-    timeZone: 'Africa/Lagos',
-  }).format(date);
+  return lagosDateTime(date);
 }
 
-/** Shorter form for table cells where space is tight. */
+/** Shorter form for table cells where space is tight: the same "04/12/2026 14:05". */
 export function formatDateTimeCompact(date: Date): string {
-  return new Intl.DateTimeFormat('en-NG', {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-    hourCycle: 'h12',
-    timeZone: 'Africa/Lagos',
-  }).format(date);
+  return lagosDateTime(date);
 }
 
-/** Date only, where the time doesn't matter (e.g. a batch's Received At). */
+/** Date only, where the time doesn't matter (e.g. a batch's Received At): "04/12/2026". */
 export function formatDateOnly(date: Date): string {
-  return new Intl.DateTimeFormat('en-NG', {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    timeZone: 'Africa/Lagos',
-  }).format(date);
+  return lagosDate(date);
+}
+
+/** Time only, 24-hour: "14:05". */
+export function formatTime(date: Date): string {
+  return lagosTime(date);
+}
+
+/** "Friday 04/12/2026" (or "Fri 04/12/2026"), for a sentence such as "collect by …". */
+export function formatWeekdayDate(date: Date, style: 'long' | 'short' = 'long'): string {
+  return lagosWeekdayDate(date, style);
+}
+
+/** "04/12" for chart axes and other very tight spaces only. */
+export function formatDayMonth(date: Date): string {
+  return lagosDayMonth(date);
+}
+
+/** "04/12/2026" from a "2026-12-04" Lagos day key. */
+export function formatDayKey(day: string): string {
+  return dayKeyDate(day);
 }
 
 /** The calendar day in Lagos as YYYY-MM-DD (Africa/Lagos is UTC+1 all year). */
@@ -71,9 +73,9 @@ export function formatRelative(date: Date, now: Date = new Date(), opts: { short
   return formatDateShort(date);
 }
 
-/** "12 Oct 2026" in Lagos time. */
+/** "12/10/2026" in Lagos time (kept under its old name; every date now reads DD/MM/YYYY). */
 export function formatDateShort(date: Date): string {
-  return new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'Africa/Lagos' }).format(new Date(date));
+  return lagosDate(date);
 }
 
 /** The current year in Lagos: reference numbers issued just after midnight on 1 January carry the new year. */

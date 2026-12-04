@@ -191,7 +191,7 @@ export async function cancelReminder(id: string): Promise<void> {
   await writeAuditLog({ userId: m.id, action: 'reminder.cancelled', entityType: 'Reminder', entityId: r.id });
 }
 
-/** Snooze: one hour from now, or 9 am tomorrow (Lagos). */
+/** Snooze: one hour from now, or 09:00 tomorrow (Lagos). */
 export async function snoozeReminder(id: string, kind: SnoozeKind): Promise<{ dueAt: Date }> {
   const m = await me();
   const r = await ownReminder(m, id);

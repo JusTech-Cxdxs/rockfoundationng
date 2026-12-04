@@ -22,7 +22,7 @@ const DONE: Record<string, string> = {
   done: 'Marked done.',
   cancelled: 'Reminder cancelled.',
   snoozed_hour: 'Snoozed for an hour.',
-  snoozed_tomorrow: 'Snoozed until 9 am tomorrow.',
+  snoozed_tomorrow: 'Snoozed until 09:00 tomorrow.',
   delegate_granted: 'Done. They can now set reminders for you.',
   delegate_withdrawn: 'Withdrawn. They can no longer set reminders for you.',
 };

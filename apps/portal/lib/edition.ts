@@ -34,15 +34,22 @@ export function permissionShown(key: string): boolean {
 }
 
 /**
+ * Keys most staff roles hold besides their real work (exporting a list they
+ * can already read). They do not make a role worth listing on their own.
+ */
+const SHARED_KEYS: readonly string[] = ['dataexchange.export.run'];
+
+/**
  * A role whose default grants do nothing in this edition: once the switched-off
- * areas' keys and the read-only ".view" keys are set aside, nothing is left,
- * and it does real work in a switched-off area (the Store or the gate).
+ * areas' keys, the read-only ".view" keys and the shared keys are set aside,
+ * nothing is left, and it does real work in a switched-off area (the Store
+ * while inventory is off: the Store Keeper).
  */
 export function isOffOnlyRole(slug: string): boolean {
   const grants = ROLE_GRANTS[slug];
   if (!grants) return false;
   const keys = Object.keys(grants);
-  return keys.some((k) => isOffPermission(k) && !k.endsWith('.view')) && keys.every((k) => isOffPermission(k) || k.endsWith('.view'));
+  return keys.some((k) => isOffPermission(k) && !k.endsWith('.view')) && keys.every((k) => isOffPermission(k) || k.endsWith('.view') || SHARED_KEYS.includes(k));
 }
 
 /** Whether a role is offered and listed in this edition (holders keep it either way). */

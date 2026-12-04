@@ -38,7 +38,7 @@ test('the service reminder: the vehicle, the plate, the due km and date, the wor
   const due = new Date('2026-12-04T09:00:00Z');
   const m = serviceReminderMessage({ customerName: 'Tolani Bamgbose', vehicle: { make: 'Toyota', model: 'Camry', plateNumber: 'EKY 482 KJ' }, dueOdometer: 85250, dueDate: due, overdue: false, workshop });
   assert.match(m, /^Hello Tolani,/);
-  assert.match(m, /Toyota Camry \(EKY 482 KJ\) is due for its service at 85,250 km or 4 December 2026, whichever comes first/);
+  assert.match(m, /Toyota Camry \(EKY 482 KJ\) is due for its service at 85,250 km or 04\/12\/2026, whichever comes first/);
   assert.match(m, /Call or WhatsApp us: 0800 000 0001/);
   const late = serviceReminderMessage({ customerName: 'Bolaji Haulage Services', organisation: true, vehicle: { make: 'Ford', model: 'Ranger', plateNumber: 'LND 100 AA' }, dueOdometer: 120000, dueDate: null, overdue: true, workshop });
   assert.match(late, /^Hello Bolaji Haulage Services,/);
@@ -59,10 +59,10 @@ test('ready for collection, the invoice and the receipt carry their numbers and 
   }
   const inv = invoiceMessage({ customerName: 'Greenfield Agro Logistics', organisation: true, invoiceNumber: 'INV-2026-000045', jobNumber: 'JC-2026-000123', total: 403_125, balance: 403_125, dueOn: new Date('2026-12-20T10:00:00Z'), portalUrl: 'https://portal.example.com/customer-portal/dashboard/services/jc/abc/invoice', workshop });
   assert.match(inv, /invoice INV-2026-000045 for Job Card JC-2026-000123 is ₦403,125\.00/);
-  assert.match(inv, /Balance to pay: ₦403,125\.00, by 20 December 2026/);
+  assert.match(inv, /Balance to pay: ₦403,125\.00, by 20\/12\/2026/);
   assert.match(inv, /customer portal: https:\/\/portal\.example\.com\/customer-portal\/dashboard\/services\/jc\/abc\/invoice/);
   const rct = receiptMessage({ customerName: 'Tolani Bamgbose', receiptNumber: 'RCT-2026-000077', amount: 50_000, jobNumber: 'JC-2026-000123', paidAt: new Date('2026-11-20T10:00:00Z'), balance: 0, workshop });
-  assert.match(rct, /received ₦50,000\.00 on 20 November 2026 for Job Card JC-2026-000123\. Your receipt number is RCT-2026-000077/);
+  assert.match(rct, /received ₦50,000\.00 on 20\/11\/2026 for Job Card JC-2026-000123\. Your receipt number is RCT-2026-000077/);
   assert.match(rct, /Nothing more is owed/);
   // The whole message survives the link.
   assert.equal(decode(customerWhatsAppUrl({ phone: '0800 000 0101' }, rct)!), rct);

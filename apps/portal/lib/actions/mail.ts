@@ -1,5 +1,6 @@
 'use server';
 
+import { lagosTime, lagosWeekdayDate } from '@ejo/utils/dates';
 import { after } from 'next/server';
 import { prisma, Prisma } from '@ejo/database';
 import { requireUser } from './workshop';
@@ -374,7 +375,7 @@ export async function summariseMyMail(input: { scope?: string; category?: string
   const rows = await prisma.mailMessage.findMany({ where, orderBy: { receivedAt: 'desc' }, take: 25, select: { fromName: true, fromAddress: true, subject: true, snippet: true, aiSummary: true, aiCategory: true, aiPriority: true, seen: true, receivedAt: true } });
   const label = scope === 'category' && category ? `${category} mail` : { today: "today's mail", unread: 'unread mail', needs: 'mail that needs you', week: 'mail from the last 7 days', category: 'mail' }[scope];
   if (!rows.length) return { ok: true, text: `There is no ${label} right now.`, count: 0 };
-  const lines = rows.map((r, i) => `${i + 1}. ${r.seen ? '' : '[unread] '}${r.aiPriority === 1 ? '[needs you today] ' : ''}From ${r.fromName ?? r.fromAddress} (${r.fromAddress}), ${r.receivedAt.toLocaleString('en-GB', { timeZone: 'Africa/Lagos', weekday: 'short', hour: 'numeric', minute: '2-digit' })}: "${r.subject}" — ${r.aiSummary ?? r.snippet}`).join('\n');
+  const lines = rows.map((r, i) => `${i + 1}. ${r.seen ? '' : '[unread] '}${r.aiPriority === 1 ? '[needs you today] ' : ''}From ${r.fromName ?? r.fromAddress} (${r.fromAddress}), ${lagosWeekdayDate(r.receivedAt, 'short')} ${lagosTime(r.receivedAt)}: "${r.subject}" — ${r.aiSummary ?? r.snippet}`).join('\n');
   try {
     const res = await complete({ ...ready.config, timeoutMs: Math.min(ready.config.timeoutMs, 25_000) }, {
       model: ready.config.fastModel,

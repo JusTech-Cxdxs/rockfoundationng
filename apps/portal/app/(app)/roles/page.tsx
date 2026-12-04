@@ -47,7 +47,7 @@ export default async function RolesPage({ searchParams }: { searchParams: Promis
         <section id="roles-in-use" aria-labelledby="roles-in-use-title" className="mb-8 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-4 sm:p-6">
           <h2 id="roles-in-use-title" className="text-base font-semibold text-[var(--ejo-text)]">Roles in use</h2>
           <p className="mt-1 max-w-3xl text-sm text-[var(--ejo-text-muted)]">
-            The Owner and Front Desk are always on. Switch on the other roles when you have people for them. While a role is off, the people holding it get nothing from it, and Front Desk does its steps instead (the Owner can always do everything). A change takes effect within a minute and is kept in the audit trail.
+            The Owner/GMD, the Administrator and Front Desk are always on. Switch on the other roles when you have people for them. While a role is off, the people holding it get nothing from it, and Front Desk does its steps instead (the Owner can always do everything). A change takes effect within a minute and is kept in the audit trail.
           </p>
           <ul className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-3">
             {optional.map((r) => (

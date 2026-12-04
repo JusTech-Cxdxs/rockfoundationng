@@ -73,7 +73,7 @@ test('the file: refusals, the totals, approval and load — live job cards at th
   await expect(page.getByText(/Stage “Closed”: a closed, checked-out or cancelled job card belongs in the job card history file/)).toBeVisible();
   await expect(page.getByText(/Which vehicle is it\?/)).toBeVisible();
   await expect(page.getByText(/The vehicle is not in EJO\. Import the vehicles file first/)).toBeVisible();
-  await expect(page.getByText(/3 job cards · estimates ₦220,200\.00 · ₦123,000\.00 already paid · opened 25 Oct 2026 to 30 Oct 2026/)).toBeVisible();
+  await expect(page.getByText(/3 job cards · estimates ₦220,200\.00 · ₦123,000\.00 already paid · opened 25\/10\/2026 to 30\/10\/2026/)).toBeVisible();
   await page.getByRole('button', { name: /Send for approval/ }).click();
   await as(page, 'owner');
   await open(page, importUrl);
