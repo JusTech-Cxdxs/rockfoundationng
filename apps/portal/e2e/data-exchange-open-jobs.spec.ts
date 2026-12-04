@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { as, uniq, open } from './helpers';
 import { db } from './db';
 import { WORKSHOP_BRANCH, who } from './people';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
 
 /**
  * P5 — the job cards still open on the cut-over day become live EJO job
@@ -13,6 +14,8 @@ import { WORKSHOP_BRANCH, who } from './people';
  * cards nobody has worked on since, with their estimate and payments.
  */
 test.describe.configure({ mode: 'serial' });
+// Estimates approved before EJO and deposits as opening payments: Money's. Without Money the open job cards import reads no amount (tests/operations-only.test.ts).
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 const T = uniq().replace(/[^A-Z0-9]/g, '').slice(-6);
 // Digits that differ every run (the clock), so a second run never meets the customer, plates or job numbers of the last one.

@@ -104,7 +104,7 @@ export async function refreshDemoNow(organisationId: string, confirm: string): P
     const people = await loadDemoPeople(prisma, org.id, process.env, userId);
     const workshop = await loadWorkshopDemo(org.id, new Date());
     const seconds = Math.round((Date.now() - started) / 1000);
-    summary = `Loaded as of now in ${seconds}s: ${workshop.figures.jobCards} job cards (${workshop.figures.serviceJobCards} services), ${workshop.figures.invoices} invoices, ${workshop.figures.customers} customers (${workshop.figures.organisations} fleets on credit). ${people.skipped ? 'Sign-ins: not changed (DEMO_STAFF_PASSWORD is not set).' : 'Sign-ins in place.'}`;
+    summary = `Loaded as of now in ${seconds}s: ${workshop.figures.jobCards} job cards (${workshop.figures.serviceJobCards} services), ${workshop.figures.partsNeeded !== undefined ? `${workshop.figures.partsNeeded} parts-needed lines, ${workshop.figures.readyToInvoice ?? 0} ready to invoice` : `${workshop.figures.invoices} invoices`}, ${workshop.figures.customers} customers (${workshop.figures.organisations} ${workshop.figures.partsNeeded !== undefined ? 'fleets' : 'fleets on credit'}). ${people.skipped ? 'Sign-ins: not changed (DEMO_STAFF_PASSWORD is not set).' : 'Sign-ins in place.'}`;
     await writeAuditLog({ userId, action: 'demo.refreshed', entityType: 'Organisation', entityId: org.id, organisationId: org.id, metadata: { seconds, people: describeDemoPeople(people), workshop: workshop.figures, removedWorkshopRecords: workshop.removed } });
   } catch (e) {
     return fail(e instanceof Error ? e.message : 'The demo could not be loaded.');

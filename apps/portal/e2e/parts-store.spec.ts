@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { as, expectNoUrlError, readStock, waitOutcome } from './helpers';
 import { SEED_PARTS } from './people';
+import { STORE_ON, STORE_OFF } from './edition';
+
+test.skip(!STORE_ON, STORE_OFF);
 
 /**
  * The parts store's own day (Phase 4): the Store Keeper sells over the

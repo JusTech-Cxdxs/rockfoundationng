@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
+import { financeInEdition } from '@ejo/utils/edition';
 import { siteConfig } from '@/lib/site-config';
 import { customerAuthClient } from '@/lib/auth-customer-client';
 import { Wordmark } from './Wordmark';
@@ -14,26 +15,31 @@ import { EnyoChat } from '@/components/enyo/EnyoChat';
 
 const BASE = '/customer-portal/dashboard';
 
-type NavItem = { href: string; label: string; icon: IconName; exact?: boolean };
+type NavItem = { href: string; label: string; icon: IconName; exact?: boolean; money?: boolean };
+
+/** Finance off (operations-only edition): entries marked `money` are left out of every menu. */
+const inEdition = (n: NavItem) => !n.money || financeInEdition();
 
 /** The sidebar. */
-export const NAV: NavItem[] = [
+export const NAV: NavItem[] = ([
   { href: BASE, label: 'Overview', icon: 'home', exact: true },
   { href: `${BASE}/vehicles`, label: 'My vehicles', icon: 'car' },
   { href: `${BASE}/services`, label: 'My services', icon: 'wrench' },
   { href: '/book', label: 'Book a visit', icon: 'calendar' },
-  { href: `${BASE}/payments`, label: 'Payments', icon: 'wallet' },
+  { href: `${BASE}/payments`, label: 'Payments', icon: 'wallet', money: true },
   { href: `${BASE}/notifications`, label: 'Notifications', icon: 'bell' },
   { href: `${BASE}/profile`, label: 'Profile & settings', icon: 'user' },
   { href: `${BASE}/support`, label: 'Help & support', icon: 'help' },
-];
+] satisfies NavItem[]).filter(inEdition);
 
-const QUICK: { href: string; label: string; icon: IconName; exact?: boolean }[] = [
+/** The phone's quick bar: four entries (My vehicles takes Payments' place while finance is off). */
+const QUICK: NavItem[] = ([
   { href: BASE, label: 'Home', icon: 'home', exact: true },
   { href: `${BASE}/services`, label: 'Services', icon: 'wrench' },
-  { href: `${BASE}/payments`, label: 'Payments', icon: 'wallet' },
+  { href: `${BASE}/payments`, label: 'Payments', icon: 'wallet', money: true },
+  ...(financeInEdition() ? [] : [{ href: `${BASE}/vehicles`, label: 'Vehicles', icon: 'car' as const }]),
   { href: `${BASE}/notifications`, label: 'Alerts', icon: 'bell' },
-];
+] satisfies NavItem[]).filter(inEdition);
 
 function isActive(pathname: string, href: string, exact?: boolean) {
   return exact ? pathname === href : pathname === href || pathname.startsWith(`${href}/`);

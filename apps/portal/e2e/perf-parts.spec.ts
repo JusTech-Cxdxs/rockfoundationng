@@ -3,6 +3,9 @@ import { writeFileSync } from 'node:fs';
 import { as } from './helpers';
 import { db } from './db';
 import { who } from './people';
+import { STORE_ON, STORE_OFF } from './edition';
+
+test.skip(!STORE_ON, STORE_OFF);
 
 /**
  * The measured speed run (docs/DATA_MIGRATION.md): a full parts catalogue

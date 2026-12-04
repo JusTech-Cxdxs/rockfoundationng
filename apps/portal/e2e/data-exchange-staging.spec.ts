@@ -1,6 +1,7 @@
 import { test, expect } from '@playwright/test';
 import { as, uniq, open } from './helpers';
 import { db } from './db';
+import { STORE_ON } from './edition';
 
 /**
  * The staged copy of an import's file: its size is shown, the administrator
@@ -30,8 +31,8 @@ test('the administrator sets how long finished imports keep their file; the hub 
   const space = page.locator('#database-space');
   await expect(space.getByRole('heading', { name: 'Database space' })).toBeVisible();
   await expect(space).toContainText(/of [\d,]+ MB used \(\d+%\)/);
-  // With the Store on, the space estimate is in parts first.
-  await expect(space).toContainText(/more parts, or [\d,]+ more customers/);
+  // With the Store on, the space estimate is in parts first; otherwise customers and vehicles.
+  await expect(space).toContainText(STORE_ON ? /more parts, or [\d,]+ more customers/ : /more customers, or [\d,]+ more vehicles/);
   await expect(space.getByRole('meter', { name: 'Database space used' })).toBeVisible();
   await page.getByLabel('Release a finished import’s file after (days)').fill('45');
   await page.getByRole('button', { name: 'Save' }).click();

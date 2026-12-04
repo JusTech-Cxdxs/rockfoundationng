@@ -6,6 +6,9 @@ import { WEB } from './customer';
 import {
   addLine, expectStatus, jobCardReadyForEstimate, managerApprovesEstimate, notifyCustomer, statusPanel, submitEstimate, supervisorApprovesEstimate,
 } from './workflows';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
+
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 /**
  * The customer's approval of the estimate.

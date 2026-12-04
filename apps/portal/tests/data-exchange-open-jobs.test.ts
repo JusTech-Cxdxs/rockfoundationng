@@ -5,6 +5,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { financeOn } from '../lib/modules';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { autoMap, mappingProblems } from '../lib/data-exchange/fields';
@@ -55,12 +56,20 @@ test('a row: the old system’s list maps itself; the estimate total is labour +
   assert.equal(v.stage, 'IN_PROGRESS');
   assert.deepEqual(v.complaints, ['Brakes squeal', 'steering pulls left']);
   assert.equal(v.mileage, 22900);
-  assert.equal(v.estimateTotal, 157200);
-  assert.equal(v.estimateApproved, true);
-  assert.equal(v.partsIssued.length, 2);
-  assert.equal(v.paidAmount, 60000);
-  assert.equal(v.paymentMethod, 'BANK_TRANSFER');
-  assert.equal(v.paidOn, '2026-10-30');
+  if (financeOn()) {
+    assert.equal(v.estimateTotal, 157200);
+    assert.equal(v.estimateApproved, true);
+    assert.equal(v.partsIssued.length, 2);
+    assert.equal(v.paidAmount, 60000);
+    assert.equal(v.paymentMethod, 'BANK_TRANSFER');
+    assert.equal(v.paidOn, '2026-10-30');
+  } else {
+    // Operations-only edition: the amount columns are not read at all (fields.ts withoutMoneyFields).
+    assert.equal(v.estimateTotal, null);
+    assert.equal(v.estimateApproved, false);
+    assert.equal(v.partsIssued.length, 0);
+    assert.equal(v.paidAmount, null);
+  }
   assert.equal(v.technician, 'EMP-0042');
   assert.deepEqual(c.keys, ['job:483203', 'vin:JAANLR85EL7100002', 'plate:LND102CD']);
   const err = (cells: string[]) => checkOpenJobRow(cells, m, '2026-11-02').issues.filter((i) => i.level === 'error').map((i) => i.message);
@@ -75,7 +84,7 @@ test('a row: the old system’s list maps itself; the estimate total is labour +
   assert.deepEqual(bare.values?.complaints, ['Brought in from the old system; see the old job card.']);
   assert.equal(bare.values?.stage, 'CHECKED_IN');
   assert.equal(bare.values?.estimateApproved, false);
-  assert.equal(bare.values?.paymentMethod, 'CASH');
+  if (financeOn()) assert.equal(bare.values?.paymentMethod, 'CASH');
 });
 
 test('wired in: the import loads live job cards with the old number kept, the estimate approved before EJO, opening payments Finance confirms, no emails; undo bins only untouched job cards', () => {

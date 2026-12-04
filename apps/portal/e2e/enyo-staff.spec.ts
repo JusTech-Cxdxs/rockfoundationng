@@ -12,6 +12,7 @@ import { expect, test, type APIResponse, type Page } from '@playwright/test';
 import { as } from './helpers';
 import { db } from './db';
 import { SEED_PARTS } from './people';
+import { FINANCE_ON, FINANCE_OFF, STORE_ON, STORE_OFF } from './edition';
 
 type Event = { type: string; [k: string]: unknown };
 
@@ -81,6 +82,13 @@ test.describe('Enyo staff assistant (API)', () => {
     await as(page, 'owner');
     const r = await ask(page, '[[tool:business_summary {"period":"today"}]]');
     expect(r.res.status()).toBe(200);
+    if (!FINANCE_ON) {
+      // Operations-only: the money tool is not there at all, even for the Owner; nothing about takings comes back.
+      expect(tool(r.events, 'business_summary')).toBeUndefined();
+      expect(r.text).not.toContain('"takings"');
+      expect(r.text).not.toMatch(/₦\s?\d/);
+      return;
+    }
     expect(tool(r.events, 'business_summary')).toMatchObject({ ok: true });
     expect(tool(r.events, 'business_summary')?.refused).toBeUndefined();
     expect(r.text).toContain('Here is what I found:');
@@ -90,6 +98,7 @@ test.describe('Enyo staff assistant (API)', () => {
   });
 
   test('a technician asking the same is refused kindly (the tool runs as the technician)', async ({ page }) => {
+    test.skip(!FINANCE_ON, FINANCE_OFF);
     await as(page, 'technician');
     const r = await ask(page, '[[tool:business_summary {"period":"today"}]]');
     expect(r.res.status()).toBe(200);
@@ -103,6 +112,7 @@ test.describe('Enyo staff assistant (API)', () => {
   });
 
   test('part_lookup works for a technician: price and stock, never the purchase cost', async ({ page }) => {
+    test.skip(!STORE_ON, STORE_OFF);
     await as(page, 'technician');
     const part = SEED_PARTS.oilFilter;
     const r = await ask(page, `[[tool:part_lookup {"query":"${part.number}"}]]`);
@@ -119,11 +129,18 @@ test.describe('Enyo staff assistant (API)', () => {
 
   test('guide_search answers "how do I" with the steps and a link to the page', async ({ page }) => {
     await as(page, 'technician');
-    const r = await ask(page, '[[tool:guide_search {"query":"request parts from the store"}]]');
+    // With the store switched off, a workshop question instead: the guide never points at the store.
+    const q = STORE_ON ? 'request parts from the store' : 'accept a job assigned to me';
+    const r = await ask(page, `[[tool:guide_search {"query":"${q}"}]]`);
     expect(tool(r.events, 'guide_search')).toMatchObject({ ok: true });
-    expect(r.text).toContain('/workshop/parts-requests');
     const sources = r.events.find((e) => e.type === 'sources') as { sources?: { href?: string }[] } | undefined;
-    expect(sources?.sources?.some((s) => s.href === '/workshop/parts-requests')).toBe(true);
+    if (STORE_ON) {
+      expect(r.text).toContain('/workshop/parts-requests');
+      expect(sources?.sources?.some((s) => s.href === '/workshop/parts-requests')).toBe(true);
+    } else {
+      expect(sources?.sources?.some((s) => (s.href ?? '').startsWith('/workshop'))).toBe(true);
+      expect(r.text).not.toMatch(/\/inventory|\/workshop\/parts-requests|\/money/);
+    }
   });
 
   test('messages over 4,000 characters get a calm error, not an answer', async ({ page }) => {
@@ -175,7 +192,8 @@ test.describe('Enyo staff assistant (API)', () => {
     const hi = await ask(page, 'Hey Enyo');
     expect(hi.res.status()).toBe(200);
     expect(hi.text).toMatch(/^Good (morning|afternoon|evening), Owner! I'm/);
-    expect(hi.text).toContain('Are we on profit this month');
+    if (FINANCE_ON) expect(hi.text).toContain('Are we on profit this month');
+    else expect(hi.text).not.toMatch(/profit|takings|₦/i);
     expect(hi.text).not.toContain('You said');
     const attention = await ask(page, 'What needs my attention today? [[busy]]');
     expect(attention.events.some((e) => e.type === 'error')).toBe(false);
@@ -185,11 +203,24 @@ test.describe('Enyo staff assistant (API)', () => {
     const busy = await ask(page, 'Explain how a parts request reaches the store [[busy]]');
     expect(busy.events.some((e) => e.type === 'error')).toBe(false);
     expect(busy.text).toContain('brief me');
-    expect(busy.text).toContain('[Business analytics](/analytics)');
+    if (FINANCE_ON) expect(busy.text).toContain('[Business analytics](/analytics)');
+    else expect(busy.text).not.toContain('/analytics');
     expect(busy.text).not.toMatch(/handling a lot of questions/);
   });
 
   test('"brief me": the figures are gathered as the person in one go, and written up even when the model is busy', async ({ page }) => {
+    if (!FINANCE_ON) {
+      // Operations-only: the Owner's briefing has their day and the workshop, never a money section or an amount.
+      await as(page, 'owner');
+      const ops = await ask(page, 'Brief me on everything happening today, are we on profit? [[busy]]');
+      expect(ops.res.status()).toBe(200);
+      expect(ops.events.some((e) => e.type === 'error')).toBe(false);
+      expect(tool(ops.events, 'daily_brief')?.ok).toBe(true);
+      expect(tool(ops.events, 'branch_briefing')).toBeUndefined();
+      expect(ops.text).toMatch(/### Your day/);
+      expect(ops.text).not.toMatch(/### The business this month|₦\s?\d|takings/);
+      return;
+    }
     // An executive: every section, including the business this month and the website.
     await as(page, 'owner');
     const r = await ask(page, "oh what's up, I need a briefing of everything that is happening, business analytics, are we on profit?");

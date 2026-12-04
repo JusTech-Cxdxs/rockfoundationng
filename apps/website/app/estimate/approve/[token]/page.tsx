@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
+import { financeInEdition } from '@ejo/utils/edition';
 import { EstimateAnswerForm } from '@/components/EstimateAnswerForm';
 import { LINK_PROBLEM, viewApprovalLink } from '@/lib/estimate-approval-core';
 import { naira } from '@/lib/customer-portal/format';
 
 export const dynamic = 'force-dynamic';
 // The link is the customer's key: never indexed, never passed on to another site.
-export const metadata: Metadata = { title: 'Your estimate', robots: { index: false, follow: false }, referrer: 'no-referrer' };
+export const metadata: Metadata = { title: financeInEdition() ? 'Your estimate' : 'Link no longer used', robots: { index: false, follow: false }, referrer: 'no-referrer' };
 
 /**
  * The customer's page for one estimate (the secure link in our email or
@@ -14,8 +15,22 @@ export const metadata: Metadata = { title: 'Your estimate', robots: { index: fal
  * the deposit when one applies, and Approve / Decline. Opening it changes
  * nothing; only pressing a button does, once. Nothing else about the
  * customer is shown.
+ *
+ * Finance off (operations-only edition): estimates are not answered here any
+ * more (the workshop sends them itself). Any link, valid or not, gets the
+ * same plain page; the link is not even looked up.
  */
 export default async function EstimateApprovalPage({ params }: { params: Promise<{ token: string }> }) {
+  if (!financeInEdition()) {
+    return (
+      <main className="mx-auto max-w-2xl px-4 pb-16 pt-28 sm:px-6 lg:px-10 sm:pt-32">
+        <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center" data-testid="estimate-link-retired">
+          <h1 className="text-xl font-bold text-slate-900">This link is no longer used</h1>
+          <p className="mt-2 text-sm text-slate-600">Estimates are not answered online any more. Your workshop will contact you about the work on your vehicle. If you have a question, please call your branch.</p>
+        </div>
+      </main>
+    );
+  }
   const { token } = await params;
   const view = await viewApprovalLink(token);
   if (view.state !== 'open' && view.state !== 'answered') {

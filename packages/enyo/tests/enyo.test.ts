@@ -492,3 +492,14 @@ test('model chain: from the settings, "off", or none for a provider that is not 
   assert.deepEqual(fallbacksFor(g, 'openai/gpt-oss-120b'), ['llama-3.3-70b-versatile', 'openai/gpt-oss-20b', 'llama-3.1-8b-instant']);
   assert.deepEqual(fallbacksFor(config, 'm'), []);
 });
+
+test('with finance off (operations-only edition), no channel speaks of estimates, invoices, payments or quoting amounts', () => {
+  for (const channel of ['STAFF', 'CUSTOMER', 'PUBLIC'] as const) {
+    const on = buildSystemPrompt({ assistantName: 'Enyo', organisationName: 'X', channel, now: 'n' });
+    const off = buildSystemPrompt({ assistantName: 'Enyo', organisationName: 'X', channel, now: 'n', finance: false });
+    assert.match(on, /₦|estimate/);
+    assert.doesNotMatch(off, /with the currency \(₦\)|parts, invoices and payments|jobs, estimates, invoices and payments|the estimate is sent to the customer to approve|the parts store and money/);
+    assert.match(off, /Never state a price, cost, fee, balance or any amount of money/);
+  }
+  assert.match(buildSystemPrompt({ assistantName: 'Enyo', organisationName: 'X', channel: 'CUSTOMER', now: 'n', finance: false }), /sends estimates and invoices to the customer directly/);
+});

@@ -14,6 +14,7 @@
  * e2e/demo-tour.spec.ts signs in as each person and proves it in the browser.
  */
 import { DEMO_DOMAIN } from './people';
+import { financeOn } from '../modules';
 
 export type TourLink = { label: string; href: string };
 export type TourStop = { firstView: string; clicks: [TourLink, TourLink, TourLink]; mustNot: TourLink[] };
@@ -33,7 +34,7 @@ const NO_ROLES = L('change roles and permissions', '/roles');
 const NO_MONEY = L('see what customers owe', '/money/statements');
 const NO_QUICKBOOKS = L('export to QuickBooks', '/money/quickbooks');
 
-export const TOUR: Record<string, TourStop> = {
+const FULL_TOUR: Record<string, TourStop> = {
   // ── The whole business ──
   chairman: { firstView: 'The whole business at a glance, read-only: revenue against money collected, what customers owe, the workshop and the parts store with cost prices and profit.', clicks: [L('Business analytics', '/analytics'), L('What customers owe', '/money/statements'), L('Warranty and comebacks', '/warranty')], mustNot: [NO_USERS, NO_SETTINGS, NO_QUICKBOOKS] },
   admin: { firstView: 'The office side: staff accounts, departments, business details and settings, announcements and the audit trail.', clicks: [L('Staff', '/users'), L('Departments', '/structure'), L('Audit trail', '/audit-logs')], mustNot: [NO_ROLES, NO_ANALYTICS, NO_MONEY] },
@@ -50,11 +51,47 @@ export const TOUR: Record<string, TourStop> = {
   gate: { firstView: 'The gate: vehicles in the compound and vehicles released to leave.', clicks: [L('The gate', '/security'), L('Vehicles inside', '/security/vehicles-inside'), L('Vehicles', '/security/vehicles')], mustNot: [NO_USERS, NO_REFUNDS, NO_IMPORTS] },
 };
 
+// ── Operations only (finance and stock kept in QuickBooks Desktop) ──
+const NO_MONEY_OPS = L('open the money pages (kept in QuickBooks)', '/money/statements');
+const NO_STORE_OPS = L('open the parts store (kept in QuickBooks)', '/inventory');
+
+const OPERATIONS_TOUR: Record<string, TourStop> = {
+  // ── The whole business ──
+  chairman: { firstView: 'The whole workshop at a glance, read-only: vehicles in the workshop, jobs by stage, customers, the gate and the parts each job needs. Finance and stock are in QuickBooks.', clicks: [L('Job Cards', '/workshop/job-cards'), L('Warranty and comebacks', '/warranty'), L('Audit trail', '/audit-logs')], mustNot: [NO_USERS, NO_SETTINGS, NO_MONEY_OPS] },
+  admin: { firstView: 'The office side: staff accounts, departments, business details and settings, announcements and the audit trail.', clicks: [L('Staff', '/users'), L('Departments', '/structure'), L('Audit trail', '/audit-logs')], mustNot: [NO_ROLES, NO_MONEY_OPS] },
+  gmd: { firstView: 'The owner dashboard: vehicles in the workshop, jobs by stage, decisions waiting (closing and cancelling jobs), vehicles due for service.', clicks: [L('Approvals', '/approvals'), L('Ready to invoice', '/workshop/ready-to-invoice'), L('Roles in use', '/roles')], mustNot: [NO_MONEY_OPS] },
+
+  // ── Ota Workshop ──
+  frontdesk: { firstView: 'Today’s work: vehicles checked in, vehicles ready for collection, appointments, complaints to follow up.', clicks: [L('Customers', '/workshop/customers'), L('Job Cards', '/workshop/job-cards'), L('The Service Tracker: remind by WhatsApp or email', '/workshop/service-tracker')], mustNot: [NO_USERS, NO_AUDIT, NO_MONEY_OPS] },
+  advisor: { firstView: 'Job cards to assign, inspect, list the parts needed, start and pass through the quality check.', clicks: [L('Job Cards', '/workshop/job-cards'), L('Vehicles', '/workshop/vehicles'), L('Vehicles in custody', '/workshop/custody')], mustNot: [NO_USERS, NO_IMPORTS, NO_STORE_OPS] },
+  'tech.1': { firstView: 'Their own jobs only, with what to do next on each.', clicks: [L('My job cards', '/workshop/job-cards'), L('Vehicles', '/workshop/vehicles'), L('My profile', '/profile')], mustNot: [NO_USERS, NO_AUDIT, NO_IMPORTS] },
+  'tech.2': { firstView: 'A diagnostics job waiting for parts, with the parts it needs listed on the Job Card (no prices).', clicks: [L('My job cards', '/workshop/job-cards'), L('Vehicles', '/workshop/vehicles'), L('My profile', '/profile')], mustNot: [NO_USERS, NO_STORE_OPS, NO_IMPORTS] },
+  'tech.3': { firstView: 'Spraying in the booth: the panels and colour on the job card.', clicks: [L('My job cards', '/workshop/job-cards'), L('Vehicles', '/workshop/vehicles'), L('My profile', '/profile')], mustNot: [NO_USERS, NO_AUDIT, NO_IMPORTS] },
+  store: { firstView: 'The parts store is kept in QuickBooks in this edition: the Store Keeper reads the Job Cards and the vehicles in the workshop.', clicks: [L('Job Cards', '/workshop/job-cards'), L('Vehicles', '/workshop/vehicles'), L('My profile', '/profile')], mustNot: [NO_USERS, NO_STORE_OPS, NO_IMPORTS] },
+  accounts: { firstView: 'Ready to invoice: finished Job Cards with no QuickBooks invoice number yet. On each Job Card, the parts needed and the two QuickBooks numbers.', clicks: [L('Ready to invoice', '/workshop/ready-to-invoice'), L('Job Cards', '/workshop/job-cards'), L('My profile', '/profile')], mustNot: [NO_USERS, NO_SETTINGS, NO_MONEY_OPS] },
+  gate: { firstView: 'The gate: vehicles in the compound and vehicles released to leave.', clicks: [L('The gate', '/security'), L('Vehicles inside', '/security/vehicles-inside'), L('Vehicles', '/security/vehicles')], mustNot: [NO_USERS, NO_REFUNDS, NO_IMPORTS] },
+};
+
+const OPERATIONS_DIRECTOR_TOUR: { minute: string; as: string; show: string; href: string }[] = [
+  { minute: '0–1', as: 'chairman', show: 'The Chairman’s view: the whole workshop, read-only; nothing to approve or change. Finance and stock stay in QuickBooks Desktop.', href: '/dashboard' },
+  { minute: '1–2', as: 'gmd', show: 'The owner dashboard: vehicles in the workshop, jobs by stage, decisions waiting, vehicles due for service.', href: '/dashboard' },
+  { minute: '2–4', as: 'frontdesk', show: 'A fleet vehicle checked in this morning: the company and its contact, the vehicle’s history, the Job Card opened as a service.', href: '/workshop/customers' },
+  { minute: '4–6', as: 'tech.1', show: 'Only their jobs. Open one: the diagnosis and the parts the job needs, listed with quantities and no prices.', href: '/workshop/job-cards' },
+  { minute: '6–7', as: 'advisor', show: 'Assigning a technician, starting the work, and the quality check before a vehicle is ready.', href: '/workshop/job-cards' },
+  { minute: '7–8', as: 'gmd', show: 'Approvals in one place: closing a finished job and a cancellation.', href: '/approvals' },
+  { minute: '8–10', as: 'accounts', show: 'Ready to invoice: finished jobs without a QuickBooks invoice number. Open one: the parts needed, then the QuickBooks estimate and invoice numbers typed in. The Job Card number goes in the QuickBooks Memo.', href: '/workshop/ready-to-invoice' },
+  { minute: '10–11', as: 'frontdesk', show: 'The Service Tracker: who is due, who is overdue, the reminders already sent on WhatsApp or by email.', href: '/workshop/service-tracker' },
+  { minute: '11–12', as: 'gate', show: 'The gate: the released vehicle leaves against its gate pass; the vehicles still in the compound.', href: '/security' },
+  { minute: '12–13', as: 'customer.individual', show: 'The customer portal: her car’s job step by step, her appointments, the next service due. No amounts: the workshop sends estimates and invoices from QuickBooks.', href: '/customer-portal' },
+  { minute: '13–15', as: 'gmd', show: 'Control: every action in the audit trail, nothing deleted for good (the Recycle bin), each role only where it belongs; the money and stock pages answer Access denied.', href: '/audit-logs' },
+];
+
+
 /** The tour stop for a demo sign-in. */
 export const tourFor = (email: string): TourStop | undefined => TOUR[email.replace(`@${DEMO_DOMAIN}`, '')];
 
 /** The 15-minute order for the directors: who to sign in as, what to show, in that order. */
-export const DIRECTOR_TOUR: { minute: string; as: string; show: string; href: string }[] = [
+const FULL_DIRECTOR_TOUR: { minute: string; as: string; show: string; href: string }[] = [
   { minute: '0–1', as: 'chairman', show: 'The Chairman’s view: the whole business, read-only, with cost prices and profit; nothing to approve or change.', href: '/analytics' },
   { minute: '1–2', as: 'gmd', show: 'The owner dashboard: vehicles in the workshop, revenue invoiced against collected, what customers owe, stock value and low stock.', href: '/dashboard' },
   { minute: '2–4', as: 'frontdesk', show: 'A fleet vehicle checked in this morning: the company on 30-day credit, the vehicle’s history, the Job Card opened as a service.', href: '/workshop/customers' },
@@ -68,3 +105,7 @@ export const DIRECTOR_TOUR: { minute: string; as: string; show: string; href: st
   { minute: '13–14', as: 'customer.individual', show: 'The customer portal: the estimate waiting for approval, last month’s invoice and receipt, the next service due.', href: '/customer-portal' },
   { minute: '14–15', as: 'gmd', show: 'Control: every action in the audit trail, nothing deleted for good (the Recycle bin), each role only where it belongs.', href: '/audit-logs' },
 ];
+
+/** This edition's tour: the money and parts store stops only while they are switched on (lib/modules.ts). */
+export const TOUR: Record<string, TourStop> = financeOn() ? FULL_TOUR : OPERATIONS_TOUR;
+export const DIRECTOR_TOUR = financeOn() ? FULL_DIRECTOR_TOUR : OPERATIONS_DIRECTOR_TOUR;

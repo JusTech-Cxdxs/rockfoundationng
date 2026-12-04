@@ -2,6 +2,9 @@ import { test, expect } from '@playwright/test';
 import { as, open } from './helpers';
 import { db } from './db';
 import { CUSTOMER } from './people';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
+
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 /**
  * The fleet report: front desk downloads a company's report as a PDF; a

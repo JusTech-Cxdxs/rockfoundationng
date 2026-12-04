@@ -10,6 +10,7 @@
  * the Workshop, the customer's name for those with Customers. A VIN never
  * seen here is "not found" — never a hint about another organisation's vehicles.
  */
+import { financeOn } from '@/lib/modules';
 import { prisma } from '@ejo/database';
 import { allows, authorize, orgWhere, reachWhere, jobCardReach } from '@/lib/authz/server';
 import { requireUser } from '@/lib/actions/workshop';
@@ -68,7 +69,7 @@ export async function getVehiclePassport(raw: string): Promise<VehiclePassport |
     after: {
       jobCards: jobCards?.map((j) => ({ id: j.id, number: j.jobNumber, status: words(j.status), at: j.createdAt, branch: j.branch.name, summary: j.complaint })) ?? null,
       gateExits: gateExits?.map((x) => ({ id: x.id, number: x.exitNumber, at: x.exitedAt, branch: x.branch.name })) ?? null,
-      beforeEjo: beforeEjo?.map((j) => ({ id: j.id, number: j.jobNumber, kind: j.kind === 'SERVICE' ? 'Job card · service' : 'Job card', status: j.status === 'CANCELLED' ? 'Cancelled' : 'Closed', at: j.openedAt, completedAt: j.completedAt, mileage: j.mileage, summary: j.description ?? j.workDone, total: j.totalAmount === null ? null : Number(j.totalAmount) })) ?? null,
+      beforeEjo: beforeEjo?.map((j) => ({ id: j.id, number: j.jobNumber, kind: j.kind === 'SERVICE' ? 'Job card · service' : 'Job card', status: j.status === 'CANCELLED' ? 'Cancelled' : 'Closed', at: j.openedAt, completedAt: j.completedAt, mileage: j.mileage, summary: j.description ?? j.workDone, total: !financeOn() || j.totalAmount === null ? null : Number(j.totalAmount) })) ?? null,
     },
     may: { editVehicle: Boolean(vehicle) && canEdit, customers: canCustomers },
   };

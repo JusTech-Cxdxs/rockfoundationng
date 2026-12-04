@@ -19,6 +19,7 @@
  * and closed notices: the same words as each email.
  */
 import { whatsAppNumber, whatsAppShareUrlFor } from '@ejo/utils/whatsapp';
+import { financeInEdition } from '@ejo/utils/edition';
 
 /** ₦12,345.00 */
 export function nairaText(amount: number | string | { toString(): string } | null | undefined): string {
@@ -69,7 +70,8 @@ export function readyForCollectionMessage(o: {
   return [
     greeting(o.customerName, Boolean(o.organisation)),
     `Your ${vehicleText(o.vehicle)} is ready for collection (Job Card ${o.jobNumber}).`,
-    o.balance > 0 ? (o.onCredit ? `The invoice of ${nairaText(o.balance)} goes on your account, by your payment terms.` : `The balance to pay on collection is ${nairaText(o.balance)}.`) : 'Everything is paid.',
+    // Operations-only edition: no amount in a message (the invoice comes from QuickBooks).
+    !financeInEdition() ? null : o.balance > 0 ? (o.onCredit ? `The invoice of ${nairaText(o.balance)} goes on your account, by your payment terms.` : `The balance to pay on collection is ${nairaText(o.balance)}.`) : 'Everything is paid.',
     o.workshop.address ? `Collect it from ${o.workshop.address}.` : null,
     signOff(o.workshop),
   ].filter(Boolean).join('\n');
@@ -214,7 +216,7 @@ export function custodyReminderMessage(o: {
     o.kind === 'READY'
       ? `A reminder that your ${v} is ready for collection (Job Card ${o.jobNumber}).${o.collectBy ? ` Please collect it by ${dayText(o.collectBy)}; storage charges may apply after that date.` : ''}`
       : `Job Card ${o.jobNumber} for your ${v} was cancelled, and the vehicle is still with us. Please arrange to collect it as soon as you can.`,
-    o.kind === 'READY' ? 'Please make sure any balance is paid before collection, and bring a form of identification.' : 'If you need a different arrangement, reply to this message or call us.',
+    o.kind === 'READY' ? (financeInEdition() ? 'Please make sure any balance is paid before collection, and bring a form of identification.' : 'Please bring a form of identification when you come.') : 'If you need a different arrangement, reply to this message or call us.',
     signOff(o.workshop),
   ].join('\n');
 }

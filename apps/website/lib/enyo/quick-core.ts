@@ -61,6 +61,25 @@ export function quickAnswer(message: string, info: QuickInfo, now: Date = new Da
   return null;
 }
 
+// ── Finance off (operations-only edition) ───────────────────────────────
+
+/** A question about money: an estimate, invoice, price, bill, balance, payment, deposit, receipt or refund. */
+const MONEY_QUESTION = /₦|\b(estimates?|invoices?|quot(e|es|ation|ations)|prices?|pricing|cost(s|ing)?|bills?|billing|balance|owe|owing|pay|paying|paid|payments?|deposits?|receipts?|refunds?|charges?|naira|amount|how much (is|was|will|would|does|did|do|for))\b/i;
+/** Words about a job's progress: a question that mixes them in is left to the model, which can look the job up. */
+const PROGRESS_WORDS = /\b(ready|status|progress|collect(ion)?|pick (it|my car|my vehicle) up|done|finished|update|book(ing)?|appointment|JC-)\b/i;
+
+/**
+ * Finance off: the portal shows no estimate, invoice, price, balance or
+ * payment, so a plain question about one is answered from the records at
+ * once — the workshop sends them directly — without the model. Null when the
+ * message is not (only) about money. Pure: the caller decides the edition.
+ */
+export function financeOffAnswer(message: string, info: QuickInfo): string | null {
+  const text = message.trim();
+  if (!MONEY_QUESTION.test(text) || PROGRESS_WORDS.test(text)) return null;
+  return `Estimates, invoices and payments are not shown here. ${info.organisation} sends your estimate and your invoice to you directly, and your branch can answer any question about them:\n${contactText(info)}`;
+}
+
 /** What to say when the model cannot answer at all just now: the records if they help, else how to reach a person. */
 export function busyAnswer(message: string, info: QuickInfo, now: Date = new Date()): string {
   const quick = quickAnswer(message, info, now);

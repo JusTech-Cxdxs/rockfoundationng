@@ -10,6 +10,7 @@ import { creditLimitOf, isOnCredit } from '@/lib/credit-core';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { billingOf, jobCardTotals, ESTIMATE_TOTALS_SELECT, JOB_CARD_BILLING_SELECT } from '@/lib/estimate-billing';
 import { prepareCustomerAccessWhatsApp, sendCustomerAccessEmail, withdrawCustomerSetPasswordLinks, type CustomerWhatsAppResult } from '@/lib/customer-access';
+import { withoutMoney } from '@/lib/money-off';
 import {
   applyCrmFilters, cleanEmail, cleanName, cleanOptional, cleanPhone, cleanPrimaryAddress, customerMoney, diffChanges, isOpenJob, lagosMonthStart,
   lagosYearStart, monthlySpend, normaliseTags, paginate, profileGaps, sortCrmRows, type CrmJob, type CrmRow,
@@ -192,12 +193,12 @@ export async function getCrmHub(params: CrmHubParams = {}, opts: { all?: boolean
   const page = paginate(filtered, params.page);
 
   const [canManage, canRegister] = await Promise.all([allows('crm.manage'), allows('workshop.customer.manage')]);
-  return {
+  return withoutMoney({
     kpis, topSpenders, tags,
     rows: opts.all ? filtered : page.items, page: page.page, pages: page.pages, matching: page.total,
     scope: branchId ? { branchOnly: true as const, branchName: branch?.name ?? 'your branch' } : { branchOnly: false as const, branchName: null },
     canManage, canRegister: canRegister || canManage, isPlatformTeam: p.isSuperAdmin,
-  };
+  });
 }
 
 /** Customer picker for broadcasts and the CRM (search as you type). */
@@ -347,7 +348,7 @@ export async function getCustomer360(customerId: string) {
         ...(await owedOnInvoices(customer.id, now)),
       }
     : null;
-  return {
+  return withoutMoney({
     customer: {
       id: customer.id, fullName: customer.fullName, customerType: customer.customerType, email: customer.email, phone: customer.phone, altPhone: customer.altPhone,
       address: customer.address, tags: customer.tags ?? [], isActive: customer.isActive, notifyByEmail: customer.notifyByEmail, whatsappOptIn: customer.whatsappOptIn, whatsappOptInAt: customer.whatsappOptInAt, createdAt: customer.createdAt, updatedAt: customer.updatedAt,
@@ -370,7 +371,7 @@ export async function getCustomer360(customerId: string) {
     scope: branchId ? { branchOnly: true as const, branchName: branch?.name ?? 'your branch' } : { branchOnly: false as const, branchName: null },
     account,
     can: { manage: canManage, openJobs: canOpenJobs, broadcast: canBroadcast, credit: canCredit },
-  };
+  });
 }
 export type Customer360 = NonNullable<Awaited<ReturnType<typeof getCustomer360>>>;
 

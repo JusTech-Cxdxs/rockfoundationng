@@ -18,6 +18,7 @@ export const AREAS: { url: string; needs: PermissionKey[] }[] = [
   { url: '/branches', needs: ['admin.structure.manage'] },
   { url: '/audit-logs', needs: ['audit.view'] },
   { url: '/it', needs: ['audit.view'] },
+  { url: '/workshop/ready-to-invoice', needs: ['workshop.quickbooks_ref.manage'] },
   { url: '/recycle-bin', needs: ['admin.recycle_bin.manage'] },
   { url: '/data-exchange', needs: ['dataexchange.import.run', 'dataexchange.import.approve'] },
   { url: '/analytics', needs: ['analytics.business.view'] },

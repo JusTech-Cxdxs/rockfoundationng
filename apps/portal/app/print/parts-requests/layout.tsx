@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
-import { notFound } from 'next/navigation';
-import { moduleIsOn } from '@/lib/modules';
+import { guardModule } from '@/lib/authz/server';
 
-/** Printed parts requests (PRS): Store documents, not found where the Store is switched off. */
-export default function StoreDocument({ children }: { children: ReactNode }) {
-  if (!moduleIsOn('inventory')) notFound();
+/** Printed parts requests (PRS): Store documents, Access denied while the Store is switched off. */
+export default async function StoreDocument({ children }: { children: ReactNode }) {
+  await guardModule('inventory', '/print/parts-requests');
   return children;
 }

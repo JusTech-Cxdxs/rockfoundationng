@@ -2,6 +2,7 @@
 
 import { Suspense, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { financeInEdition } from '@ejo/utils/edition';
 import { useSearchParams } from 'next/navigation';
 import { customerAuthClient } from '@/lib/auth-customer-client';
 import { CustomerAuthShell } from '@/components/customer/CustomerAuthShell';
@@ -79,7 +80,7 @@ function CustomerLoginForm() {
   }
 
   return (
-    <CustomerAuthShell title="Welcome back" subtitle="Sign in to follow your vehicle’s service, estimates and payments.">
+    <CustomerAuthShell title="Welcome back" subtitle={financeInEdition() ? 'Sign in to follow your vehicle’s service, estimates and payments.' : 'Sign in to follow your vehicle’s service and repairs, step by step.'}>
       <form className="space-y-5" onSubmit={handleSubmit} noValidate data-testid="customer-sign-in-form">
         {arrival && !error && state === 'idle' ? <AuthNotice kind={arrival.kind}>{arrival.text}</AuthNotice> : null}
         <div>

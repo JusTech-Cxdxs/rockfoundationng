@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useTransition } from 'react';
 import Link from 'next/link';
+import { financeInEdition } from '@ejo/utils/edition';
 import { useRouter } from 'next/navigation';
 import { Icon } from './Icon';
 import { KeepCodes } from './ui';
@@ -85,7 +86,7 @@ export function NoticeList({ initial }: { initial: NoticeView[] }) {
         <div className="rounded-[var(--ejo-radius-lg)] border border-dashed border-[var(--ejo-border)] bg-[var(--ejo-surface)] px-6 py-10 text-center">
           <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--ejo-primary)]/10 text-[var(--ejo-primary)]"><Icon name="bell" size={22} /></span>
           <p className="mt-3 text-sm font-semibold text-[var(--ejo-text)]">{only === 'unread' ? 'You’re all caught up' : 'No notifications yet'}</p>
-          <p className="mt-1 text-sm text-[var(--ejo-text-muted)]">Estimates, payments and progress on your vehicle appear here.</p>
+          <p className="mt-1 text-sm text-[var(--ejo-text-muted)]">{financeInEdition() ? 'Estimates, payments and progress on your vehicle appear here.' : 'Progress on your vehicle and notices from your branch appear here.'}</p>
         </div>
       )}
     </div>

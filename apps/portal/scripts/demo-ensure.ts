@@ -15,6 +15,7 @@ import { prisma } from '@ejo/database';
 import { ensureDemoScheduling, loadWorkshopDemo } from '../lib/workshop/demo/load';
 import { REAL_ORG_SLUG } from '../lib/demo/organisation';
 import { releaseDueVehicles, runDemoPulse } from '../lib/demo/pulse';
+import { financeOn } from '../lib/modules';
 
 async function main() {
   if ((process.env.DEMO_LOAD ?? '').toLowerCase() === 'off') { console.log('Demo records: skipped (DEMO_LOAD=off).'); return; }
@@ -34,7 +35,9 @@ async function main() {
     }
     const started = Date.now();
     const w = await loadWorkshopDemo(org.id, new Date());
-    console.log(`Workshop demo loaded into ${w.branchName} in ${Math.round((Date.now() - started) / 1000)}s: ${Object.values(w.made).reduce((a, b) => a + b, 0)} records (${w.figures.jobCards} job cards, ${w.figures.invoices} invoices, ${w.figures.customers} customers).`);
+    // With finance off (operations only) the figures carry no invoices: the parts lists and the Ready to invoice list instead.
+    const detail = financeOn() ? `${w.figures.invoices} invoices` : `${w.figures.partsNeeded ?? 0} parts-needed lines, ${w.figures.readyToInvoice ?? 0} ready to invoice`;
+    console.log(`Workshop demo loaded into ${w.branchName} in ${Math.round((Date.now() - started) / 1000)}s: ${Object.values(w.made).reduce((a, b) => a + b, 0)} records (${w.figures.jobCards} job cards, ${detail}, ${w.figures.customers} customers).`);
   }
 }
 

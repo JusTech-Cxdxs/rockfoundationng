@@ -175,9 +175,10 @@ test('welcome email: a set-password link and what the portal is for — never a 
 
 test('permissions: who sees and who manages customers', () => {
   const who = (roleSlugs: string[]): Principal => ({ userId: 'me', isSuperAdmin: false, roleSlugs, branchId: 'b1', departmentId: null });
-  for (const r of ['front-desk', 'workshop-supervisor', 'accounts', 'owner']) assert.ok(decide(who([r]), 'crm.view').allowed, `${r} sees customers`);
+  for (const r of ['front-desk', 'workshop-supervisor', 'owner']) assert.ok(decide(who([r]), 'crm.view').allowed, `${r} sees customers`);
   for (const r of ['front-desk', 'owner']) assert.ok(decide(who([r]), 'crm.manage').allowed, `${r} manages customers`);
-  for (const r of ['technician', 'store-keeper', 'security']) assert.equal(decide(who([r]), 'crm.view').allowed, false, `${r} does not open the CRM`);
+  // Accounts (operations-only edition) works from the Job Cards and the Ready to invoice list, not the CRM.
+  for (const r of ['technician', 'store-keeper', 'security', 'accounts']) assert.equal(decide(who([r]), 'crm.view').allowed, false, `${r} does not open the CRM`);
   for (const r of ['workshop-supervisor', 'accounts']) assert.equal(decide(who([r]), 'crm.manage').allowed, false, `${r}: view only`);
   // Never across organisations.
   assert.equal(decide({ ...who(['owner']), orgBranchIds: ['b1'] }, 'crm.view', { branchId: 'other-org' }).allowed, false);

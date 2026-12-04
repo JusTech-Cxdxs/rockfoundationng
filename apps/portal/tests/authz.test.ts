@@ -5,6 +5,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { isOffPermission } from '../lib/edition';
 import {
   decide, scopeFor, effectiveRoles, isOptionalRole, isOwnerRole, PERMISSIONS, ROLE_GRANTS, ROLE_LABELS, ROLE_DESCRIPTIONS, PAGE_PERMISSIONS,
   CORE_ROLES, OPTIONAL_ROLES, OPTIONAL_ROLE_COVER, STORE_COST_PERMISSIONS, APPROVAL_PERMISSIONS, type Principal, type PermissionKey,
@@ -101,12 +102,16 @@ test('Store Keeper: parts, goods received and issuing parts in their branch; sel
   for (const k of ['store.cost.view', 'store.prs.approve_hod', 'workshop.payment.record', 'workshop.job_card.create', 'analytics.inventory.view'] as PermissionKey[]) no(s, k, { branchId: A });
 });
 
-test('Accounts: money and statements, no workshop decisions', () => {
+test('Accounts (operations-only edition): reads Job Cards and the parts they need, fills in the QuickBooks numbers; no customers, no exports, no workshop decisions', () => {
   const a = who(['accounts']);
-  for (const k of ['workshop.payment.record', 'workshop.refund.record', 'dataexchange.export.sensitive'] as PermissionKey[]) {
+  for (const k of ['workshop.quickbooks_ref.manage', 'workshop.parts_needed.view', 'workshop.job_card.view'] as PermissionKey[]) {
     yes(a, k, { branchId: A });
     no(a, k, { branchId: B });
   }
+  for (const k of ['crm.view', 'dataexchange.export.run', 'dataexchange.export.sensitive', 'workshop.parts_needed.edit'] as PermissionKey[]) no(a, k, { branchId: A });
+  // The money grants stay in the catalogue for when Money is switched back on; the edition refuses them now (lib/edition.ts).
+  yes(a, 'workshop.payment.record', { branchId: A });
+  assert.ok(isOffPermission('workshop.payment.record') && isOffPermission('money.statement.view') && isOffPermission('money.quickbooks.export'));
   for (const k of ['workshop.job_card.create', 'workshop.estimate.approve', 'workshop.estimate.final_approve', 'workshop.job.work', 'store.cost.view', 'store.parts.manage', 'security.view'] as PermissionKey[]) no(a, k, { branchId: A, assigneeIds: ['me'] });
   yes(a, 'workshop.job_card.view', { branchId: A });
 });
@@ -147,6 +152,8 @@ test('Optional roles: Front Desk covers the steps of exactly the roles that are 
     yes(fd, k, { branchId: A });
     no(fd, k, { branchId: B });
   }
+  // The QuickBooks numbers and Ready to invoice are Accounts' and the Owner's only: never covered by Front Desk.
+  no(fd, 'workshop.quickbooks_ref.manage', { branchId: A });
   // Everything on: no cover at all; the specialists do their own steps.
   const allOn = effectiveRoles(['front-desk'], [...OPTIONAL_ROLES]);
   assert.deepEqual(allOn.cover, {});

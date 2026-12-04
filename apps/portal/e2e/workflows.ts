@@ -6,6 +6,7 @@
  */
 import { expect, test, type Page, type Locator } from '@playwright/test';
 import { as, expectNoUrlError, open, waitOutcome } from './helpers';
+import { FINANCE_ON } from './edition';
 import { CUSTOMER, who, type Person } from './people';
 import { db } from './db';
 
@@ -285,12 +286,18 @@ export async function jobCardReadyForEstimate(page: Page, opts: { plate: string;
 
 /**
  * The whole estimate → approval → customer → deposit path (the seed switches a 70% deposit on), so a spec
+ * (in the operations-only edition: straight to Start the work)
  * about something later (cancellation, parts, procurement) starts from a Job
  * Card that is In Progress.
  */
 export async function jobCardInProgress(page: Page, opts: { plate: string; lines: Line[]; complaint?: string }): Promise<{ url: string; id: string; number: string }> {
   const url = await jobCardReadyForEstimate(page, opts);
   const id = url.split('/').pop()!;
+  if (!FINANCE_ON) {
+    // Operations-only edition: no estimate and no deposit; the technician starts the work.
+    await nextStep(page, 'Start the work', 'In Progress');
+    return { url, id, number: await jobNumber(page) };
+  }
   // Technician adds Store Part / External lines; supervisor adds priced lines.
   const techLines = opts.lines.filter((l) => l.type === 'STORE_PART' || l.type === 'EXTERNAL_PART' || l.type === 'EXTERNAL_JOB');
   const supLines = opts.lines.filter((l) => !techLines.includes(l));

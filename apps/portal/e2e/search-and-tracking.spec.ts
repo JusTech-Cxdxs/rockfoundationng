@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { as, uniq, open } from './helpers';
 import { db } from './db';
 import { who } from './people';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
 
 /**
  * Search and tracking: a record is found by the number the old system gave
@@ -11,6 +12,8 @@ import { who } from './people';
  * from before EJO out.
  */
 test.describe.configure({ mode: 'serial' });
+// Built on invoice history imported from the old system: Money's.
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 const T = uniq().replace(/[^A-Z0-9]/g, '').slice(-6);
 const STAMP = String(Date.now()).slice(-7);

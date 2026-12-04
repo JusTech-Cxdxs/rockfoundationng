@@ -15,6 +15,10 @@ import { Chip, Empty, Kpi, NoticeBox, Section, type Notice } from '@/components/
 import { RegisterCustomerForm } from '@/components/crm/RegisterCustomerForm';
 import { ExportAction } from '@/components/ExportAction';
 import { CareTabs } from '@/components/crm/CareTabs';
+import { financeOn } from '@/lib/modules';
+
+/** Operations-only edition: no spend or amount (finance is in QuickBooks). */
+const FINANCE_ON = financeOn();
 
 export const metadata = { title: 'Customers' };
 
@@ -56,7 +60,7 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
             <div className="min-w-0">
               <h1 className="text-2xl font-bold text-[var(--ejo-text)] sm:text-3xl">Customers</h1>
               <p className="mt-1 max-w-2xl text-sm text-[var(--ejo-text-muted)]">
-                Every customer with their vehicles, visits, spend, contacts and change history.
+                Every customer with their vehicles, visits{FINANCE_ON ? ', spend' : ''}, contacts and change history.
                 {hub.scope.branchOnly ? <> Visits and money show <span className="font-medium text-[var(--ejo-text)]">{hub.scope.branchName}</span> only.</> : null}
               </p>
             </div>
@@ -88,7 +92,7 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
         <Kpi icon="spark" label="New this month" value={k.newThisMonth} hint="Registered since the 1st" href={qs({ sort: 'recent', page: undefined })} delay={80} />
         <Kpi icon="key" label="Portal access" value={k.withPortal} hint={`${k.signedIn} have signed in`} href={qs({ portal: 'signed_in', page: undefined })} delay={120} />
         <Kpi icon="alert" label="Profile gaps" value={k.profileGaps} tone={k.profileGaps ? 'warning' : undefined} hint="Missing primary address or phone" href={qs({ gaps: 'yes', page: undefined })} delay={160} />
-        <Kpi icon="wallet" label="Spend this year" value={k.spendThisYear} format="naira" hint="Paid, net of refunds" href={qs({ sort: 'spend', page: undefined })} delay={200} />
+        {FINANCE_ON ? <Kpi icon="wallet" label="Spend this year" value={k.spendThisYear} format="naira" hint="Paid, net of refunds" href={qs({ sort: 'spend', page: undefined })} delay={200} /> : null}
       </div>
 
       <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
@@ -119,7 +123,7 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
               <select id="crm-type" name="type" defaultValue={sp.type ?? ''} className={field}><option value="">All types</option><option value="INDIVIDUAL">Individuals</option><option value="ORGANIZATION">Organisations</option></select>
             </div>
             <div><label className={labelCls} htmlFor="crm-sort">Sort by</label>
-              <select id="crm-sort" name="sort" defaultValue={sp.sort ?? 'recent'} className={field}><option value="recent">Newest first</option><option value="name">Name (A–Z)</option><option value="spend">Highest spend</option><option value="last_visit">Most recent visit</option></select>
+              <select id="crm-sort" name="sort" defaultValue={sp.sort ?? 'recent'} className={field}><option value="recent">Newest first</option><option value="name">Name (A–Z)</option>{FINANCE_ON ? <option value="spend">Highest spend</option> : null}<option value="last_visit">Most recent visit</option></select>
             </div>
             <div><label className={labelCls} htmlFor="crm-status">Portal access</label>
               <select id="crm-status" name="status" defaultValue={sp.status && ['active', 'off'].includes(sp.status) ? sp.status : ''} className={field}><option value="">On or off</option><option value="active">On (active)</option><option value="off">Switched off</option></select>
@@ -143,7 +147,7 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
               {filtered ? <Link href="/crm" className="px-1 py-2 text-sm text-[var(--ejo-text-muted)] hover:text-[var(--ejo-text)]">Clear</Link> : null}
             </div>
           </form>
-          <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-[var(--ejo-text-muted)]">Spend, visits and top spenders</span><HistoryToggle path="/crm" params={{ q: sp.q, type: sp.type, tag: sp.tag, open: sp.open, portal: sp.portal, gaps: sp.gaps, sort: sp.sort, ...Object.fromEntries(SOURCE_PARAMS.map((k) => [k, sp[k]])) }} include={sp.history !== 'exclude'} /></div>
+          <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-[var(--ejo-text-muted)]">{FINANCE_ON ? 'Spend, visits and top spenders' : 'Visits'}</span><HistoryToggle path="/crm" params={{ q: sp.q, type: sp.type, tag: sp.tag, open: sp.open, portal: sp.portal, gaps: sp.gaps, sort: sp.sort, ...Object.fromEntries(SOURCE_PARAMS.map((k) => [k, sp[k]])) }} include={sp.history !== 'exclude'} /></div>
           <SourceFilterBar action="/crm" original="Customer since" values={sp} keep={{ history: sp.history, q: sp.q, type: sp.type, tag: sp.tag, status: sp.status && ['active', 'off'].includes(sp.status) ? sp.status : undefined, open: sp.open, portal: sp.portal, gaps: sp.gaps, sort: sp.sort }} />
 
           <p className="text-sm text-[var(--ejo-text-muted)]">{hub.matching} {hub.matching === 1 ? 'customer' : 'customers'}{filtered ? ' match' : ''}{hub.pages > 1 ? ` · page ${hub.page} of ${hub.pages}` : ''}</p>
@@ -172,7 +176,7 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
                     </div>
                     <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-[var(--ejo-border)] pt-3 text-center">
                       <div><dt className="text-[10px] uppercase tracking-wide text-[var(--ejo-text-muted)]">Vehicles</dt><dd className="text-sm font-semibold text-[var(--ejo-text)]">{c.vehicles}</dd></div>
-                      <div><dt className="text-[10px] uppercase tracking-wide text-[var(--ejo-text-muted)]">Lifetime spend</dt><dd className="text-sm font-semibold text-[var(--ejo-text)]" title={naira(c.netPaid)}>{nairaShort(c.netPaid)}</dd></div>
+                      {FINANCE_ON ? <div><dt className="text-[10px] uppercase tracking-wide text-[var(--ejo-text-muted)]">Lifetime spend</dt><dd className="text-sm font-semibold text-[var(--ejo-text)]" title={naira(c.netPaid)}>{nairaShort(c.netPaid)}</dd></div> : <div><dt className="text-[10px] uppercase tracking-wide text-[var(--ejo-text-muted)]">Open jobs</dt><dd className="text-sm font-semibold text-[var(--ejo-text)]">{c.openJobs ?? 0}</dd></div>}
                       <div><dt className="text-[10px] uppercase tracking-wide text-[var(--ejo-text-muted)]">Last visit</dt><dd className="text-sm font-semibold text-[var(--ejo-text)]">{c.lastVisit ? formatDateOnly(c.lastVisit) : '—'}</dd></div>
                     </dl>
                   </li>
@@ -191,7 +195,7 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
         </div>
 
         <aside className="min-w-0 space-y-6">
-          <Section icon="star" title="Top spenders this year" subtitle="Paid, net of refunds">
+          {FINANCE_ON ? <Section icon="star" title="Top spenders this year" subtitle="Paid, net of refunds">
             {hub.topSpenders.length === 0 ? <p className="text-sm text-[var(--ejo-text-muted)]">No payments recorded this year yet.</p> : (
               <ol className="space-y-2">
                 {hub.topSpenders.map((t, i) => {
@@ -208,7 +212,7 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
                 })}
               </ol>
             )}
-          </Section>
+          </Section> : null}
           <Section icon="activity" title="At a glance">
             <ul className="space-y-2 text-sm">
               <li className="flex justify-between gap-2"><Link href={qs({ open: 'yes', page: undefined })} className="text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]">In the workshop now</Link><span className="font-semibold tabular-nums">{k.withOpenJobs}</span></li>

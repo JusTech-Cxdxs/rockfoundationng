@@ -8,9 +8,10 @@ import 'server-only';
  */
 import { prisma, Prisma } from '@ejo/database';
 import { logFailure } from '@/lib/log';
+import { financeOn } from '@/lib/modules';
 import { supportSettings } from '@/lib/support/server';
 import {
-  afterHours, benford, dailySeries, moneySeverity, naira, sameName, spike,
+  afterHours, benford, dailySeries, isMoneyFinding, moneySeverity, naira, sameName, spike,
   type Finding,
 } from './core';
 
@@ -181,7 +182,10 @@ export async function scanOrganisation(organisationId: string, windowDays = 7, d
   let created = 0;
   let updated = 0;
   const rules: Record<string, number> = {};
+  // Operations-only edition: no money check is recorded (finance is kept in QuickBooks).
+  const finance = financeOn();
   for (const f of findings) {
+    if (!finance && isMoneyFinding(f)) continue;
     rules[f.rule] = (rules[f.rule] ?? 0) + 1;
     const existing = await prisma.integrityAlert.findUnique({ where: { organisationId_fingerprint: { organisationId, fingerprint: f.fingerprint } }, select: { id: true } });
     if (existing) {

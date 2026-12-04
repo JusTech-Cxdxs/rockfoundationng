@@ -22,7 +22,7 @@ import { markupToMargin, marginToMarkup, actualMargin, actualMarkup, MARGIN_TOLE
 import { requireUser, currentUserIsMasterAdmin } from './workshop';
 import { branchInMyOrganisationOrSystem, getStoreBranchIdForMe } from '@/lib/workshop-core';
 import { writeAuditLog } from '@/lib/workshop-core';
-import { allows, authorize, branchWithinReach, canSeeRecord, refuse, seeBranch, seeJobCard, seePart } from '@/lib/authz/server';
+import { allows, authorize, branchWithinReach, canSeeRecord, refuse, seeBranch, seeJobCard, seePart, requireModuleOn } from '@/lib/authz/server';
 import { STORE_COST_PERMISSIONS, type PermissionKey } from '@/lib/authz/catalogue';
 import { sendEmail } from '@/lib/email';
 import { renderStaffGoodsReceiptRecordedEmail } from '@/lib/email-templates/staff-goods-receipt-recorded';
@@ -575,6 +575,7 @@ export async function deletePartFitment(fitmentId: string): Promise<void> {
 }
 
 export async function listPartFitments(partId: string) {
+  await requireModuleOn('inventory', 'listPartFitments');
   await requireUser();
   await seePart(partId, 'listPartFitments');
   return prisma.partFitment.findMany({ where: { partId }, orderBy: { createdAt: 'asc' } });
@@ -740,6 +741,7 @@ export async function listAllPartCategoriesForSelect(branchId: string): Promise<
 /** Unit cost from the most recent goods receipt that recorded one, or null
  * if the part has no cost on record (never zero). */
 export async function getLastKnownUnitCostForPart(partId: string): Promise<number | null> {
+  await requireModuleOn('inventory', 'getLastKnownUnitCostForPart');
   await requireUser();
   await seePart(partId, 'getLastKnownUnitCostForPart');
   const line = await prisma.goodsReceiptLine.findFirst({
@@ -1217,6 +1219,7 @@ export async function listParts(branchId: string, search?: string, take?: number
 }
 
 export async function getPart(id: string) {
+  await requireModuleOn('inventory', 'getPart');
   await requireUser();
   const part = await prisma.part.findUnique({
     where: { id },
@@ -1729,6 +1732,7 @@ async function seesCosts(branchId?: string): Promise<boolean> {
 
 /** Pricing Command Center summary, computed from currently open alerts. */
 export async function getPricingAlertSummary(branchId: string): Promise<PricingAlertSummary> {
+  await requireModuleOn('inventory', 'getPricingAlertSummary');
   await requireUser();
   branchId = await branchWithinReach(await costKey(), branchId);
   const openAlerts = await prisma.pricingAlert.findMany({
@@ -1781,6 +1785,7 @@ export async function getPricingAlertSummary(branchId: string): Promise<PricingA
 }
 
 export async function listPricingAlerts(branchId: string, filter?: { severity?: string; status?: string }) {
+  await requireModuleOn('inventory', 'listPricingAlerts');
   await requireUser();
   branchId = await branchWithinReach(await costKey(), branchId);
   return prisma.pricingAlert.findMany({
@@ -1905,6 +1910,7 @@ export async function syncPartPriceToTargetMargin(alertId: string): Promise<void
 }
 
 export async function listGoodsReceipts(branchId: string) {
+  await requireModuleOn('inventory', 'listGoodsReceipts');
   await requireUser();
   branchId = await branchWithinReach(await grnKey(), branchId);
   return prisma.goodsReceipt.findMany({
@@ -1929,6 +1935,7 @@ const SLIP_DESTINATION_SELECT = {
 } as const;
 
 export async function getGoodsReceipt(id: string) {
+  await requireModuleOn('inventory', 'getGoodsReceipt');
   await requireUser();
   const receipt = await prisma.goodsReceipt.findUnique({
     where: { id },
@@ -1981,6 +1988,7 @@ export async function getGoodsReceipt(id: string) {
 }
 
 export async function getGoodsReceiptAuditTrail(goodsReceiptId: string) {
+  await requireModuleOn('inventory', 'getGoodsReceiptAuditTrail');
   await requireUser();
   const owner = await prisma.goodsReceipt.findUnique({ where: { id: goodsReceiptId }, select: { branchId: true } });
   if (!owner) return [];
@@ -2000,6 +2008,7 @@ export async function getGoodsReceiptAuditTrail(goodsReceiptId: string) {
 
 /** Audit entries for a part (same shape as getGoodsReceiptAuditTrail()). */
 export async function getPartAuditTrail(partId: string) {
+  await requireModuleOn('inventory', 'getPartAuditTrail');
   await requireUser();
   await seePart(partId, 'getPartAuditTrail');
   const entries = await prisma.auditLog.findMany({

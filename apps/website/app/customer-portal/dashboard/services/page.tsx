@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { financeInEdition } from '@ejo/utils/edition';
 import { requireCustomer } from '@/lib/customer-portal/session';
 import { loadServices } from '@/lib/customer-portal/data';
 import { EmptyState, PageHero } from '@/components/customer/ui';
@@ -30,7 +31,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
 
   return (
     <div className="space-y-6">
-      <PageHero eyebrow="My services" icon="wrench" title="Every visit, every step" subtitle="Your repairs and services in one place. Open any of them to see its full timeline, estimate and payments." />
+      <PageHero eyebrow="My services" icon="wrench" title="Every visit, every step" subtitle={financeInEdition() ? 'Your repairs and services in one place. Open any of them to see its full timeline, estimate and payments.' : 'Your repairs and services in one place. Open any of them to see its full timeline and progress.'} />
 
       <nav aria-label="Filter services">
         {/* Two by two on a phone so every filter is in view; one row from tablet up. */}

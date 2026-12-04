@@ -1,7 +1,8 @@
 'use server';
 
+import { financeOn } from '@/lib/modules';
 import { prisma } from '@ejo/database';
-import { allows, authorize, seeJobCard } from '@/lib/authz/server';
+import { allows, authorize, seeJobCard, requireModuleOn } from '@/lib/authz/server';
 import { ensureInvoice, sendInvoiceEmail, INVOICEABLE_STATUSES, INVOICE_DOCUMENT_SELECT } from '@/lib/invoices';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { BILLING_SETTINGS_SELECT, ESTIMATE_TOTALS_SELECT } from '@/lib/estimate-billing';
@@ -33,6 +34,7 @@ export async function canIssueInvoices(branchId: string): Promise<boolean> {
  * invoice already issued is returned as it is.
  */
 export async function issueInvoice(jobCardId: string): Promise<{ id: string; invoiceNumber: string }> {
+  await requireModuleOn('money', 'issueInvoice');
   const jc = await prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { branchId: true, status: true, estimate: { select: { status: true } } } });
   if (!jc) throw new InvoiceActionError('Job Card not found.');
   await seeJobCard(jobCardId, 'issueInvoice');
@@ -47,6 +49,7 @@ export async function issueInvoice(jobCardId: string): Promise<{ id: string; inv
 
 /** Sends the invoice (with its PDF) to the customer again. */
 export async function emailInvoice(invoiceId: string): Promise<void> {
+  await requireModuleOn('money', 'emailInvoice');
   const inv = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: { id: true, invoiceNumber: true, branchId: true, jobCardId: true, customer: { select: { email: true } } } });
   if (!inv) throw new InvoiceActionError('Invoice not found.');
   await seeJobCard(inv.jobCardId, 'emailInvoice');
@@ -60,11 +63,14 @@ export async function emailInvoice(invoiceId: string): Promise<void> {
 export async function getJobCardInvoice(jobCardId: string) {
   await requireUser();
   await seeJobCard(jobCardId, 'getJobCardInvoice');
+  // Operations-only edition: amounts stay in QuickBooks and never leave the server.
+  if (!financeOn()) return null;
   return prisma.invoice.findUnique({ where: { jobCardId }, select: { id: true, invoiceNumber: true, issuedAt: true, total: true, dueDate: true } });
 }
 
 /** One invoice, everything its print page shows. Whoever can see its Job Card. */
 export async function getInvoice(invoiceId: string) {
+  await requireModuleOn('money', 'getInvoice');
   await requireUser();
   const inv = await prisma.invoice.findUnique({ where: { id: invoiceId }, select: INVOICE_DOCUMENT_SELECT });
   if (!inv) return null;
@@ -74,6 +80,7 @@ export async function getInvoice(invoiceId: string) {
 
 /** One payment's receipt: the payment, its Job Card and what was paid up to and including it. */
 export async function getReceipt(paymentId: string) {
+  await requireModuleOn('money', 'getReceipt');
   await requireUser();
   const p = await prisma.payment.findUnique({
     where: { id: paymentId },

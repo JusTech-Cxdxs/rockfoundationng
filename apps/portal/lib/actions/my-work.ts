@@ -7,6 +7,7 @@ import { requireUser } from './workshop';
 import { lagosYmd } from '@/lib/nigeria-calendar';
 import { fenceStaffHelp } from '@/lib/support/reach';
 import { isOffPermission } from '@/lib/edition';
+import { READY_TO_INVOICE_STATUSES } from '@/lib/job-card-ops-core';
 
 /**
  * The personal side of the dashboard: the jobs this person is working on,
@@ -147,6 +148,12 @@ export async function getMyNumbers(): Promise<MyNumber[]> {
   if (payments) {
     const recorded = await n(prisma.payment.count({ where: { recordedById: user.id, recordedAt: { gte: since }, jobCard: work } }));
     out.push({ label: 'Payments I recorded this month', value: recorded, hint: 'On Job Cards', icon: 'money' });
+  }
+  // Accounts and the Owner: finished work still without its QuickBooks invoice number (a count, never an amount).
+  if (await on('workshop.quickbooks_ref.manage')) {
+    const reach = await reachWhere('workshop.quickbooks_ref.manage');
+    const toInvoice = await n(prisma.jobCard.count({ where: { ...reach, status: { in: [...READY_TO_INVOICE_STATUSES] }, completedAt: { not: null }, OR: [{ quickbooksInvoiceNo: null }, { quickbooksInvoiceNo: '' }] } }));
+    out.push({ label: 'Ready to invoice', value: toInvoice, hint: 'Finished, no QuickBooks invoice number yet', href: '/workshop/ready-to-invoice', icon: 'receipt', tone: toInvoice ? 'warning' : 'neutral' });
   }
   if (gate) {
     const waiting = await n(prisma.jobCard.count({ where: { ...jobs, status: 'READY_FOR_COLLECTION' } }));

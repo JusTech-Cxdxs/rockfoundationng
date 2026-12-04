@@ -1,7 +1,7 @@
 'use server';
 
 import { prisma, JobCardStatus } from '@ejo/database';
-import { allows, authorizeOnJobCard, refuse } from '@/lib/authz/server';
+import { allows, authorizeOnJobCard, refuse, requireModuleOn } from '@/lib/authz/server';
 import { claimed, lockExisting } from '@/lib/integrity';
 import { writeAuditLog, getWorkshopOrgContext } from '@/lib/workshop-core';
 import { emailColleaguesLater } from '@/lib/workflow-notify';
@@ -78,6 +78,7 @@ function assertAwaitingAnswer(jc: WaitingJobCard): asserts jc is WaitingJobCard 
  * (or it is already paid); otherwise it waits for the deposit.
  */
 export async function recordCustomerApprovalByPhone(jobCardId: string, spokeWith: string, note?: string): Promise<{ workStarted: boolean }> {
+  await requireModuleOn('money', 'recordCustomerApprovalByPhone');
   // Recorded as the person who took the call — never by an assistant.
   await authorizeOnJobCard('workshop.job_card.view', jobCardId, 'recordCustomerApprovalByPhone');
   const jc = await waitingJobCard(jobCardId);
@@ -134,6 +135,7 @@ export type ApprovalLinkSent = { emailed: boolean; whatsAppUrl: string | null; e
  * is never stored or recorded in the audit trail.
  */
 export async function sendEstimateApprovalLink(jobCardId: string): Promise<ApprovalLinkSent> {
+  await requireModuleOn('money', 'sendEstimateApprovalLink');
   await authorizeOnJobCard('workshop.job_card.view', jobCardId, 'sendEstimateApprovalLink');
   const jc = await waitingJobCard(jobCardId);
   if (!jc) throw new CustomerApprovalError('Job Card not found.');
@@ -219,6 +221,7 @@ async function estimateWhatsApp(jc: WaitingJobCard, userId: string, a: { url: st
  * without either link.
  */
 export async function prepareEstimateWhatsApp(jobCardId: string): Promise<{ whatsAppUrl: string; expiresAt: Date }> {
+  await requireModuleOn('money', 'prepareEstimateWhatsApp');
   await authorizeOnJobCard('workshop.job_card.view', jobCardId, 'prepareEstimateWhatsApp');
   const jc = await waitingJobCard(jobCardId);
   if (!jc) throw new CustomerApprovalError('Job Card not found.');
@@ -244,6 +247,7 @@ export async function prepareEstimateWhatsApp(jobCardId: string): Promise<{ what
  * the earlier one. Audited without either link.
  */
 export async function sendEstimateOnWhatsAppNow(jobCardId: string): Promise<{ sent: boolean; message: string }> {
+  await requireModuleOn('money', 'sendEstimateOnWhatsAppNow');
   await authorizeOnJobCard('workshop.job_card.view', jobCardId, 'sendEstimateOnWhatsAppNow');
   const jc = await waitingJobCard(jobCardId);
   if (!jc) throw new CustomerApprovalError('Job Card not found.');

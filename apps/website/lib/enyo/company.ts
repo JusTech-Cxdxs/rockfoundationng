@@ -2,8 +2,13 @@
  * What Enyo may say about the organisation: only what the database and the
  * website's own configuration hold. Nothing is invented — a missing fact
  * (opening hours, prices) is reported as missing.
+ *
+ * Finance off (operations-only edition): nothing here speaks of estimates or
+ * payments in the portal; the workshop sends the estimate and the invoice to
+ * the customer directly.
  */
 import { prisma } from '@ejo/database';
+import { financeInEdition } from '@ejo/utils/edition';
 import { siteConfig } from '@/lib/site-config';
 import { WORKSHOP } from '@/lib/content/workshop';
 
@@ -69,12 +74,16 @@ export async function loadCompanyInfo(organisationId: string): Promise<CompanyIn
     websitePages: [{ title: 'Customer support', link: '/support' }, { title: 'Customer portal', link: '/customer-portal' }],
     howToBook: [
       'Call or email the workshop to book a service or repair; the team arranges the time with you.',
-      'Existing customers can follow their vehicles, estimates and payments in the customer portal.',
+      financeInEdition()
+        ? 'Existing customers can follow their vehicles, estimates and payments in the customer portal.'
+        : 'Existing customers can follow their vehicles and every step of a job in the customer portal.',
     ],
     customerPortal: '/customer-portal',
     notes: [
       ...(setting?.hours ? ['Closed on public holidays.'] : []),
-      'Prices are not published. Repairs are estimated after the vehicle is inspected.',
+      financeInEdition()
+        ? 'Prices are not published. Repairs are estimated after the vehicle is inspected.'
+        : 'Prices are not published and no amount is given here. After the vehicle is inspected, the workshop sends the estimate to the customer directly, and the invoice after the work; the branch answers any question about them.',
       'No staff list is published here. Never give out anyone\'s personal phone number, email or address.',
     ],
   };

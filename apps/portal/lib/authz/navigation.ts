@@ -50,7 +50,8 @@ export function hrefInView(p: Principal, href: string, view: BranchView): boolea
  * shown a door they cannot open.
  */
 export function navigationFor(p: Principal, view: BranchView = {}): NavItem[] {
-  const can = (k: PermissionKey) => decide(p, k).allowed;
+  // A permission of a switched-off module (lib/edition.ts) opens nothing, for anyone.
+  const can = (k: PermissionKey) => !isOffPermission(k) && decide(p, k).allowed;
   const out: NavItem[] = [];
   const hosted = (key: string, needs: PermissionKey[] | undefined) => moduleInView(p, key, needs ?? [], view);
   for (const m of platformModules) {
@@ -81,6 +82,8 @@ export function navigationFor(p: Principal, view: BranchView = {}): NavItem[] {
   if (can('dataexchange.import.run') || can('dataexchange.import.approve')) out.push({ key: 'data-exchange', name: 'Data Exchange', href: '/data-exchange', status: 'LIVE' });
   // Exports: everyone else who may export lists finds their files (Data Exchange shows them to its own people).
   else if (can('dataexchange.export.run')) out.push({ key: 'exports', name: 'Exports', href: '/data-exchange/exports', status: 'LIVE' });
+  // Operations-only edition: Accounts' list of finished Job Cards to invoice in QuickBooks.
+  if (can('workshop.quickbooks_ref.manage')) out.push({ key: 'ready-to-invoice', name: 'Ready to invoice', href: '/workshop/ready-to-invoice', status: 'LIVE' });
   // The IT control room: those who read the audit trail across the organisation (the Owner, the Chairman, the Administrator).
   if (p.isSuperAdmin || scopeFor(p, 'audit.view') === 'ALL') out.push({ key: 'it', name: 'IT control room', href: '/it', status: 'LIVE' });
   // The integrity watch: reviewers only.

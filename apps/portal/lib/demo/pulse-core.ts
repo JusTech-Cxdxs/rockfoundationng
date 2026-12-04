@@ -80,5 +80,46 @@ export const PULSE_TICKETS = [
   { subject: 'Is the workshop open on Saturday?', summary: 'Can I bring the truck on Saturday morning?', priority: 'LOW' },
 ] as const;
 
+/** With finance off (the operations-only edition), the requests that speak of an estimate or an invoice say something operational instead. */
+export const PULSE_TICKETS_OPERATIONS = [
+  PULSE_TICKETS[0],
+  { subject: 'Please call me before you replace any part', summary: 'The vehicle came in this morning. Please call me before any part is replaced.', priority: 'NORMAL' },
+  PULSE_TICKETS[2], PULSE_TICKETS[3],
+  { subject: 'Can I wait while you wash the car?', summary: 'Is there somewhere to wait while the car is washed?', priority: 'LOW' },
+  PULSE_TICKETS[5],
+] as const;
+export const pulseTickets = (finance: boolean): readonly { subject: string; summary: string; priority: string }[] => (finance ? PULSE_TICKETS : PULSE_TICKETS_OPERATIONS);
+
+/** The statuses an earlier pulse Job Card moves on from with finance off (one step a day). */
+export const PULSE_OPERATIONS_OPEN = ['CHECKED_IN', 'IN_PROGRESS', 'QUALITY_CHECK', 'COMPLETED', 'READY_FOR_COLLECTION'] as const;
+export type PulseOperationsStep = 'cancel' | 'start' | 'quality-check' | 'complete' | 'ready' | 'collect';
+/**
+ * With finance off, the one step an earlier pulse Job Card takes today: a
+ * check-in nobody started for a week is closed off; otherwise its technician
+ * accepts and starts the work (with the parts it needs), and on later days it
+ * goes to quality check, is completed, is ready for collection and is
+ * collected. Never a money step.
+ */
+export function pulseOperationsStep(j: { status: string; ageDays: number; technicianAssigned: boolean }): PulseOperationsStep | null {
+  switch (j.status) {
+    case 'CHECKED_IN': return j.ageDays >= PULSE_AGE_OUT_DAYS ? 'cancel' : j.technicianAssigned ? 'start' : null;
+    case 'IN_PROGRESS': return 'quality-check';
+    case 'QUALITY_CHECK': return 'complete';
+    case 'COMPLETED': return 'ready';
+    case 'READY_FOR_COLLECTION': return 'collect';
+    default: return null;
+  }
+}
+
+/** The highest number in a plain QuickBooks sequence ("EST-1042" → 1042) among `refs`, or `floor` when there is none above it. */
+export function highestQuickbooksNo(refs: readonly (string | null | undefined)[], prefix: string, floor: number): number {
+  let max = floor;
+  for (const ref of refs) {
+    const m = ref && ref.startsWith(`${prefix}-`) ? /^\d+$/.exec(ref.slice(prefix.length + 1)) : null;
+    if (m) max = Math.max(max, Number(m[0]));
+  }
+  return max;
+}
+
 export const PULSE_AI_ACK = 'Thank you for your message. A colleague in customer care will reply within the working day; your reference is on this message.';
 export const PULSE_AGENT_REPLY = 'Thank you for waiting. We have checked with the workshop and updated your request; please let us know if anything else is needed.';

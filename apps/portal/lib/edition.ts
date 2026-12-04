@@ -3,7 +3,8 @@ import { ROLE_GRANTS, type PermissionKey } from './authz/catalogue';
 
 /**
  * What the platform shows of the authorization catalogue while a module is
- * switched off (lib/modules.ts, the module switches). Permissions, roles and
+ * switched off (lib/modules.ts, the module switches: here Money and the
+ * parts Store). Permissions, roles and
  * grants stay in code; when their module is off they are left off the Roles,
  * Permissions and Users pages, the approvals lists and the access emails, and
  * refused on the server. Pure: safe in server and client code and in tests.
@@ -13,6 +14,13 @@ import { ROLE_GRANTS, type PermissionKey } from './authz/catalogue';
 const AREA_KEYS: { on: () => boolean; prefixes: string[]; keys: string[] }[] = [
   { on: () => moduleIsOn('inventory'), prefixes: ['store.'], keys: ['sourcing.request', 'analytics.inventory.view'] },
   { on: () => moduleIsOn('security'), prefixes: ['security.'], keys: [] },
+  // Money: estimates, invoices, payments, refunds, credit notes, statements,
+  // takings, the QuickBooks export and business analytics (revenue, cost, profit).
+  {
+    on: () => moduleIsOn('money'),
+    prefixes: ['money.'],
+    keys: ['workshop.estimate.edit', 'workshop.estimate.approve', 'workshop.estimate.final_approve', 'workshop.payment.record', 'workshop.refund.record', 'analytics.business.view', 'workshop.warranty.claims'],
+  },
 ];
 
 /** A permission that belongs to an area this edition switches off. */

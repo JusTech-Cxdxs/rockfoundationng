@@ -3,7 +3,10 @@
  * of Rock Foundation Automobile's Ota Workshop, the same every run, cut
  * at "now", with every stage present and every rule the portal enforces
  * holding inside it — so the demo never shows a thing EJO itself would
- * refuse.
+ * refuse. The money story is checked with finance on (the switch can be
+ * turned back on); the operations-only story (finance off, this edition)
+ * at the end: no amount anywhere, the parts each job needs and the
+ * QuickBooks numbers instead.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,12 +17,16 @@ import { OLD_ORGANISATION, PLANT_MAKE } from './leftovers';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { billingTotals, depositOf } from '@ejo/utils/billing';
-import { DEMO_DEPOSIT_FRACTION, DEMO_VAT_RATE, estimateTotals, planWorkshopDemo, type JobCardStatus } from '../lib/workshop/demo/plan';
+import { DEMO_DEPOSIT_FRACTION, DEMO_READY_TO_INVOICE, DEMO_VAT_RATE, estimateTotals, planWorkshopDemo as planDemo, readyToInvoice, type JobCardStatus } from '../lib/workshop/demo/plan';
+import { financeOn } from '../lib/modules';
+import { cleanPartNeed, cleanQuickbooksNo } from '../lib/job-card-ops-core';
 import { COMPANIES, JOB_LINES, MODELS } from '../lib/workshop/demo/catalogue';
 import { DEMO_CUSTOMERS, DEMO_STAFF, isDemoEmail } from '../lib/demo/people';
 import { REWORK_FROM_STATUSES } from '../lib/job-card-status-rules';
 
 const NOW = new Date('2026-11-03T09:30:00Z');
+/** The money story (finance on): kept so the switch can be turned back on. */
+const planWorkshopDemo = (at: Date) => planDemo(at, { finance: true });
 const plan = planWorkshopDemo(NOW);
 const ROOT = join(__dirname, '..', '..', '..', '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -271,4 +278,110 @@ test('the parts store and customer care in the demo: 80 parts priced above cost,
   assert.ok(Object.keys(x.complaints).length >= 1, 'complaints among the support tickets');
   const text = JSON.stringify(x);
   for (const gone of ['Isuzu', 'warranty', 'Leadway']) assert.ok(!text.includes(gone), `nothing of ${gone}`);
+});
+
+// ── The operations-only edition (finance off): no money, the parts lists and the QuickBooks numbers ──
+const ops = planDemo(NOW, { finance: false });
+const FINISHED = ['COMPLETED', 'READY_FOR_COLLECTION', 'CLOSED', 'CHECKED_OUT'];
+
+test('the plan follows the edition switch: finance off in this edition, so the default plan is the operations-only one', () => {
+  assert.equal(planDemo(NOW).finance, financeOn());
+  assert.equal(ops.finance, false);
+  assert.equal(JSON.stringify(planDemo(NOW, { finance: false }).figures), JSON.stringify(ops.figures), 'the same every run');
+});
+
+test('operations only: no estimate, invoice, payment, refund, credit terms or amount anywhere; the figures carry no money', () => {
+  for (const when of [NOW, new Date('2026-11-09T06:40:00Z'), new Date('2026-11-07T14:00:00Z'), new Date('2026-11-18T19:30:00Z'), new Date('2026-12-03T09:30:00Z')]) {
+    const p = planDemo(when, { finance: false });
+    for (const j of p.jobCards) {
+      assert.equal(j.estimate, null, `${j.key}: no estimate`);
+      assert.equal(j.invoice, null, `${j.key}: no invoice`);
+      assert.deepEqual(j.payments, [], `${j.key}: no payment`);
+      assert.equal(j.refund, null, `${j.key}: no refund`);
+      assert.ok(!j.audit.some((a) => /^(estimate|invoice|payment|refund)\./.test(a.action)), `${j.key}: no money in the trail`);
+      assert.ok(!j.audit.some((a) => a.metadata && ('amount' in a.metadata || 'total' in a.metadata)), `${j.key}: no amount in the trail`);
+      assert.notEqual(j.status, 'AWAITING_CUSTOMER_APPROVAL', `${j.key}: nothing waits for an estimate approval`);
+    }
+    assert.ok(p.customers.every((c) => c.credit === null), 'no credit terms (a limit is an amount)');
+    assert.ok(!p.imports.some((i) => i.totals || i.entity === 'invoices') && !p.exports.some((e) => e.kind === 'invoices'), 'no invoices import or export');
+    for (const k of ['receipts', 'invoicesOwing', 'invoicesOverdue', 'discounts', 'approvedByLink', 'approvedInPortal', 'approvedByPhone', 'approvedByDeposit']) assert.ok(!(k in p.figures), `no ${k} figure`);
+    assert.equal(p.figures.invoices, 0);
+  }
+  const text = JSON.stringify(ops);
+  assert.doesNotMatch(text, /₦|naira/i, 'no amount in any text');
+  for (const gone of ['Isuzu', 'warranty', 'Leadway']) assert.ok(!text.includes(gone), `nothing of ${gone}`);
+  const x = planWorkshopExtras(ops, { owner: 'owner@x', frontdesk: 'fd@x', store: 'store@x', accounts: 'acc@x' });
+  assert.deepEqual([x.parts.length, x.receipts.length, x.counterSales.length, x.stockCounts.length, x.creditNotes.length], [0, 0, 0, 0, 0], 'no parts store, sales or credit notes');
+  for (const k of ['parts', 'counterSales', 'stockCounts', 'creditNotes', 'lowStock', 'stockValue']) assert.ok(!(k in x.figures), `no store figure ${k}`);
+  assert.ok(x.appointments.length >= 3 && x.ratings.some((r) => r.respondedAt) && x.followUps.length >= 3, 'bookings, ratings and the callback list stay');
+});
+
+test('operations only: every other stage today, the work started without an estimate step, cancellations with nothing to refund, car washes with no price', () => {
+  for (const when of [NOW, new Date('2026-11-09T06:40:00Z'), new Date('2026-11-07T14:00:00Z'), new Date('2026-11-18T19:30:00Z')]) {
+    const p = planDemo(when, { finance: false });
+    for (const st of STATUSES.filter((x) => x !== 'AWAITING_CUSTOMER_APPROVAL')) assert.ok(p.jobCards.some((j) => j.status === st), `${when.toISOString()}: a job card at ${st}`);
+    assert.ok(p.figures.serviceDueSoon! >= 1 && p.figures.serviceOverdue! >= 1, `${when.toISOString()}: the Service Tracker has vehicles due and overdue`);
+    assert.ok(p.jobCards.some((j) => j.comebackOfKey) && p.jobCards.some((j) => j.rework) && p.jobCards.some((j) => j.jobType === 'CAR_WASH'), 'a comeback, rework and car washes');
+  }
+  const order = ['CHECKED_IN', 'IN_PROGRESS', 'AWAITING_PARTS', 'QUALITY_CHECK', 'COMPLETED', 'READY_FOR_COLLECTION', 'CLOSED', 'CHECKED_OUT'];
+  for (const j of ops.jobCards) {
+    if (j.jobType === 'CAR_WASH') {
+      assert.ok(j.workStartedAt?.getTime() === j.openedAt.getTime() && j.approvalStatus === 'APPROVED', `${j.key}: a car wash starts at check-in`);
+      assert.ok(!j.close && !j.guarantee && !j.quickbooks?.estimateNo, `${j.key}: no close request, guarantee or estimate`);
+      continue;
+    }
+    if (j.cancellation) { assert.ok(j.status === 'CANCELLED' || j.cancellation.status === 'PENDING', `${j.key}: a cancellation is not collected through checkout (it would show as ready to invoice)`); assert.ok(!j.completedAt); continue; }
+    if (order.indexOf(j.status) >= order.indexOf('IN_PROGRESS')) {
+      assert.ok(j.workStartedAt && j.technicianAcceptance === 'ACCEPTED' && j.approvalStatus === 'APPROVED', `${j.key}: started by the supervisor or technician once accepted`);
+      assert.ok(j.quickbooks?.estimateNo && j.quickbooks.estimateAt! <= j.workStartedAt, `${j.key}: the QuickBooks estimate number before the work`);
+    }
+    if (FINISHED.includes(j.status)) assert.ok(j.completedAt && j.completedAt >= j.workStartedAt!, `${j.key} completedAt`);
+    if (['CLOSED', 'CHECKED_OUT'].includes(j.status)) assert.ok(j.close?.status === 'APPROVED' && j.closedAt && j.closedAt >= j.readyForCollectionAt!, `${j.key}: closed through an approved request, never waiting for payment`);
+    if (j.status === 'CHECKED_OUT') assert.ok(j.checkedOutAt && j.gateExit && j.guarantee !== undefined);
+  }
+  assert.ok(ops.jobCards.some((j) => j.status === 'CANCELLED' && j.cancellation?.status === 'APPROVED' && !j.refund));
+  // The stories the sign-ins show: the individual's brake job inspected and waiting for her go-ahead; the fleet's job cards open today.
+  assert.ok(ops.jobCards.some((j) => j.customerKey === 'customer.individual' && j.status === 'CHECKED_IN' && j.technicianAcceptance === 'ACCEPTED' && j.partsNeeded.length));
+  assert.ok(ops.jobCards.some((j) => j.customerKey === 'customer.fleet' && ['CHECKED_IN', 'IN_PROGRESS'].includes(j.status)));
+});
+
+test('operations only: the parts each job needs on most open and recent jobs, by its technician or supervisor, valid as the portal takes them, dated in the timeline', () => {
+  const open = ops.jobCards.filter((j) => ['IN_PROGRESS', 'AWAITING_PARTS', 'QUALITY_CHECK', 'COMPLETED', 'READY_FOR_COLLECTION'].includes(j.status) && j.jobType !== 'CAR_WASH');
+  assert.ok(open.filter((j) => j.partsNeeded.length).length >= open.length * 0.75, `most open jobs list their parts: ${open.filter((j) => j.partsNeeded.length).length} of ${open.length}`);
+  const recent = ops.jobCards.filter((j) => j.checkedOutAt && j.jobType !== 'CAR_WASH' && j.openedAt > new Date(NOW.getTime() - 30 * 86_400_000));
+  assert.ok(recent.filter((j) => j.partsNeeded.length).length >= recent.length * 0.6, 'most recent finished jobs too');
+  assert.ok(ops.jobCards.filter((j) => j.jobType === 'CAR_WASH').every((j) => !j.partsNeeded.length), 'a car wash needs no parts');
+  const keys = new Set<string>();
+  for (const j of ops.jobCards) for (const pn of j.partsNeeded) {
+    assert.ok([j.technicianKey, j.supervisorKey].includes(pn.byKey), `${j.key}: listed by the job's technician or supervisor`);
+    assert.deepEqual(cleanPartNeed({ name: pn.name, quantity: pn.quantity, note: pn.note ?? '' }), { name: pn.name, quantity: pn.quantity, note: pn.note }, `${pn.name}: as the portal would store it`);
+    assert.ok(pn.at >= j.openedAt && pn.at <= NOW && (!j.workStartedAt || pn.at <= j.workStartedAt), `${j.key}: listed at the inspection`);
+    assert.ok(!keys.has(pn.key)); keys.add(pn.key);
+  }
+  assert.ok(ops.jobCards.some((j) => j.partsNeeded.some((pn) => pn.note === 'genuine Toyota')) && ops.jobCards.some((j) => j.partsNeeded.some((pn) => /litres/.test(pn.name) && pn.quantity > 1)), 'realistic lines');
+  assert.equal(ops.figures.partsNeeded, ops.jobCards.reduce((n, j) => n + j.partsNeeded.length, 0));
+});
+
+test('operations only: QuickBooks numbers on finished jobs, plain sequences in the order entered; a handful recently finished still on the Ready to invoice list', () => {
+  for (const when of [NOW, new Date('2026-11-09T06:40:00Z'), new Date('2026-11-18T19:30:00Z'), new Date('2026-12-03T09:30:00Z')]) {
+    const p = planDemo(when, { finance: false });
+    const ready = p.jobCards.filter(readyToInvoice);
+    assert.ok(ready.length >= 4 && ready.length <= 6, `${when.toISOString()}: ${ready.length} ready to invoice`);
+    assert.ok(ready.every((j) => j.quickbooks?.estimateNo && j.jobType !== 'CAR_WASH'), 'each with its QuickBooks estimate number');
+    const finishedLongAgo = p.jobCards.filter((j) => ['CLOSED', 'CHECKED_OUT'].includes(j.status) && j.completedAt && j.jobType !== 'CAR_WASH' && !ready.includes(j));
+    assert.ok(finishedLongAgo.length >= 20 && finishedLongAgo.every((j) => j.quickbooks?.estimateNo && j.quickbooks.invoiceNo), 'most closed and checked-out jobs have both numbers');
+    assert.equal(p.figures.readyToInvoice, ready.length);
+    // Nothing unfinished is invoiced; numbers valid as the portal takes them, unique, and in the order entered.
+    for (const j of p.jobCards) {
+      if (j.quickbooks?.invoiceNo) assert.ok(FINISHED.includes(j.status) && j.completedAt && j.quickbooks.invoiceAt! >= j.completedAt && j.quickbooks.invoiceAt! <= when, `${j.key}: invoiced after the work`);
+      if (j.quickbooks) { assert.ok(j.quickbooks.at <= when); assert.equal(DEMO_STAFF.find((s) => s.email === j.quickbooks!.byKey)?.role, 'accounts'); }
+      for (const no of [j.quickbooks?.estimateNo, j.quickbooks?.invoiceNo]) if (no) assert.equal(cleanQuickbooksNo(no), no);
+    }
+    for (const [field, at, prefix] of [['estimateNo', 'estimateAt', 'EST-'], ['invoiceNo', 'invoiceAt', 'INV-']] as const) {
+      const rows = p.jobCards.filter((j) => j.quickbooks?.[field]).sort((a, b) => a.quickbooks![at]!.getTime() - b.quickbooks![at]!.getTime()).map((j) => j.quickbooks![field]!);
+      assert.equal(new Set(rows).size, rows.length, `${prefix} numbers unique`);
+      rows.forEach((no, i) => assert.equal(no, `${prefix}${Number(rows[0]!.slice(4)) + i}`, `${prefix} in sequence`));
+    }
+  }
+  assert.equal(DEMO_READY_TO_INVOICE, 5);
 });

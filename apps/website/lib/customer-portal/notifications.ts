@@ -1,6 +1,7 @@
 import { prisma } from '@ejo/database';
+import { financeInEdition } from '@ejo/utils/edition';
 import { loadBroadcasts, loadServices, type ServiceItem } from './data';
-import { DAY_MS, naira } from './format';
+import { DAY_MS, mentionsAmount, naira } from './format';
 import type { Tone } from './status';
 
 /**
@@ -10,7 +11,13 @@ import type { Tone } from './status';
  * except which items the customer has read (CustomerNotificationRead,
  * contract 5): keys `bc:<broadcastId>` and `<kind>:<recordId>:<event>`
  * with kind jc | pay.
+ *
+ * Finance off (operations-only edition): no estimate, payment or refund
+ * notices, the wording of the rest says nothing about balances or refunds,
+ * and an announcement whose title or text mentions an amount of money is
+ * left out of the feed (and the bell) altogether.
  */
+
 
 export type NoticeItem = {
   key: string;
@@ -30,8 +37,9 @@ export const NOTICE_UNREAD_WINDOW_DAYS = 60;
 export const NOTICE_FEED_DAYS = 365;
 const FEED_LIMIT = 80;
 
-function servicesEvents(items: ServiceItem[]): Omit<NoticeItem, 'read'>[] {
+function servicesEvents(items: ServiceItem[], finance: boolean): Omit<NoticeItem, 'read'>[] {
   const out: Omit<NoticeItem, 'read'>[] = [];
+  if (!finance) return operationsEvents(items);
   for (const i of items) {
     const name = `${i.isServiceJobCard ? 'Service' : 'Job Card'} ${i.number}`;
     const car = i.vehicle.plate ? `${i.vehicle.label} (${i.vehicle.plate})` : i.vehicle.label;
@@ -56,6 +64,26 @@ function servicesEvents(items: ServiceItem[]): Omit<NoticeItem, 'read'>[] {
   return out;
 }
 
+/** The Job Card events with finance off: progress only, nothing about estimates, balances, payments or refunds. */
+function operationsEvents(items: ServiceItem[]): Omit<NoticeItem, 'read'>[] {
+  const out: Omit<NoticeItem, 'read'>[] = [];
+  for (const i of items) {
+    const name = `${i.isServiceJobCard ? 'Service' : 'Job Card'} ${i.number}`;
+    const car = i.vehicle.plate ? `${i.vehicle.label} (${i.vehicle.plate})` : i.vehicle.label;
+    const add = (event: string, at: Date | null, title: string, body: string, icon: string, tone: Tone) => {
+      if (at) out.push({ key: `jc:${i.id}:${event}`, title, body, at, href: i.href, icon, tone });
+    };
+    add('created', i.createdAt, `${name} opened`, `Your ${car} is checked in. We’ll keep you posted at every step.`, 'wrench', 'info');
+    add('started', i.workStartedAt, `Work started on ${i.number}`, `Our technicians are working on your ${car}.`, 'wrench', 'progress');
+    add('completed', i.completedAt, `Work completed on ${i.number}`, 'All done — we’re getting it ready for you.', 'checkCircle', 'success');
+    add('ready', i.readyAt, `${i.vehicle.label} is ready for collection`, `${name} is ready. Come and pick it up whenever suits you.`, 'parking', 'success');
+    add('closed', i.closedAt, `${name} signed off`, 'Everything is signed off.', 'checkCircle', 'success');
+    add('collected', i.collectedAt, `${i.vehicle.label} collected`, `Thank you for choosing us! ${name} is complete.`, 'thumb', 'neutral');
+    add('cancelled', i.cancelledAt, `${name} was cancelled`, 'This visit was cancelled. Your branch will contact you about anything still open.', 'ban', 'danger');
+  }
+  return out;
+}
+
 /** The whole feed, newest first, with read state. */
 export async function loadNotices(customer: { id: string; organisationId: string }): Promise<NoticeItem[]> {
   const now = Date.now();
@@ -63,8 +91,11 @@ export async function loadNotices(customer: { id: string; organisationId: string
     loadServices(customer.id),
     loadBroadcasts(customer.id, customer.organisationId),
   ]);
-  const events: Omit<NoticeItem, 'read'>[] = servicesEvents(items);
+  const finance = financeInEdition();
+  const events: Omit<NoticeItem, 'read'>[] = servicesEvents(items, finance);
   for (const b of broadcasts) {
+    // Finance off: an announcement that quotes an amount is not shown at all.
+    if (!finance && (mentionsAmount(b.title) || mentionsAmount(b.message))) continue;
     events.push({ key: `bc:${b.id}`, title: b.title, body: b.message, at: b.startsAt, href: '/customer-portal/dashboard/notifications', icon: 'megaphone', tone: b.category === 'URGENT' || b.category === 'SECURITY_ALERT' ? 'danger' : b.category === 'IMPORTANT' ? 'attention' : 'info' });
   }
   const recent = events

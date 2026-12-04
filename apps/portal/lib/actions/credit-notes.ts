@@ -1,5 +1,6 @@
 'use server';
 
+import { financeOn } from '@/lib/modules';
 import { prisma, type Prisma } from '@ejo/database';
 import { allows, authorize, getPrincipal, orgWhere, reachWhere, NOT_AVAILABLE } from '@/lib/authz/server';
 import { requireUser, listEligibleManagersForBranch } from './workshop';
@@ -159,6 +160,8 @@ export async function listCreditNotes(show: 'pending' | 'all' = 'all'): Promise<
 /** One invoice's credit notes, for the Job Card page (anyone who may see the Job Card's money). */
 export async function getInvoiceCreditNotes(invoiceId: string): Promise<{ rows: CreditNoteRow[]; available: number; canRequest: boolean; canApprove: boolean } | null> {
   await requireUser();
+  // Operations-only edition: amounts stay in QuickBooks and never leave the server.
+  if (!financeOn()) return null;
   const inv = await invoiceForCredit(invoiceId);
   if (!inv) return null;
   const [canRequest, canApprove] = await Promise.all([allows('money.credit_note.request', { branchId: inv.branchId }), allows('money.credit_note.approve', { branchId: inv.branchId })]);

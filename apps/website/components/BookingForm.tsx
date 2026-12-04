@@ -6,7 +6,7 @@ import { bookVisitAction, type BookingState } from '@/app/book/actions';
 const field = 'w-full rounded-xl border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3.5 py-3 text-base text-[var(--ejo-text)]';
 const label = 'mb-1.5 block text-sm font-medium text-[var(--ejo-text)]';
 
-type Day = { day: string; when: string; left: number };
+type Day = { day: string; when: string; left: number; slots?: string[] };
 
 /** The booking form: a day with a place left, a time, and who and what is coming. A signed-in customer chooses one of their vehicles. */
 export function BookingForm({ jobType, days, slots, signedIn, vehicles }: { jobType: string; days: Day[]; slots: string[]; signedIn: { name: string } | null; vehicles: { id: string; label: string }[] }) {
@@ -17,6 +17,8 @@ export function BookingForm({ jobType, days, slots, signedIn, vehicles }: { jobT
   const [allDays, setAllDays] = useState(false);
   const FIRST_DAYS = 14;
   const shownDays = allDays ? days : days.slice(0, FIRST_DAYS);
+  // Only the times still open on the chosen day (a time too soon today is not offered).
+  const daySlots = days.find((d) => d.day === day)?.slots ?? slots;
   if (state?.ok && state.number) {
     return (
       <div role="status" data-testid="booking-done" className="rounded-2xl border border-[var(--ejo-success)]/30 bg-[var(--ejo-success)]/10 p-6">
@@ -48,7 +50,7 @@ export function BookingForm({ jobType, days, slots, signedIn, vehicles }: { jobT
         ) : null}
       </fieldset>
       <label className="block"><span className={label}>Time</span>
-        <select name="slot" required className={field} defaultValue={slots[0]}>{slots.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+        <select key={day} name="slot" required className={field} defaultValue={daySlots[0]}>{daySlots.map((s) => <option key={s} value={s}>{s}</option>)}</select>
       </label>
       {signedIn ? (
         <p className="text-sm text-[var(--ejo-text-muted)]">Booking as {signedIn.name}. We will use the phone and email on your account.</p>

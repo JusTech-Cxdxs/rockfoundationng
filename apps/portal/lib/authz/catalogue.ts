@@ -19,6 +19,8 @@
  * Settings; while one is off its holders get nothing from it and Front Desk
  * covers its steps (OPTIONAL_ROLE_COVER), with the Owner able to do anything.
  */
+import { financeOn } from '../modules';
+
 export type Scope = 'ALL' | 'BRANCH' | 'DEPARTMENT' | 'ASSIGNED' | 'OWN';
 const RANK: Record<Scope, number> = { OWN: 1, ASSIGNED: 2, DEPARTMENT: 3, BRANCH: 4, ALL: 5 };
 
@@ -49,12 +51,15 @@ export const PERMISSIONS = {
   'workshop.estimate.approve': { module: 'Workshop', label: 'Check and approve estimates before the Owner, as the job’s supervisor' },
   'workshop.estimate.final_approve': { module: 'Workshop', label: 'Give final approval to estimates and discounts above the limit (Owner)' },
   'workshop.close.approve': { module: 'Workshop', label: 'Approve closing and cancelling jobs (Owner)' },
-  'workshop.customer.notify': { module: 'Workshop', label: 'Send customers their estimates, updates and reminders (front desk)' },
+  'workshop.customer.notify': { module: 'Workshop', label: 'Send customers their updates and reminders (front desk)' },
   'workshop.technician.assign': { module: 'Workshop', label: 'Assign technicians to jobs' },
   'workshop.inspection.perform': { module: 'Workshop', label: 'Carry out vehicle inspections' },
   'workshop.estimate.edit': { module: 'Workshop', label: 'Prepare and submit estimates' },
   'workshop.job.work': { module: 'Workshop', label: 'Accept and carry out work' },
   'workshop.close.request': { module: 'Workshop', label: 'Ask for a job to be closed or cancelled' },
+  'workshop.parts_needed.edit': { module: 'Workshop', label: 'List the parts a job needs (name, quantity and a note; no prices)' },
+  'workshop.parts_needed.view': { module: 'Workshop', label: 'See the parts each job needs' },
+  'workshop.quickbooks_ref.manage': { module: 'Workshop', label: 'See and fill in the QuickBooks estimate and invoice numbers on Job Cards, and the Ready to invoice list' },
   'store.prs.approve_hod': { module: 'Workshop', label: 'Parts requests: first approval, before the store' },
   'workshop.payment.record': { module: 'Money', label: 'Record payments and issue receipts' },
   'workshop.refund.record': { module: 'Money', label: 'Record refunds' },
@@ -128,7 +133,7 @@ export const ROLE_GRANTS: Record<string, Partial<Record<PermissionKey, Scope>>> 
     'workshop.view': A, 'workshop.job_card.view': A, 'crm.view': A, 'store.view': A, 'store.cost.view': A, 'security.view': A,
     'workshop.appointment.view': A, 'analytics.business.view': A, 'analytics.inventory.view': A,
     'money.statement.view': A, 'money.takings.view': A, 'money.fleet_report.view': A, 'workshop.warranty.report': A, 'audit.view': A,
-    'schedule.view': A,
+    'schedule.view': A, 'workshop.parts_needed.view': A,
   },
   // The Administrator: staff accounts, departments, business details and
   // settings, announcements, the audit trail and the recycle bin. No money,
@@ -157,11 +162,13 @@ export const ROLE_GRANTS: Record<string, Partial<Record<PermissionKey, Scope>>> 
     ...VIEW_WORKSHOP, 'store.view': B, 'crm.view': B, 'workshop.appointment.view': B,
     'workshop.job.supervise': B, 'workshop.technician.assign': B, 'workshop.estimate.edit': B, 'workshop.estimate.approve': B,
     'workshop.inspection.perform': B, 'workshop.job.work': B, 'workshop.close.request': B, 'sourcing.request': B, 'store.prs.approve_hod': B, 'schedule.view': OWN,
+    'workshop.parts_needed.edit': B,
   },
   // Technician: their own jobs only.
   technician: {
     'workshop.view': B, 'workshop.job_card.view': MINE, 'store.view': B,
     'workshop.job.work': MINE, 'workshop.estimate.edit': MINE, 'workshop.inspection.perform': MINE, 'sourcing.request': MINE, 'schedule.view': OWN,
+    'workshop.parts_needed.edit': MINE,
   },
   // Store Keeper: parts, stock, goods received, issuing parts to jobs and counter sales. Selling prices, not costs.
   'store-keeper': {
@@ -169,11 +176,16 @@ export const ROLE_GRANTS: Record<string, Partial<Record<PermissionKey, Scope>>> 
     'store.counter.sell': B, 'store.stock.count': B,
     'dataexchange.export.run': B, 'schedule.view': OWN,
   },
-  // Accounts: payments, refunds, statements and the QuickBooks export.
+  // Accounts. In this operations-only edition finance lives in QuickBooks
+  // Desktop: Accounts reads the Job Cards and the parts each job needs, fills
+  // in the QuickBooks estimate and invoice numbers, and works the Ready to
+  // invoice list. Nothing else. The money grants below belong to the Money
+  // module (switched off in lib/modules.ts): they do nothing until it is
+  // switched back on.
   accounts: {
-    ...VIEW_WORKSHOP, 'store.view': B, 'crm.view': B,
-    'workshop.payment.record': B, 'workshop.refund.record': B, 'money.credit_note.request': B, 'money.statement.view': B, 'workshop.warranty.claims': B,
-    'money.quickbooks.export': B, 'money.fleet_report.view': B, 'money.takings.view': B, 'dataexchange.export.run': B, 'dataexchange.export.sensitive': B, 'schedule.view': OWN,
+    ...VIEW_WORKSHOP, 'workshop.parts_needed.view': B, 'workshop.quickbooks_ref.manage': B, 'schedule.view': OWN,
+    'workshop.payment.record': B, 'workshop.refund.record': B, 'money.credit_note.request': B, 'money.statement.view': B,
+    'money.quickbooks.export': B, 'money.fleet_report.view': B, 'money.takings.view': B,
   },
   // Security: the gate.
   security: { 'security.view': B, 'security.gate.operate': B, 'schedule.view': OWN },
@@ -185,10 +197,10 @@ export const ROLE_GRANTS: Record<string, Partial<Record<PermissionKey, Scope>>> 
  * anyway).
  */
 export const OPTIONAL_ROLE_COVER: Record<OptionalRole, Partial<Record<PermissionKey, Scope>>> = {
-  'workshop-supervisor': { 'workshop.job.supervise': B, 'workshop.technician.assign': B, 'workshop.estimate.approve': B, 'workshop.inspection.perform': B, 'sourcing.request': B },
-  technician: { 'workshop.job.work': B, 'workshop.inspection.perform': B, 'sourcing.request': B },
+  'workshop-supervisor': { 'workshop.job.supervise': B, 'workshop.technician.assign': B, 'workshop.estimate.approve': B, 'workshop.inspection.perform': B, 'sourcing.request': B, 'workshop.parts_needed.edit': B },
+  technician: { 'workshop.job.work': B, 'workshop.inspection.perform': B, 'sourcing.request': B, 'workshop.parts_needed.edit': B },
   'store-keeper': { 'store.matching': B, 'store.parts.manage': B, 'store.grn.record': B, 'store.prs.release': B, 'store.stock.count': B },
-  accounts: { 'workshop.refund.record': B, 'dataexchange.export.sensitive': B, 'workshop.warranty.claims': B },
+  accounts: { 'workshop.refund.record': B }, // The QuickBooks numbers and Ready to invoice stay with the Owner (Accounts and the Owner only).
   security: { 'security.view': B, 'security.gate.operate': B },
 };
 
@@ -298,7 +310,7 @@ export function nameWithRole(name: string, slugs: string[], opts: { isSuperAdmin
  * What each role is for, in plain words — shown on the Roles page so an
  * administrator understands a role before giving it to someone.
  */
-export const ROLE_DESCRIPTIONS: Record<string, string> = {
+const FULL_ROLE_DESCRIPTIONS: Record<string, string> = {
   owner: 'The Owner / GMD. Sees and approves everything: estimates (when set), discounts above the limit, cancellations, credit, release on credit and stock adjustments. The only role that sees cost prices, margins and profit. Always on.',
   chairman: 'Chairman. Sees the whole business, read-only: dashboards and analytics, money and what customers owe, the workshop, the store with its cost prices and profit, the warranty report and the audit trail. Approves and changes nothing. Always available; only the Owner gives it.',
   administrator: 'Administrator. Runs the office side: staff accounts, departments, business details and settings, announcements, the audit trail and the recycle bin. No money, no cost prices and no approvals; roles and permissions stay with the Owner. Always available; only the Owner gives it.',
@@ -309,6 +321,25 @@ export const ROLE_DESCRIPTIONS: Record<string, string> = {
   accounts: 'Accounts (optional). Records payments and refunds, follows credit and statements, and exports to QuickBooks.',
   security: 'Security (optional). Runs the gate: vehicles in and out of the compound and gate passes.',
 };
+
+/**
+ * The same roles in the operations-only edition (Money and the parts store
+ * switched off, lib/modules.ts): finance and stock live in QuickBooks Desktop.
+ */
+const OPERATIONS_ROLE_DESCRIPTIONS: Record<string, string> = {
+  owner: 'The Owner / GMD. Sees and decides everything in the workshop: approves closing and cancelling jobs, manages staff, roles and settings, and fills in the QuickBooks numbers on Job Cards. Finance and stock are kept in QuickBooks. Always on.',
+  chairman: 'Chairman. Sees the whole business, read-only: dashboards, the workshop, customers, the gate, the parts each job needs, the warranty report and the audit trail. Approves and changes nothing. Always available; give it only to the Chairman.',
+  administrator: 'Administrator. Runs the office side: staff accounts, departments, business details and settings, announcements, the audit trail and the recycle bin. No approvals; roles and permissions stay with the Owner. Always available; give it only to the Administrator.',
+  'front-desk': 'Front Desk / Customer Care. Receives vehicles and customers, opens Job Cards, keeps the customer informed by WhatsApp and email, hands vehicles back, and handles appointments, complaints and follow-ups. Always on, and covers the steps of any optional role that is off.',
+  'workshop-supervisor': 'Workshop Supervisor / Service Advisor (optional). Assigns technicians, inspects vehicles, lists the parts a job needs, starts the work and does the quality check before a vehicle is ready.',
+  technician: 'Technician (optional). Sees and works only on the jobs assigned to them: inspects, records the work and lists the parts the job needs (no prices).',
+  'store-keeper': 'Store Keeper (optional). The parts store is kept in QuickBooks in this edition: this role can read the Job Cards and the vehicles in the workshop, nothing more. Leave it off until the store is switched on.',
+  accounts: 'Accounts (optional). Reads the Job Cards and the parts each job needs, writes the estimate and the invoice in QuickBooks, fills in their QuickBooks numbers on the Job Card, and works the Ready to invoice list. No money is kept in EJO.',
+  security: 'Security (optional). Runs the gate: vehicles in and out of the compound and gate passes.',
+};
+
+/** What each role is for, in this edition's words (Roles, Permissions and Staff pages). */
+export const ROLE_DESCRIPTIONS: Record<string, string> = financeOn() ? FULL_ROLE_DESCRIPTIONS : OPERATIONS_ROLE_DESCRIPTIONS;
 
 /** Permissions that DECIDE something (approve, authorise, release, pay) —
  * listed separately on the Roles page and used for the Approvals menu. */

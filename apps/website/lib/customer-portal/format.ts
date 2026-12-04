@@ -15,6 +15,13 @@ export function nairaShort(value: number): string {
   return `₦${Math.round(value)}`;
 }
 
+/** Money written in a piece of text: ₦12,500 · NGN 4,000 · N5,000 · 5,000 naira (finance off: such text is not shown). */
+const AMOUNT_WORDS = /₦|\bNGN\b|\bnaira\b/i;
+const AMOUNT_N = /\bN\s?\d{1,3}(?:,\d{3})+|\bN\d{3,}/;
+export function mentionsAmount(text: string | null | undefined): boolean {
+  return Boolean(text && (AMOUNT_WORDS.test(text) || AMOUNT_N.test(text)));
+}
+
 export const num = (v: unknown): number => {
   const n = Number(v ?? 0);
   return Number.isFinite(n) ? n : 0;

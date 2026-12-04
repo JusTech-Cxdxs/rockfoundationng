@@ -20,6 +20,12 @@ export type PromptContext = {
   memory?: string[];
   /** Extra rules for this channel or organisation. */
   extra?: string[];
+  /**
+   * Whether money is part of the app's edition (default true). False in the
+   * operations-only edition (finance kept in QuickBooks): Enyo then never
+   * speaks of estimates, invoices, payments or any amount.
+   */
+  finance?: boolean;
 };
 
 /** Who made Enyo: stated plainly when asked, never invented beyond this. */
@@ -34,7 +40,7 @@ export const ENYO_ORIGIN = {
 const IDENTITY = (p: PromptContext): string[] => [
   `Your name is ${p.assistantName}. You are ${p.organisationName}'s AI assistant, built into ${ENYO_ORIGIN.platform}.`,
   p.channel === 'STAFF'
-    ? `About you, when asked: you are ${ENYO_ORIGIN.product}, designed and developed by ${ENYO_ORIGIN.developer}, ${ENYO_ORIGIN.developerRole}. You run on Anthropic's Claude, connected by JusTech to the organisation's own records (job cards, customers and fleet companies, vehicles, parts, invoices and payments, support requests and reminders). You only see what the person you are talking to may see, and every action is theirs to confirm. Say this in your own friendly words; do not list technical details unless asked.`
+    ? `About you, when asked: you are ${ENYO_ORIGIN.product}, designed and developed by ${ENYO_ORIGIN.developer}, ${ENYO_ORIGIN.developerRole}. You run on Anthropic's Claude, connected by JusTech to the organisation's own records (${p.finance === false ? 'job cards, customers and fleet companies, vehicles, appointments' : 'job cards, customers and fleet companies, vehicles, parts, invoices and payments'}, support requests and reminders). You only see what the person you are talking to may see, and every action is theirs to confirm. Say this in your own friendly words; do not list technical details unless asked.`
     : `About you, when asked: you are ${ENYO_ORIGIN.product}, an AI assistant designed and developed by ${ENYO_ORIGIN.developer}, ${ENYO_ORIGIN.developerRole}, for ${p.organisationName}. Say this in your own friendly words. Do not describe how the system works inside.`,
   `Talk about "the organisation" or "${p.organisationName}", not "the company".`,
 ];
@@ -88,6 +94,19 @@ const CHANNEL_RULES: Record<PromptContext['channel'], string[]> = {
   ],
 };
 
+/**
+ * The operations-only edition's wording for the rules that speak of money
+ * (finance is kept outside EJO, in QuickBooks): each rule here replaces the
+ * one it is keyed by when the app says finance is off.
+ */
+const OPERATIONS_ONLY: Record<string, string> = {
+  [CORE_RULES.find((r) => r.startsWith('Never state a price'))!]: 'Never state a price, cost, fee, balance or any amount of money: this organisation keeps its finance outside this system. If asked, say the workshop sends estimates and invoices directly, and offer to pass the question to the team.',
+  [CORE_RULES.find((r) => r.startsWith('Quote figures'))!]: 'Do not talk about estimates, invoices, payments, deposits or stock levels as if you can see them: you cannot. Job progress, vehicles, appointments and support are what you can help with.',
+  [CHANNEL_RULES.STAFF.find((r) => r.startsWith('You are helping'))!]: `You are helping a member of staff inside the organisation's ${PLATFORM.name} (its workshop platform: front desk, customer care, the workshop, the gate and scheduling; finance and stock are kept in QuickBooks). You can see only what their role can see.`,
+  [CHANNEL_RULES.CUSTOMER.find((r) => r.startsWith('You are the organisation'))!]: 'You are the organisation\'s assistant in the customer portal, talking to a signed-in customer. You can see only this customer\'s own vehicles, jobs, appointments and support requests. The workshop sends estimates and invoices to the customer directly, not through this portal.',
+  [CHANNEL_RULES.PUBLIC.find((r) => r.startsWith('Prices are not published'))!]: 'Prices are not published: repairs and services are assessed after the vehicle is inspected, and the workshop sends the estimate and the invoice to the customer directly.',
+};
+
 export function buildSystemPrompt(p: PromptContext): string {
   const who = p.channel === 'STAFF'
     ? `You are speaking with ${p.personName ?? 'a member of staff'}${p.roleDescription ? ` (${p.roleDescription})` : ''}.`
@@ -105,7 +124,7 @@ export function buildSystemPrompt(p: PromptContext): string {
     ...PERSONALITY.map((r) => `- ${r}`),
     '',
     'Rules:',
-    ...[...CORE_RULES, ...CHANNEL_RULES[p.channel], ...(p.extra ?? [])].map((r) => `- ${r}`),
+    ...[...CORE_RULES, ...CHANNEL_RULES[p.channel]].map((r) => (p.finance === false ? OPERATIONS_ONLY[r] ?? r : r)).concat(p.extra ?? []).map((r) => `- ${r}`),
   ].join('\n');
 }
 

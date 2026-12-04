@@ -9,7 +9,7 @@
  * itself is made by the download route.
  */
 import { prisma } from '@ejo/database';
-import { allows, authorize, getPrincipal, myOrganisationId } from '@/lib/authz/server';
+import { allows, authorize, getPrincipal, myOrganisationId, requireModuleOn } from '@/lib/authz/server';
 import { lagosToday } from '@/lib/data-exchange/dates';
 import { checkPeriod, isDocumentKind, partsOf, type DocumentKind } from '@/lib/exports/documents';
 import { countDocuments } from '@/lib/exports/documents-server';
@@ -33,6 +33,7 @@ async function documentBranchOf(organisationId: string, branchId: string) {
 }
 
 export async function getDocumentBranches(): Promise<{ branches: { id: string; name: string }[]; today: string }> {
+  await requireModuleOn('money', 'getDocumentBranches');
   const { organisationId } = await documentsDesk('/data-exchange/documents');
   const all = await prisma.branch.findMany({ where: { type: 'WORKSHOP', businessUnit: { organisationId } }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
   const branches: { id: string; name: string }[] = [];
@@ -44,6 +45,7 @@ export type DocumentsFound = { ok: true; kind: DocumentKind; branchId: string; b
 
 /** How many documents the period holds, and in how many zips. */
 export async function findDocuments(input: { kind: string; branchId: string; from: string; to: string }): Promise<DocumentsFound> {
+  await requireModuleOn('money', 'findDocuments');
   const { organisationId } = await documentsDesk('/data-exchange/documents');
   if (!isDocumentKind(input.kind)) return { ok: false, error: 'Choose the kind of document.' };
   const period = checkPeriod(input.from, input.to, lagosToday());

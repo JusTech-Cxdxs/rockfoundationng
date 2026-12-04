@@ -1,4 +1,5 @@
 import { guardPage } from '@/lib/authz/server';
+import { financeOn } from '@/lib/modules';
 import { BackLink, PageHeader, SectionCard } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
@@ -24,14 +25,17 @@ export default async function MoneySettingsPage({ searchParams }: { searchParams
   const sp = await searchParams;
   const s = await getMoneySettings();
   if (!s) return null;
+  // Operations-only edition: estimates and prices are kept in QuickBooks; only the guarantee stays here.
+  const finance = financeOn();
   return (
     <div className="mx-auto max-w-4xl p-4 sm:p-8">
       <BackLink href="/settings" label="Settings" className="mb-4" />
-      <PageHeader icon="receipt" title="Estimates, car wash and warranty" description="When you give an estimate its final approval, the car wash price list, and the guarantee on the workshop’s work." />
+      <PageHeader icon="receipt" title={finance ? 'Estimates, car wash and warranty' : 'Workshop guarantee'} description={finance ? 'When you give an estimate its final approval, the car wash price list, and the guarantee on the workshop’s work.' : 'The guarantee on the workshop’s work, per kind of job.'} />
       {sp.error ? <div className="mb-4"><FormFeedbackBanner kind="error" message={sp.error} /></div> : null}
       {sp.status && SAVED[sp.status] ? <div className="mb-4"><FormFeedbackBanner kind="success" message={SAVED[sp.status]!} /></div> : null}
 
       <div className="space-y-6">
+        {finance ? (<>
         <SectionCard icon="check-circle" title="Estimate approval" description="Front desk prepares the estimate and the supervisor checks it. That check is enough unless you must decide.">
           <form action={saveEstimateApprovalForm} className="space-y-4" data-testid="estimate-approval-form">
             <label className="flex items-start gap-3">
@@ -63,8 +67,9 @@ export default async function MoneySettingsPage({ searchParams }: { searchParams
             <SubmitButton label="Save car wash prices" pendingLabel="Saving…" className={save} />
           </form>
         </SectionCard>
+        </>) : null}
 
-        <SectionCard icon="shield" title="Workshop guarantee" description="How long the workshop guarantees its own work, per kind of job, whichever comes first. It is fixed on the Job Card when the vehicle is checked out and printed on the invoice. A vehicle back within it is a comeback, put right under warranty.">
+        <SectionCard icon="shield" title="Workshop guarantee" description={`How long the workshop guarantees its own work, per kind of job, whichever comes first. It is fixed on the Job Card when the vehicle is checked out${finance ? ' and printed on the invoice' : ''}. A vehicle back within it is a comeback, put right under warranty.`}>
           <form action={saveWarrantyTermsForm} className="space-y-3" data-testid="warranty-terms-form">
             <div className="hidden grid-cols-[1fr_8rem_8rem] gap-3 text-xs font-medium text-[var(--ejo-text-muted)] sm:grid"><span>Job type</span><span>Days</span><span>Kilometres</span></div>
             {WARRANTY_JOB_TYPES.map((k) => (

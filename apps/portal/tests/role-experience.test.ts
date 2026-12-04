@@ -7,6 +7,9 @@ import assert from 'node:assert/strict';
 import { decide, ROLE_GRANTS, ROLE_DESCRIPTIONS, ROLE_LABELS, APPROVAL_PERMISSIONS, STORE_COST_PERMISSIONS, PERMISSIONS, type Principal } from '../lib/authz/catalogue';
 import { navigationFor } from '../lib/authz/navigation';
 import { approvalArea, isApproval } from '../lib/approvals';
+import { moduleIsOn } from '../lib/modules';
+
+const STORE_ON = moduleIsOn('inventory');
 
 const who = (roleSlugs: string[], extra: Partial<Principal> = {}): Principal => ({ userId: 'me', isSuperAdmin: false, roleSlugs, branchId: 'a', departmentId: null, ...extra });
 const keys = (roles: string[]) => navigationFor(who(roles)).map((i) => i.key);
@@ -29,11 +32,16 @@ test('the Gate is in the menu for Security (and the Owner), nobody else', () => 
 });
 
 test('the menu follows the role: workshop, customers and the parts store for those who use them', () => {
-  assert.ok(keys(['front-desk']).includes('workshop') && keys(['front-desk']).includes('crm') && keys(['front-desk']).includes('inventory'));
+  assert.ok(keys(['front-desk']).includes('workshop') && keys(['front-desk']).includes('crm'));
+  // The parts store is in the menu only while Inventory is in the edition; in operations only (stock in QuickBooks) nobody sees it.
+  assert.equal(keys(['front-desk']).includes('inventory'), STORE_ON);
   assert.ok(keys(['technician']).includes('workshop') && !keys(['technician']).includes('crm'), 'a technician works on jobs, not customer records');
-  assert.ok(keys(['store-keeper']).includes('inventory'));
+  assert.equal(keys(['store-keeper']).includes('inventory'), STORE_ON);
+  if (!STORE_ON) for (const role of Object.keys(ROLE_GRANTS)) assert.ok(!keys([role]).includes('inventory'), `${role}: no parts store`);
   assert.ok(!keys(['security']).includes('workshop') && !keys(['security']).includes('inventory'));
-  assert.ok(keys(['owner']).includes('analytics') && !keys(['accounts']).includes('analytics'), 'profit analytics: the Owner only');
+  // Profit analytics: the Owner only, and only while Money is in the edition (in operations only the figures live in QuickBooks).
+  assert.equal(keys(['owner']).includes('analytics'), moduleIsOn('money'), 'profit analytics: the Owner, with Money');
+  assert.ok(!keys(['accounts']).includes('analytics'), 'profit analytics: never Accounts');
   for (const k of ['users', 'roles', 'settings', 'audit-logs']) {
     assert.ok(keys(['owner']).includes(k), `owner: ${k}`);
     for (const role of ['front-desk', 'technician', 'store-keeper', 'accounts', 'security', 'workshop-supervisor']) assert.ok(!keys([role]).includes(k), `${role}: ${k}`);
@@ -41,7 +49,9 @@ test('the menu follows the role: workshop, customers and the parts store for tho
 });
 
 test('Approvals is in the menu for people who decide things, not for the workshop floor', () => {
-  for (const role of ['owner', 'workshop-supervisor', 'store-keeper']) assert.ok(keys([role]).includes('approvals'), `${role}: Approvals`);
+  for (const role of ['owner', 'workshop-supervisor']) assert.ok(keys([role]).includes('approvals'), `${role}: Approvals`);
+  // The store keeper decides on parts requests: only while the store is in the edition.
+  assert.equal(keys(['store-keeper']).includes('approvals'), STORE_ON, 'store-keeper: Approvals with the store only');
   for (const role of ['technician', 'front-desk', 'security', 'accounts']) assert.ok(!keys([role]).includes('approvals'), `${role}: no Approvals`);
   assert.ok(navigationFor(who([], { isSuperAdmin: true })).some((i) => i.key === 'approvals'), 'the platform team');
 });

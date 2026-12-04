@@ -1,0 +1,309 @@
+import { test, expect, type Page } from '@playwright/test';
+import { as, open, uniq, waitOutcome } from './helpers';
+import { PORTAL_CUSTOMER, who } from './people';
+import { openJobCard, supervisorApproves, assignTechnician, technicianAccepts, nextStep, expectStatus, jobNumber, jcForm, statusPanel } from './workflows';
+import { websiteUp, customerSignedIn, portal } from './customer';
+import { FINANCE_ON, STORE_ON } from './edition';
+import { db, freshVehicle } from './db';
+
+/**
+ * The operations-only edition (packages/utils/src/edition.ts): finance and
+ * stock are kept in QuickBooks Desktop, so EJO holds no amount and no stock.
+ *
+ *  - Every money and stock page, printout and download is refused on the
+ *    server for every role (the Owner included): a pasted link lands on
+ *    "Access denied".
+ *  - No amount (₦) on the pages people use every day.
+ *  - The Job Card's links to QuickBooks: the parts needed (technician), the
+ *    QuickBooks estimate and invoice numbers and the Ready to invoice list
+ *    (Accounts and the Owner only).
+ *  - The customer portal shows progress, never an amount.
+ */
+test.skip(FINANCE_ON || STORE_ON, 'Only for the operations-only edition (money and inventory switched off)');
+
+const X = 'e2e-not-a-real-id';
+
+/** Every money and stock address, typed in. */
+const MONEY_PAGES = [
+  '/money/statements', `/money/statements/${X}`, '/money/credit-notes', '/money/quickbooks', `/money/quickbooks/exports/${X}`,
+  '/settings/quickbooks', '/analytics', '/analytics/workflows', '/workshop/refunds',
+  `/print/invoices/${X}`, `/print/receipts/${X}`, `/print/refunds/${X}`, `/print/job-cards/${X}/estimate`,
+];
+const STOCK_PAGES = [
+  '/inventory', '/inventory/parts', `/inventory/parts/${X}`, '/inventory/part-types', '/inventory/stock-counts', '/inventory/stock-counts/new',
+  '/inventory/goods-receipts', '/inventory/goods-receipts/new', '/inventory/pricing', '/inventory/suppliers', '/inventory/reports',
+  '/inventory/analytics', '/inventory/estimate-matching', '/inventory/counter-sales', '/inventory/counter-sales/new',
+  '/workshop/parts-requests', `/workshop/parts-requests/${X}`, `/print/parts-requests/${X}`, '/warranty/claims',
+];
+/** Downloads: refused (never a file). */
+const MONEY_DOWNLOADS = [
+  `/api/credit-notes/${X}/pdf`, `/api/customers/${X}/statement`, `/api/customers/${X}/fleet-report`, `/api/counter-sales/${X}/pdf`,
+  '/api/quickbooks/connect', `/api/quickbooks/exports/${X}/file.iif`,
+];
+
+const ROLES = ['front-desk', 'workshop-supervisor', 'technician', 'store-keeper', 'security', 'accounts', 'owner'] as const;
+
+async function expectDenied(page: Page, url: string, role: string) {
+  await page.goto(url);
+  await expect(page, `${role}: ${url}`).toHaveURL(/\/access-denied/);
+  await expect(page.getByRole('heading', { level: 1, name: 'Access denied' }), `${role}: ${url}`).toBeVisible();
+}
+
+const AMOUNT = /₦\s?\d|NGN\s?\d/;
+
+for (const role of ROLES) {
+  test(`${role}: every money and stock page, printout and download is refused`, async ({ page, request }) => {
+    test.setTimeout(240_000);
+    await as(page, role);
+    for (const url of [...MONEY_PAGES, ...STOCK_PAGES]) await expectDenied(page, url, role);
+    // The edition's own wording: switched off, kept in QuickBooks.
+    await page.goto('/money/statements');
+    await expect(page.getByText(/kept in QuickBooks Desktop/)).toBeVisible();
+    // Downloads carry no file: a refusal, a 404 or the sign-in, never a 200 with a document.
+    for (const url of MONEY_DOWNLOADS) {
+      const res = await page.request.get(url, { maxRedirects: 0 });
+      expect(res.status(), `${role}: ${url}`).not.toBe(200);
+      expect(res.headers()['content-type'] ?? '', `${role}: ${url}`).not.toMatch(/pdf|csv|spreadsheet|octet-stream/);
+    }
+    void request;
+    // Nothing in the menu leads there.
+    await page.goto('/dashboard');
+    const nav = page.locator('nav').first();
+    for (const href of ['/money', '/inventory', '/analytics', '/workshop/refunds', '/workshop/parts-requests']) {
+      await expect(nav.locator(`a[href^="${href}"]`), `${role}: menu link ${href}`).toHaveCount(0);
+    }
+  });
+
+  test(`${role}: no amount on the everyday pages`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await as(page, role);
+    const pages = ['/dashboard', '/workshop/job-cards', '/workshop/vehicles', '/crm', '/approvals', '/search?q=JC', '/notifications', '/security', '/workshop/service-tracker'];
+    for (const url of pages) {
+      await page.goto(url);
+      // Let a page that sends this role elsewhere finish before the next address.
+      await page.waitForLoadState('networkidle').catch(() => {});
+      const body = (await page.locator('main').first().textContent().catch(() => '')) ?? '';
+      expect(body, `${role}: ${url}`).not.toMatch(AMOUNT);
+    }
+  });
+}
+
+test.describe.serial('the Job Card and QuickBooks', () => {
+  const S = { url: '', id: '', number: '', plate: '' };
+
+  test('the technician lists the parts needed; no price anywhere', async ({ page }) => {
+    test.setTimeout(240_000);
+    await as(page, 'front-desk');
+    const plate = (await freshVehicle('OPS')).plate;
+    S.plate = plate;
+    S.url = await openJobCard(page, { plate, complaint: 'Grinding noise from the front wheels' });
+    S.id = S.url.split('/').pop()!;
+    S.number = await jobNumber(page);
+    // The Job Card number is the first thing on the page.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(S.number);
+    // Front Desk: no QuickBooks panel.
+    await expect(page.getByTestId('quickbooks-panel')).toHaveCount(0);
+    await supervisorApproves(page, S.url);
+    await assignTechnician(page);
+    await technicianAccepts(page, S.url);
+    const parts = page.getByTestId('parts-needed-panel');
+    await expect(parts).toBeVisible();
+    const name = `Front brake pads ${uniq()}`;
+    await parts.getByTestId('part-need-name').fill(name);
+    await parts.getByTestId('part-need-qty').fill('2');
+    await parts.getByTestId('part-need-note').fill('Genuine only');
+    await parts.getByRole('button', { name: 'Add part' }).click();
+    await page.waitForURL(/status=part_added/);
+    await expect(page.getByTestId('parts-needed-panel').getByText(name)).toBeVisible();
+    // The work starts straight from check-in: no estimate, no deposit.
+    await nextStep(page, 'Start the work', 'In Progress');
+    await expect(page.locator('main')).not.toContainText(AMOUNT);
+    await expect(page.getByTestId('quickbooks-panel')).toHaveCount(0);
+  });
+
+  test('finished work appears on Ready to invoice for Accounts; the invoice number takes it off', async ({ page }) => {
+    test.setTimeout(240_000);
+    await as(page, 'technician');
+    await open(page, S.url);
+    await nextStep(page, 'Work done — send to quality check', 'Quality Check');
+    await as(page, 'workshop-supervisor');
+    await open(page, S.url);
+    await nextStep(page, 'Passed quality check — mark Completed', 'Completed');
+
+    // Front Desk, the supervisor, the technician, the store keeper and security: no Ready to invoice.
+    for (const role of ['front-desk', 'workshop-supervisor', 'technician', 'store-keeper', 'security'] as const) {
+      await as(page, role);
+      await expectDenied(page, '/workshop/ready-to-invoice', role);
+    }
+
+    await as(page, 'accounts');
+    await page.goto('/workshop/ready-to-invoice');
+    const list = page.getByTestId('ready-to-invoice');
+    await expect(list.getByText(S.number)).toBeVisible();
+    await expect(page.locator('main')).not.toContainText(AMOUNT);
+    // Accounts reads the parts needed and enters the QuickBooks numbers.
+    await open(page, S.url);
+    await expect(page.getByTestId('parts-needed-panel')).toContainText('Genuine only');
+    const qb = page.getByTestId('quickbooks-panel');
+    await qb.getByTestId('qb-estimate-no').fill('EST-9001');
+    await qb.getByTestId('qb-invoice-no').fill('INV-9001');
+    await qb.getByRole('button', { name: 'Save QuickBooks numbers' }).click();
+    await page.waitForURL(/status=quickbooks_saved/);
+    await expect(page.getByTestId('qb-invoice-no')).toHaveValue('INV-9001');
+    await page.goto('/workshop/ready-to-invoice');
+    await expect(page.getByTestId('ready-to-invoice').getByText(S.number)).toHaveCount(0);
+    // Stored on the Job Card, with who and when.
+    const row = await db().jobCard.findUnique({ where: { id: S.id }, select: { quickbooksEstimateNo: true, quickbooksInvoiceNo: true, quickbooksUpdatedById: true } });
+    expect(row?.quickbooksEstimateNo).toBe('EST-9001');
+    expect(row?.quickbooksInvoiceNo).toBe('INV-9001');
+    expect(row?.quickbooksUpdatedById).toBeTruthy();
+
+    // The Owner sees the numbers too; Front Desk does not.
+    await as(page, 'owner');
+    await open(page, S.url);
+    await expect(page.getByTestId('qb-invoice-no')).toHaveValue('INV-9001');
+    await as(page, 'front-desk');
+    await open(page, S.url);
+    await expect(page.getByTestId('quickbooks-panel')).toHaveCount(0);
+    await expect(page.locator('main')).not.toContainText('INV-9001');
+    await expectStatus(page, 'Completed');
+  });
+
+  test('ready for collection, the Owner closes it, the vehicle is checked out and leaves through the gate; no money step', async ({ page }) => {
+    test.setTimeout(240_000);
+    await as(page, 'workshop-supervisor');
+    await open(page, S.url);
+    await nextStep(page, 'Mark Ready for Collection', 'Ready for Collection');
+    await expect(page.getByText(/collect the balance/i)).toHaveCount(0);
+    await as(page, 'front-desk');
+    await open(page, S.url);
+    await page.getByRole('button', { name: 'Request close' }).click();
+    await expect(page.getByText(/Close requested — waiting on the Owner.s approval\./)).toBeVisible();
+    await as(page, 'owner');
+    await open(page, S.url);
+    await page.locator('#close-request').getByRole('button', { name: 'Approve close' }).click();
+    await expectStatus(page, 'Closed');
+    await open(page, S.url);
+    const checkout = jcForm(page, 'Check out vehicle');
+    await checkout.getByRole('button', { name: 'Check out vehicle' }).click();
+    await expect(statusPanel(page).locator('span').first()).toHaveText('Checked Out', { timeout: 30_000 });
+    await expect(page.locator('main')).not.toContainText(AMOUNT);
+    await as(page, 'security');
+    await page.goto(`/security/vehicles?q=${encodeURIComponent(S.plate)}`);
+    await page.getByRole('row').filter({ hasText: S.plate }).getByRole('link', { name: 'Confirm exit' }).click();
+    await page.waitForURL(/\/security\/vehicles\/release\//);
+    await expect(page.locator('main')).not.toContainText(AMOUNT);
+    await page.getByRole('button', { name: 'Confirm exit' }).click();
+    await waitOutcome(page, /\/security\/vehicles\/exits\/[^/?]+\?status=vehicle_out/);
+    expect(await db().jobCard.count({ where: { id: S.id, status: 'CHECKED_OUT' } })).toBe(1);
+  });
+});
+
+test('a cancellation: the Owner approves with no refund to authorise; the vehicle is handed back and can come in again', async ({ page }) => {
+  test.setTimeout(240_000);
+  await as(page, 'front-desk');
+  const plate = (await freshVehicle('OPX')).plate;
+  const url = await openJobCard(page, { plate, complaint: 'Customer wants a second opinion first' });
+  await supervisorApproves(page, url);
+  await as(page, 'front-desk');
+  await open(page, url);
+  const req = jcForm(page, 'Request cancellation');
+  await req.locator('textarea[name="reason"]').fill('Customer decided to repair elsewhere');
+  await req.getByRole('button', { name: 'Request cancellation' }).click();
+  await expect(page.getByRole('button', { name: 'Request cancellation' })).toHaveCount(0);
+  await as(page, 'owner');
+  await open(page, url);
+  const box = page.locator('#cancellation-request');
+  await expect(box).toContainText('Customer decided to repair elsewhere');
+  await expect(box).not.toContainText(/refund|paid|₦/i);
+  await box.getByRole('button', { name: 'Approve cancellation' }).click();
+  await expectStatus(page, 'Cancelled');
+  await expect(page.getByText(/Refund Due/)).toHaveCount(0);
+  await as(page, 'front-desk');
+  await open(page, url);
+  const handBack = jcForm(page, 'Hand vehicle back');
+  await handBack.locator('input[name="collectedByName"]').fill('Ada Customer (driver)');
+  await handBack.getByRole('button', { name: 'Hand vehicle back' }).click();
+  await expectStatus(page, 'Checked Out');
+  const again = await openJobCard(page, { plate, complaint: 'Came back after all' });
+  expect(again).not.toBe(url);
+});
+
+test('the customer portal shows progress, never an amount', async ({ page, request }) => {
+  test.skip(!(await websiteUp(request)), 'The customer website is not running');
+  test.setTimeout(180_000);
+  await customerSignedIn(page, PORTAL_CUSTOMER);
+  for (const path of ['/dashboard', '/dashboard/services', '/dashboard/vehicles', '/dashboard/notifications', '/dashboard/support', '/dashboard/fleet-report']) {
+    await page.goto(portal(path));
+    const body = (await page.locator('body').textContent()) ?? '';
+    expect(body, path).not.toMatch(AMOUNT);
+    expect(body, path).not.toMatch(/\b(Pay now|Balance due|Amount paid|Approve the estimate)\b/i);
+  }
+  // Payments is gone: the address leads back to the overview.
+  await page.goto(portal('/dashboard/payments'));
+  await expect(page).toHaveURL(/\/customer-portal\/dashboard$/);
+  await expect(page.getByRole('link', { name: 'Payments' })).toHaveCount(0);
+});
+
+test('old money records stay in the database and never show (hide, do not destroy)', async ({ page, request }) => {
+  test.setTimeout(300_000);
+  // A Job Card with an estimate, an invoice and a payment from before the switch (a fixture:
+  // the app can no longer write them), for a customer of the portal.
+  const plate = (await freshVehicle('OLD', { customerEmail: PORTAL_CUSTOMER.email, make: 'Kia', model: 'Sorento' })).plate;
+  await as(page, 'front-desk');
+  const url = await openJobCard(page, { plate, customer: PORTAL_CUSTOMER.name, complaint: 'Old money check' });
+  const id = url.split('/').pop()!;
+  const number = await jobNumber(page);
+  const prisma = db();
+  const jc = await prisma.jobCard.findUniqueOrThrow({ where: { id }, select: { branchId: true, customerId: true, branch: { select: { businessUnit: { select: { organisationId: true } } } } } });
+  const owner = await prisma.user.findUniqueOrThrow({ where: { email: who('owner').email }, select: { id: true } });
+  const tag = uniq().replace(/[^A-Za-z0-9]/g, '').slice(-6).toUpperCase();
+  const estimate = await prisma.estimate.create({ data: { jobCardId: id, createdById: owner.id, status: 'MANAGER_APPROVED' } });
+  await prisma.estimateLineItem.create({ data: { estimateId: estimate.id, type: 'LABOUR', description: 'Old labour line', quantity: 1, unitPrice: 123456.78, amount: 123456.78, enteredById: owner.id } });
+  const invoice = await prisma.invoice.create({ data: {
+    invoiceNumber: `INV-OLD-${tag}`, organisationId: jc.branch.businessUnit.organisationId, branchId: jc.branchId, jobCardId: id, customerId: jc.customerId,
+    subtotal: 123456.78, lineDiscounts: 0, discountAmount: 0, vatRate: 7.5, vatAmount: 9259.26, total: 132716.04, amountPaidAtIssue: 0, lines: [], issuedById: owner.id,
+  } });
+  const payment = await prisma.payment.create({ data: { jobCardId: id, amount: 50000, method: 'BANK_TRANSFER', recordedById: owner.id, receiptNumber: `RCT-OLD-${tag}` } });
+  const FIGURES = /123,456|132,716|50,000|9,259|INV-OLD-|RCT-OLD-/;
+
+  for (const role of ['owner', 'front-desk', 'workshop-supervisor', 'accounts'] as const) {
+    await as(page, role);
+    await open(page, url);
+    const main = (await page.locator('main').first().textContent()) ?? '';
+    expect(main, `${role}: the Job Card`).not.toMatch(AMOUNT);
+    expect(main, `${role}: the Job Card`).not.toMatch(FIGURES);
+    // The printable Job Card carries no amount either.
+    await page.goto(`/print/job-cards/${id}`);
+    expect((await page.locator('body').textContent()) ?? '', `${role}: the printout`).not.toMatch(FIGURES);
+    // Search finds the Job Card, never the invoice or the receipt.
+    await page.goto(`/search?q=${encodeURIComponent(`INV-OLD-${tag}`)}`);
+    expect((await page.locator('main').first().textContent()) ?? '', `${role}: search`).not.toMatch(/INV-OLD-|132,716/);
+    for (const u of [`/print/invoices/${invoice.id}`, `/print/receipts/${payment.id}`, `/print/job-cards/${id}/estimate`]) await expectDenied(page, u, role);
+  }
+  // The customer's own page in Customers: no spend, no balance, no payments.
+  await as(page, 'front-desk');
+  await page.goto(`/crm/customers/${jc.customerId}`);
+  expect((await page.locator('main').first().textContent()) ?? '').not.toMatch(FIGURES);
+
+  // The customer portal: the job's progress, never the amount or the invoice.
+  if (await websiteUp(request)) {
+    await page.context().clearCookies();
+    await customerSignedIn(page, PORTAL_CUSTOMER);
+    await page.goto(portal(`/dashboard/services/jc/${id}`));
+    await expect(page.getByText(number).first()).toBeVisible();
+    const body = (await page.locator('body').textContent()) ?? '';
+    expect(body).not.toMatch(AMOUNT);
+    expect(body).not.toMatch(FIGURES);
+    // The invoice page is simply not there: "We couldn't find that", with no invoice number or amount.
+    await page.goto(portal(`/dashboard/services/jc/${id}/invoice`));
+    await expect(page.getByRole('heading', { name: 'We couldn’t find that' })).toBeVisible();
+    await expect(page.locator('body')).not.toContainText(`INV-OLD-${tag}`);
+    await expect(page.locator('body')).not.toContainText(FIGURES);
+  }
+
+  // Nothing was deleted.
+  expect(await prisma.invoice.count({ where: { id: invoice.id } })).toBe(1);
+  expect(await prisma.payment.count({ where: { id: payment.id } })).toBe(1);
+  expect(await prisma.estimateLineItem.count({ where: { estimateId: estimate.id } })).toBe(1);
+});

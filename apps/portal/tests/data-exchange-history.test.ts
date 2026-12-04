@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { financeOn } from '../lib/modules';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { autoMap, mappingProblems } from '../lib/data-exchange/fields';
@@ -55,7 +56,7 @@ test('invoices from the old system: the file maps itself; net plus tax; credit n
 test('job card history: the old system’s list maps itself; every row is a job card; “carry out service” makes it a service; dates, mileage and status read as written', () => {
   const h = ['Job number', 'Customer number', 'VIN', 'Opened on', 'Completed on', 'Mileage', 'Complaint / work requested', 'Work done', 'Technician', 'Total', 'Invoice number', 'Status', 'Branch'];
   const m = autoMap('jobs', h);
-  assert.deepEqual([m.jobNumber, m.customerExternalId, m.vin, m.openedAt, m.completedAt, m.mileage, m.description, m.workDone, m.technician, m.totalAmount, m.invoiceNumber, m.status, m.branch], [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
+  assert.deepEqual([m.jobNumber, m.customerExternalId, m.vin, m.openedAt, m.completedAt, m.mileage, m.description, m.workDone, m.technician, m.totalAmount, m.invoiceNumber, m.status, m.branch], [0, 1, 2, 3, 4, 5, 6, 7, 8, financeOn() ? 9 : undefined, 10, 11, 12]);
   assert.deepEqual(mappingProblems('jobs', m), []);
   assert.deepEqual(mappingProblems('jobs', { ...m, customerExternalId: null, vin: null }), ['Choose how to find each job’s customer: their customer number, phone or email — or the vehicle’s chassis number or plate.']);
   const row = ['000000482913', '0001000123', 'JAANLR85EL7100001', '20230312', '14/03/2023', '40.120', 'Carry out service 40,000 km', 'Oil and filters', 'E. Okoro', '430000.00', '0090001234', 'Closed', 'Ota Workshop'];

@@ -178,3 +178,13 @@ export type Finding = {
   /** Stable per rule and record: the scan runs again and only updates it. */
   fingerprint: string;
 };
+
+/**
+ * The checks about money (payments, refunds, payment patterns). In the
+ * operations-only edition (finance kept in QuickBooks) they are not run and
+ * their earlier alerts, which name amounts, are not shown.
+ */
+export const MONEY_RULES = ['refund_exceeds_paid', 'refund_after_cash', 'refund_other_name', 'money_after_hours', 'benford_payments'] as const;
+/** A finding about money: a money rule, or a colleague's payment or refund on their own vehicle. */
+export const isMoneyFinding = (f: { rule: string; fingerprint: string }): boolean =>
+  (MONEY_RULES as readonly string[]).includes(f.rule) || f.fingerprint.startsWith('own:payment:') || f.fingerprint.startsWith('own:refund:');

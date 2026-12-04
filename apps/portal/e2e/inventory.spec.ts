@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { as, expectHealthy, expectNoUrlError, readStock, uniq, visitHealthy, waitOutcome } from './helpers';
 import { jcForm, pickSearchable, reveal } from './workflows';
+import { STORE_ON, STORE_OFF } from './edition';
+
+test.skip(!STORE_ON, STORE_OFF);
 
 /**
  * The Store's own day: a new category and part type, a new part in the
@@ -142,5 +145,5 @@ test('read-only Store viewers are not offered the Store’s forms', async ({ pag
   // Goods receipts carry delivery costs: refused outright for the workshop floor (docs/ROLES_AND_ACCESS.md).
   await page.goto('/inventory/goods-receipts/new');
   await expect(page).toHaveURL(/\/access-denied/);
-  await expect(page.getByRole('heading', { name: /don.t have access/ })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^Access denied$|don.t have access/ })).toBeVisible();
 });

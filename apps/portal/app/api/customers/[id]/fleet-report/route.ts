@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { moduleIsOn } from '@/lib/modules';
 import { fleetPeriod } from '@ejo/utils/fleet-report';
 import { authorize, myOrganisationId } from '@/lib/authz/server';
 import { requireUser } from '@/lib/actions/workshop';
@@ -7,6 +8,8 @@ import { fleetReportPdfFor } from '@/lib/fleet/server';
 
 /** A fleet customer's report as a PDF (front desk, Accounts, the Owner), inside their organisation only. ?period=this-month|last-month|last-3-months|this-year|custom&from&to */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  // Operations-only edition (lib/modules.ts): finance and stock are in QuickBooks; nothing to serve.
+  if (!moduleIsOn('money')) return new NextResponse('Not found', { status: 404 });
   const { id } = await params;
   let organisationId: string | null = null;
   let userId: string | null = null;

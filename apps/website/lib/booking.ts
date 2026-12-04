@@ -13,7 +13,7 @@ import {
 export class BookingProblem extends Error {}
 
 /** The booking rules and the days with places left for this kind of visit. */
-export async function bookingDays(organisationId: string, jobType: BookableJobType, now: Date = new Date()): Promise<{ settings: AppointmentSettings; days: { day: string; when: string; left: number }[] }> {
+export async function bookingDays(organisationId: string, jobType: BookableJobType, now: Date = new Date()): Promise<{ settings: AppointmentSettings; days: { day: string; when: string; left: number; slots: string[] }[] }> {
   const org = await prisma.organisation.findUnique({ where: { id: organisationId }, select: { appointmentSettings: true } });
   const settings = appointmentSettings(org?.appointmentSettings);
   const today = lagosDayOf(now);
@@ -23,7 +23,8 @@ export async function bookingDays(organisationId: string, jobType: BookableJobTy
     _count: { _all: true },
   });
   const booked = Object.fromEntries(counts.map((c) => [c.day, c._count._all]));
-  return { settings, days: openDaysFrom(settings, jobType, now, booked).map((d) => ({ ...d, when: bookingWhen(d.day) })) };
+  // Each day carries the times still far enough ahead (today's early times drop off as the day goes on).
+  return { settings, days: openDaysFrom(settings, jobType, now, booked).map((d) => ({ ...d, when: bookingWhen(d.day), slots: settings.slots.filter((slot) => slotProblem(settings, jobType, d.day, slot, now) === null) })) };
 }
 
 async function nextNumber(tx: Prisma.TransactionClient): Promise<string> {

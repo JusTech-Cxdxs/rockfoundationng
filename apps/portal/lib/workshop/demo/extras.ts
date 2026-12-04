@@ -11,6 +11,12 @@
  * the portal keeps (stock never below nothing, VAT to the kobo, a credit note
  * never more than the invoice, a stock count never approved by the person
  * who counted).
+ *
+ * Operations-only edition (plan.finance false): the client keeps the parts
+ * store and the money in QuickBooks Desktop, so there are no parts, goods
+ * received, counter sales, stock counts or credit notes, and no store
+ * figures; bookings, ratings, the callback list, WhatsApp agreement and
+ * complaints stay.
  */
 import type { WorkshopDemoPlan } from './plan';
 import { DEMO_VAT_RATE } from './plan';
@@ -158,17 +164,19 @@ export function planWorkshopExtras(plan: WorkshopDemoPlan, staff: { owner: strin
   /** The first `n` of a seeded shuffle (Fisher–Yates). */
   const some = <T,>(xs: readonly T[], n: number): T[] => { const a = [...xs]; for (let i = a.length - 1; i > 0; i -= 1) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j]!, a[i]!]; } return a.slice(0, n); };
   const now = plan.anchor;
+  /** With finance off there is no store and no money here (see the header). */
+  const finance = plan.finance;
   const cutover = new Date(plan.from.getTime() - 2 * DAY);
 
   // ── Parts and what came in ────────────────────────────────────────────
-  const parts: DemoPart[] = PARTS.map(([partNumber, name, category, uom, cost, openingQty, reorderPoint], i) => ({
+  const parts: DemoPart[] = (finance ? PARTS : []).map(([partNumber, name, category, uom, cost, openingQty, reorderPoint], i) => ({
     key: `p${i + 1}`, partNumber, name, category, uom, cost, openingQty, reorderPoint, createdAt: cutover,
     sellingPrice: Math.max(500, round50(cost * (1 + (MARGIN[category] ?? 0.3)))),
   }));
   const byKey = new Map(parts.map((p) => [p.key, p]));
-  const receipts: DemoReceipt[] = [{ key: 'grn1', supplierName: 'Opening stock at the cut-over', receivedAt: cutover, receivedByKey: staff.store, opening: true, notes: 'Shelf count at the cut-over, valued at the last purchase price.', lines: parts.map((p) => ({ partKey: p.key, quantity: p.openingQty, unitCost: p.cost, totalCost: kobo(p.cost * p.openingQty) })) }];
+  const receipts: DemoReceipt[] = !finance ? [] : [{ key: 'grn1', supplierName: 'Opening stock at the cut-over', receivedAt: cutover, receivedByKey: staff.store, opening: true, notes: 'Shelf count at the cut-over, valued at the last purchase price.', lines: parts.map((p) => ({ partKey: p.key, quantity: p.openingQty, unitCost: p.cost, totalCost: kobo(p.cost * p.openingQty) })) }];
   const deliveries: [number, string, number][] = [[70, 'Ladipo Auto Parts (Mushin)', 9], [24, 'Toyota parts dealer, Ikeja', 7]];
-  for (const [i, [daysAgo, supplier, n]] of deliveries.entries()) {
+  for (const [i, [daysAgo, supplier, n]] of (finance ? deliveries : []).entries()) {
     const at = atLagos(new Date(now.getTime() - daysAgo * DAY), 10, int(0, 50));
     const lines = some(parts, n).map((p) => { const q = Math.max(2, Math.round(p.openingQty * 0.5)); const unit = round50(p.cost * (1 + (i === 1 ? 0.04 : 0))); return { partKey: p.key, quantity: q, unitCost: unit, totalCost: kobo(unit * q) }; });
     receipts.push({ key: `grn${i + 2}`, supplierName: supplier, receivedAt: at, receivedByKey: staff.store, opening: false, notes: i === 0 ? 'Delivery note LAP-2231' : 'Dealer invoice 88412', lines });
@@ -181,7 +189,7 @@ export function planWorkshopExtras(plan: WorkshopDemoPlan, staff: { owner: strin
   const counterSales: DemoCounterSale[] = [];
   const sold = new Map<string, number>();
   const quickSellers = parts.filter((p) => ['Oils and fluids', 'Filters', 'Ignition and electrical', 'Wipers, tyres and body', 'Brakes'].includes(p.category) && p.sellingPrice < 100_000);
-  for (let k = 0; k < 10; k += 1) {
+  for (let k = 0; finance && k < 10; k += 1) {
     const soldAt = atLagos(new Date(now.getTime() - int(1, 110) * DAY), int(9, 16), int(0, 59));
     if (soldAt > now) continue;
     const registered = r() < 0.35 ? pick(plan.customers.filter((c) => c.type === 'INDIVIDUAL')) : null;
@@ -206,13 +214,13 @@ export function planWorkshopExtras(plan: WorkshopDemoPlan, staff: { owner: strin
   const clean = shelf(['p11', 'p12', 'p13', 'p14', 'p15', 'p16', 'p17', 'p18']);
   const waiting = shelf(['p1', 'p34', 'p71', 'p72', 'p7']);
   const countedAgo = (d: number, hh: number) => atLagos(new Date(now.getTime() - d * DAY), hh, 15);
-  const stockCounts: DemoStockCount[] = [
+  const stockCounts: DemoStockCount[] = !finance ? [] : [
     { key: 'sc1', status: 'NO_DIFFERENCE', countedAt: countedAgo(30, 16), countedByKey: staff.store, decidedAt: null, decidedByKey: null, note: 'Month-end count of the filters shelf', lines: clean.map((p) => ({ partKey: p.key, system: onHand[p.key]!, counted: onHand[p.key]!, reason: null })) },
     { key: 'sc2', status: 'PENDING_APPROVAL', countedAt: countedAgo(1, 17), countedByKey: staff.store, decidedAt: null, decidedByKey: null, note: 'Count of the fluids and wiper shelf after the leak on Tuesday', lines: waiting.map((p, i) => ({ partKey: p.key, system: onHand[p.key]!, counted: i === 0 ? onHand[p.key]! - 2 : i === 2 ? onHand[p.key]! + 1 : onHand[p.key]!, reason: i === 0 ? 'Damaged (leaking can)' : i === 2 ? 'Found on the shelf' : null })) },
   ].filter((c) => c.countedAt <= now) as DemoStockCount[];
 
   // ── Credit notes: one approved, one waiting ───────────────────────────
-  const invoiced = plan.jobCards.filter((j) => j.invoice && j.estimate && j.estimate.totals.total > 50_000 && j.status === 'CHECKED_OUT' && j.jobType !== 'CAR_WASH');
+  const invoiced = plan.jobCards.filter((j) => finance && j.invoice && j.estimate && j.estimate.totals.total > 50_000 && j.status === 'CHECKED_OUT' && j.jobType !== 'CAR_WASH');
   const creditNotes: DemoCreditNote[] = [];
   const cn = (j: (typeof invoiced)[number] | undefined, status: 'APPROVED' | 'PENDING', share: number, reason: string, daysAfter: number) => {
     if (!j) return;
@@ -283,6 +291,10 @@ export function planWorkshopExtras(plan: WorkshopDemoPlan, staff: { owner: strin
   const stockValue = kobo(parts.reduce((s, p) => s + onHand[p.key]! * p.cost, 0));
   return {
     parts, receipts, counterSales, stockCounts, creditNotes, appointments, ratings, followUps, whatsappOptIn, complaints, onHand,
-    figures: { parts: parts.length, counterSales: counterSales.length, stockCounts: stockCounts.length, creditNotes: creditNotes.length, appointments: appointments.length, ratings: ratings.length, ratingsAnswered: ratings.filter((x) => x.respondedAt).length, followUps: followUps.length, whatsappOptIn: whatsappOptIn.length, lowStock: parts.filter((p) => onHand[p.key]! <= p.reorderPoint).length, stockValue },
+    figures: {
+      ...(finance ? { parts: parts.length, counterSales: counterSales.length, stockCounts: stockCounts.length, creditNotes: creditNotes.length } : {}),
+      appointments: appointments.length, ratings: ratings.length, ratingsAnswered: ratings.filter((x) => x.respondedAt).length, followUps: followUps.length, whatsappOptIn: whatsappOptIn.length,
+      ...(finance ? { lowStock: parts.filter((p) => onHand[p.key]! <= p.reorderPoint).length, stockValue } : {}),
+    },
   };
 }

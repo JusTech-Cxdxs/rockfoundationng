@@ -150,6 +150,8 @@ export const DATA_INVENTORY: Record<string, DataEntry> = {
   PartStockOut: { tenancy: 'VIA_PARENT', owner: 'partId', classification: ['FINANCIAL'], lifecycle: 'IMMUTABLE', retention: FIN_RETENTION, ai: 'AUTHORISED_USER' },
   // What outside parts and jobs cost: the Owner's figures; aggregates only for Enyo.
   OutsidePurchase: { tenancy: 'VIA_PARENT', owner: 'jobCardId', classification: ['FINANCIAL'], lifecycle: 'EDITABLE', retention: FIN_RETENTION, ai: 'AGGREGATE_ONLY' },
+  // v42: the parts a job needs, as plain lines (no prices): the operations-only edition's list for Accounts.
+  JobCardPartNeed: { tenancy: 'VIA_PARENT', owner: 'jobCardId', classification: ['INTERNAL'], lifecycle: 'EDITABLE', retention: FIN_RETENTION, ai: 'AUTHORISED_USER' },
   GoodsReceipt: { tenancy: 'BRANCH', owner: 'branchId', classification: ['FINANCIAL'], lifecycle: 'IMMUTABLE', retention: FIN_RETENTION, ai: 'AUTHORISED_USER' },
   GoodsReceiptLine: { tenancy: 'VIA_PARENT', owner: 'goodsReceiptId', classification: ['FINANCIAL'], lifecycle: 'IMMUTABLE', retention: FIN_RETENTION, ai: 'AUTHORISED_USER' },
   PartRequestSlip: { tenancy: 'BRANCH', owner: 'branchId', classification: ['INTERNAL'], lifecycle: 'STATE_MACHINE', retention: FIN_RETENTION, ai: 'AUTHORISED_USER' },

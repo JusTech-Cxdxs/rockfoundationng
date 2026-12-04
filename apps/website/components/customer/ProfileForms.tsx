@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useRef, useState } from 'react';
 import { Icon } from './Icon';
+import { financeInEdition } from '@ejo/utils/edition';
 import { PasswordField, StrengthMeter } from './PasswordField';
 import { Spinner } from '@/components/Spinner';
 import {
@@ -208,7 +209,7 @@ export function PreferencesForm({ notifyByEmail, whatsappOptIn = false }: { noti
             startTransition(() => action(fd));
           }}
           label="Email me announcements too"
-          description="News, offers and notices from your branch by email, as well as here. Emails about your own vehicle (estimates, receipts, ready for collection) always come."
+          description={financeInEdition() ? 'News, offers and notices from your branch by email, as well as here. Emails about your own vehicle (estimates, receipts, ready for collection) always come.' : 'News, offers and notices from your branch by email, as well as here. Emails about your own vehicle (progress, ready for collection) always come.'}
         />
       </form>
       <form action={waAction}>
@@ -223,7 +224,7 @@ export function PreferencesForm({ notifyByEmail, whatsappOptIn = false }: { noti
             startTransition(() => waAction(fd));
           }}
           label="Send me updates on WhatsApp"
-          description="Your estimates, invoices, receipts and vehicle updates on WhatsApp too, at your phone number on file. Switch it off any time."
+          description={financeInEdition() ? 'Your estimates, invoices, receipts and vehicle updates on WhatsApp too, at your phone number on file. Switch it off any time.' : 'Updates about your vehicle on WhatsApp too, at your phone number on file. Switch it off any time.'}
         />
       </form>
       <Banner key={`wa-${waState.at ?? waState.error ?? ''}`} state={waState} />

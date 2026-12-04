@@ -25,8 +25,9 @@
  * VAT is posted as its own split to the VAT account named in Settings, not
  * through QuickBooks' sales-tax items, so the file imports whether or not the
  * company file has sales tax switched on. The account names are the
- * accountant's: each one is a Settings value, and docs/QUICKBOOKS_IMPORT.md
- * tells them which to create first.
+ * accountant's: each one is a Settings value (Settings → QuickBooks). Part of
+ * the Money area: switched off in the operations-only edition, where
+ * QuickBooks Desktop keeps the finance (docs/QUICKBOOKS_IMPORT.md).
  */
 
 export type QbDateFormat = 'DD/MM/YYYY' | 'MM/DD/YYYY';

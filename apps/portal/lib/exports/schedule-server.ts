@@ -21,10 +21,12 @@ import { logFailure } from '../log';
 import { EXPORT_KINDS, type ExportKind } from './kinds';
 import { EXPORT_LINK_HOURS } from './describe';
 import { cadenceWords, nextRunAfter } from './schedule';
+import { kindInEdition } from './kinds';
 
 /** May this person export this list now? The same three questions as pressing Export. */
 export async function ownerMayExport(userId: string, kind: ExportKind): Promise<boolean> {
   const p = await colleaguePrincipal(userId);
+  if (!kindInEdition(kind)) return false;
   if (!decide(p, 'dataexchange.export.run').allowed) return false;
   if (kind.sensitive && !decide(p, 'dataexchange.export.sensitive').allowed) return false;
   return kind.view.some((v) => decide(p, v).allowed);

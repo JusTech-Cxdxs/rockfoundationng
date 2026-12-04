@@ -15,14 +15,16 @@ import { AREAS, EVERYONE } from '../lib/authz/page-areas';
 import { DEMO_CUSTOMERS, DEMO_STAFF } from '../lib/demo/people';
 import { DIRECTOR_TOUR, TOUR, tourFor } from '../lib/demo/tour';
 import { renderTourDoc } from '../lib/demo/tour-doc';
+import { isOffPermission } from '../lib/edition';
 
 const ROOT = join(__dirname, '..', '..', '..', '..');
 const principal = (roles: string[]): Principal => ({ userId: 'x', isSuperAdmin: false, roleSlugs: roles, branchId: 'b', departmentId: null });
 const opens = (roles: string[], href: string) => {
   // The page's own area, or the nearest one above it (a page under /organisation is guarded by /organisation's layout).
+  // A switched-off area (money, the parts store in the operations-only edition) opens for nobody.
   const path = href.split('?')[0]!;
   const area = AREAS.filter((a) => path === a.url || path.startsWith(`${a.url}/`)).sort((x, y) => y.url.length - x.url.length)[0];
-  return area ? area.needs.some((k) => decide(principal(roles), k).allowed) : null; // null: not a guarded area (checked in the browser)
+  return area ? area.needs.some((k) => !isOffPermission(k) && decide(principal(roles), k).allowed) : null; // null: not a guarded area (checked in the browser)
 };
 
 test('every demo sign-in has a tour stop with a first view, three clicks and at least one proof of what it must not do (the Owner sees everything: none); no stop for anyone else', () => {

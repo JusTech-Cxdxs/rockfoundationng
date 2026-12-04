@@ -1,8 +1,9 @@
 'use server';
 
+import { financeOn } from '@/lib/modules';
 import { revalidatePath } from 'next/cache';
 import { prisma } from '@ejo/database';
-import { allows, authorize, seeJobCard, NOT_AVAILABLE } from '@/lib/authz/server';
+import { allows, authorize, seeJobCard, NOT_AVAILABLE, requireModuleOn } from '@/lib/authz/server';
 import { STORE_COST_PERMISSIONS } from '@/lib/authz/catalogue';
 import { requireUser } from './workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
@@ -22,6 +23,8 @@ export type OutsideCostRow = { lineId: string; type: 'EXTERNAL_PART' | 'EXTERNAL
 export async function listOutsideCosts(jobCardId: string): Promise<OutsideCostRow[] | null> {
   await requireUser();
   await seeJobCard(jobCardId, 'listOutsideCosts');
+  // Operations-only edition: amounts stay in QuickBooks and never leave the server.
+  if (!financeOn()) return null;
   const jc = await prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { branchId: true } });
   if (!jc || !(await allows(COST_KEY, { branchId: jc.branchId }))) return null;
   const lines = await prisma.estimateLineItem.findMany({
@@ -38,6 +41,7 @@ export async function listOutsideCosts(jobCardId: string): Promise<OutsideCostRo
 
 /** Records (or corrects) what one outside line cost. */
 export async function setOutsideCost(lineId: string, costRaw: number, supplierRaw: string): Promise<void> {
+  await requireModuleOn('money', 'setOutsideCost');
   const user = await requireUser();
   const line = isId(lineId) ? await prisma.estimateLineItem.findUnique({ where: { id: lineId }, select: { id: true, type: true, description: true, estimate: { select: { jobCardId: true } }, outsidePurchase: { select: { cost: true } } } }) : null;
   if (!line || (line.type !== 'EXTERNAL_PART' && line.type !== 'EXTERNAL_JOB')) throw new Error(NOT_AVAILABLE);

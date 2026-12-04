@@ -841,6 +841,14 @@ model JobCard {
   // while its guarantee runs. Its lines bill to WARRANTY by default and need
   // the Owner's approval.
   comebackOfId    String?
+  // v42 — operations-only edition: finance lives in QuickBooks Desktop. The
+  // numbers Accounts gives the estimate and the invoice there, so each side
+  // finds the other (the Job Card number goes in the QuickBooks Memo field).
+  // Seen and set by Accounts and the Owner only.
+  quickbooksEstimateNo  String?
+  quickbooksInvoiceNo   String?
+  quickbooksUpdatedAt   DateTime?
+  quickbooksUpdatedById String?
 
   assignedTechnicianId String? // User.id — nullable until a technician is assigned
   // Separate from status/approvalStatus: being assigned is not the same as
@@ -927,6 +935,8 @@ model JobCard {
   // Reverse side of VehicleService.escalatedToJobCard.
 
   outsidePurchases OutsidePurchase[]
+  // v42 — the operations-only edition: the parts a job needs, as plain lines (no prices, no stock).
+  partsNeeded      JobCardPartNeed[]
   @@index([branchId, status])
   @@index([branchId, createdAt])
   @@index([customerId])
@@ -4069,4 +4079,25 @@ model StaffAppointmentParticipant {
   @@unique([appointmentId, userId])
   @@index([userId])
   @@map("staff_appointment_participants")
+}
+
+// ═══════════════════════════════════════════════════════════════════════
+// v42 — operations-only edition (finance and stock in QuickBooks Desktop).
+// The parts a job needs, listed by the technician or the advisor as plain
+// text lines: no price, no stock check. Accounts and the Owner read them to
+// write the estimate in QuickBooks. Additive only.
+// ═══════════════════════════════════════════════════════════════════════
+
+model JobCardPartNeed {
+  id          String   @id @default(cuid())
+  jobCardId   String
+  jobCard     JobCard  @relation(fields: [jobCardId], references: [id], onDelete: Cascade)
+  name        String
+  quantity    Decimal  @default(1) @db.Decimal(10, 2)
+  note        String?
+  createdById String
+  createdAt   DateTime @default(now())
+
+  @@index([jobCardId, createdAt])
+  @@map("job_card_parts_needed")
 }

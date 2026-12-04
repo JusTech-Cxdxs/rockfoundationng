@@ -67,13 +67,20 @@ test('each guide entry needs what its page needs (the same rule as the page guar
 test('guide search: a technician gets workshop steps, never pages they cannot open', () => {
   const tech = who(['technician']);
   const pay = searchGuide('how do I record a payment', tech);
-  assert.equal(pay.results[0]?.id, 'job-card-payment');
-  assert.equal(pay.results[0]?.youCanDoThis, false, 'Front Desk and Accounts record payments');
-  assert.equal(pay.results[0]?.href, '/workshop/job-cards');
-
   const profit = searchGuide('business analytics profit report', tech);
-  assert.ok(!profit.results.some((r) => r.id === 'business-analytics'), 'no Analytics page for a technician');
-  assert.ok(profit.notYours.includes('Read business analytics (revenue, profit, cash)'), 'but it is named as someone else\'s');
+  if (moduleIsOn('money')) {
+    assert.equal(pay.results[0]?.id, 'job-card-payment');
+    assert.equal(pay.results[0]?.youCanDoThis, false, 'Front Desk and Accounts record payments');
+    assert.equal(pay.results[0]?.href, '/workshop/job-cards');
+    assert.ok(!profit.results.some((r) => r.id === 'business-analytics'), 'no Analytics page for a technician');
+    assert.ok(profit.notYours.includes('Read business analytics (revenue, profit, cash)'), 'but it is named as someone else\'s');
+  } else {
+    // Operations-only edition: no payment, estimate or analytics step is ever offered, nor named as someone else's.
+    for (const r of [pay, profit]) for (const id of ['job-card-payment', 'job-card-estimate', 'business-analytics', 'takings', 'refund']) assert.ok(!r.results.some((x) => x.id === id), id);
+    assert.ok(!profit.notYours.includes('Read business analytics (revenue, profit, cash)'));
+    const parts = searchGuide('list the parts this job needs', tech);
+    assert.equal(parts.results[0]?.id, 'parts-needed');
+  }
 
   const bin = searchGuide('restore something from the recycle bin', tech);
   assert.equal(bin.results.length, 0);
@@ -88,7 +95,8 @@ test('guide search: a technician gets workshop steps, never pages they cannot op
 });
 
 test('guide search: the same question gives each role what is theirs', () => {
-  assert.equal(searchGuide('business analytics', who(['owner'])).results[0]?.id, 'business-analytics');
+  if (moduleIsOn('money')) assert.equal(searchGuide('business analytics', who(['owner'])).results[0]?.id, 'business-analytics');
+  else assert.equal(searchGuide('quickbooks invoice number', who(['accounts'])).results[0]?.id, 'quickbooks-numbers');
   assert.equal(searchGuide('restore from the recycle bin', who(['owner'])).results[0]?.id, 'recycle-bin');
   // A person with no role at all gets only the everyone pages, nothing else.
   const nobody = who([]);
@@ -303,15 +311,24 @@ test('next step follows the record\'s state', () => {
   const base = { kind: 'JC' as const, status: 'CHECKED_IN', approvalStatus: 'APPROVED', hasTechnician: true, technicianAccepted: 'ACCEPTED', estimateStatus: 'DRAFT', customerNotified: false, total: 100000, paid: 0, depositFraction: 0.7 };
   assert.match(nextStep({ ...base, approvalStatus: 'PENDING' }), /supervisor to approve the Job Card/);
   assert.match(nextStep({ ...base, hasTechnician: false }), /assigns a technician/);
-  assert.match(nextStep({ ...base, estimateStatus: 'APPROVED' }), /Owner's final approval/);
-  assert.match(nextStep({ ...base, estimateStatus: 'MANAGER_APPROVED' }), /Notify customer/);
-  // With a deposit switched on (70%), the deposit is spelled out; with none (the default), approval alone.
-  assert.match(nextStep({ ...base, estimateStatus: 'MANAGER_APPROVED', customerNotified: true, status: 'AWAITING_CUSTOMER_APPROVAL', paid: 20000 }), /approve the estimate[\s\S]*₦70,000 \(70% of ₦100,000\); ₦20,000 paid/);
-  assert.match(nextStep({ ...base, estimateStatus: 'MANAGER_APPROVED', customerNotified: true, status: 'AWAITING_CUSTOMER_APPROVAL', paid: 20000, customerApproved: true }), /has approved\. Waiting for the deposit: ₦70,000/);
-  assert.match(nextStep({ ...base, depositFraction: 0, estimateStatus: 'MANAGER_APPROVED', customerNotified: true, status: 'AWAITING_CUSTOMER_APPROVAL' }), /No deposit applies/);
+  if (!moduleIsOn('money')) {
+    // Operations only: no estimate, deposit or payment step; the work starts once the technician has accepted.
+    assert.match(nextStep(base), /lists the parts needed and starts the work/);
+    assert.match(nextStep({ ...base, estimateStatus: 'APPROVED' }), /lists the parts needed/);
+    assert.doesNotMatch(nextStep({ ...base, status: 'AWAITING_CUSTOMER_APPROVAL', paid: 20000 }), /₦|deposit|estimate/i);
+    assert.match(nextStep({ ...base, status: 'READY_FOR_COLLECTION' }), /requests the close/);
+    assert.doesNotMatch(nextStep({ ...base, status: 'CANCELLED', paid: 5000 }), /refund|₦/);
+  } else {
+    assert.match(nextStep({ ...base, estimateStatus: 'APPROVED' }), /Owner's final approval/);
+    assert.match(nextStep({ ...base, estimateStatus: 'MANAGER_APPROVED' }), /Notify customer/);
+    // With a deposit switched on (70%), the deposit is spelled out; with none (the default), approval alone.
+    assert.match(nextStep({ ...base, estimateStatus: 'MANAGER_APPROVED', customerNotified: true, status: 'AWAITING_CUSTOMER_APPROVAL', paid: 20000 }), /approve the estimate[\s\S]*₦70,000 \(70% of ₦100,000\); ₦20,000 paid/);
+    assert.match(nextStep({ ...base, estimateStatus: 'MANAGER_APPROVED', customerNotified: true, status: 'AWAITING_CUSTOMER_APPROVAL', paid: 20000, customerApproved: true }), /has approved\. Waiting for the deposit: ₦70,000/);
+    assert.match(nextStep({ ...base, depositFraction: 0, estimateStatus: 'MANAGER_APPROVED', customerNotified: true, status: 'AWAITING_CUSTOMER_APPROVAL' }), /No deposit applies/);
   assert.deepEqual(paymentPosition(100000, 20000, 0), { label: 'Part paid, balance pending', balance: 80000 });
-  assert.match(nextStep({ ...base, status: 'READY_FOR_COLLECTION', paid: 100000 }), /requests the close/);
-  assert.match(nextStep({ ...base, status: 'CANCELLED', paid: 5000 }), /refund/);
+    assert.match(nextStep({ ...base, status: 'READY_FOR_COLLECTION', paid: 100000 }), /requests the close/);
+    assert.match(nextStep({ ...base, status: 'CANCELLED', paid: 5000 }), /refund/);
+  }
   assert.deepEqual(paymentPosition(100000, 70000, 0.7), { label: 'Deposit met, balance pending', balance: 30000 });
   assert.deepEqual(paymentPosition(100000, 100000, 0.7), { label: 'Paid in full', balance: 0 });
   assert.deepEqual(paymentPosition(0, 0, 0.7), { label: 'No priced estimate yet', balance: 0 });

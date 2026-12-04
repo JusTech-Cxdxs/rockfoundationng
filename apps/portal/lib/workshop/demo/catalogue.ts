@@ -220,3 +220,52 @@ export const EXPORTS: { kind: string; format: 'xlsx' | 'csv'; summary: string; r
   { kind: 'customers', format: 'csv', summary: 'Customers · organisation accounts', rows: 3, daysAgo: 6 },
   { kind: 'vehicles', format: 'xlsx', summary: 'Vehicles · every customer', rows: 32, daysAgo: 12 },
 ];
+
+// ── The operations-only edition (finance and stock in QuickBooks Desktop) ──
+/**
+ * The parts each kind of job needs, as the technician lists them on the Job
+ * Card (lib/actions/job-card-ops.ts): a name, a quantity and an optional
+ * note. No price: Accounts writes the estimate in QuickBooks from this list.
+ */
+export type PartNeedSpec = readonly [name: string, quantity: number, note?: string];
+export const PARTS_NEEDED: Record<string, readonly PartNeedSpec[]> = {
+  service: [['Engine oil 5W-30 fully synthetic (litres)', 4, 'Toyota genuine or Mobil 1'], ['Oil filter', 1, 'genuine Toyota'], ['Air filter', 1], ['Sump plug washer', 1]],
+  'service-diesel': [['Engine oil 15W-40 diesel (litres)', 7], ['Oil filter (diesel)', 1, 'genuine Toyota'], ['Fuel filter', 1, 'genuine Toyota'], ['Air filter', 1]],
+  'service-van': [['Engine oil 15W-40 diesel (litres)', 8], ['Oil filter (diesel)', 1], ['Fuel filter', 1, 'genuine only; the last one was a copy'], ['Air filter', 1], ['Brake cleaner spray', 1]],
+  brakes: [['Front brake pads (set)', 1, 'genuine Toyota'], ['Brake fluid DOT 4 (500 ml)', 2], ['Front brake disc', 2, 'only if skimming takes them below the limit']],
+  diagnostics: [['Ignition coil', 1, 'cylinder 3'], ['Spark plug, iridium', 4, 'NGK or Denso']],
+  ac: [['Condenser fan motor', 1], ['Cabin air filter', 1], ['Refrigerant R134a (kg)', 1], ['Compressor oil PAG 46', 1]],
+  suspension: [['Front shock absorber', 2, 'KYB or genuine'], ['Front stabiliser link', 2]],
+  battery: [['Battery 12V 75Ah, sealed', 1, 'with the old battery returned']],
+  gearbox: [['Automatic transmission fluid WS (litres)', 6, 'Toyota WS only'], ['Transmission filter and gasket', 1]],
+  cooling: [['Radiator', 1, 'genuine or Denso'], ['Thermostat and gasket', 1], ['Coolant, long life (4 litres)', 1]],
+  steering: [['Tie-rod end', 2], ['Split pins', 2]],
+  electrical: [['Window regulator, front right', 1, 'with cable']],
+  tyres: [['Tyre 265/65 R17 all-terrain', 4, 'same brand on all four'], ['Tyre valve', 4]],
+  clutch: [['Clutch kit (plate, pressure plate, release bearing)', 1, 'Exedy or genuine'], ['Gear oil 80W-90 (litres)', 2]],
+  injectors: [['Air filter', 1], ['Injector washers (set)', 1]],
+  spring: [['Rear leaf spring, main leaf', 1], ['Shackle bush kit', 1]],
+  propshaft: [['Propeller shaft centre bearing', 1, 'genuine Toyota']],
+  detailing: [['Interior shampoo (5 litres)', 1], ['Microfibre cloths (pack)', 1]],
+  spraying: [['Paint mixed to the factory code (litres)', 1, 'colour code on the Job Card'], ['Clear coat (litres)', 1], ['Body filler (1 kg)', 1], ['Masking tape (rolls)', 2]],
+  roadside: [['Battery 12V 75Ah, sealed', 1]],
+};
+
+/**
+ * Support texts that speak of estimates, invoices, payments or prices, and
+ * what the operations-only edition says in their place (same customer,
+ * channel, status and timing): the money lives in QuickBooks Desktop.
+ */
+export const OPERATIONS_TICKETS: Record<string, Pick<(typeof TICKETS)[number], 'subject' | 'summary' | 'replies'>> = {
+  'Question about the estimate': { subject: 'Question about the brake work', summary: 'The front desk says the brakes need work. Is the disc skimming necessary?', replies: [{ from: 'ai', text: 'Thank you for your message. The supervisor will explain the disc skimming and call you today before any work starts.', hoursLater: 0.2 }] },
+  'Statement of account for October': { subject: 'Service history for our vans', summary: 'Please send the service history of our Hiace vans for our insurer.', replies: [{ from: 'agent', text: 'Sent to your fleet owner. Each visit is also under the vehicle in your portal.', hoursLater: 1.5 }] },
+  'Front desk printer not printing invoices': { subject: 'Front desk printer not printing job cards', summary: 'The front desk printer shows a paper jam light but there is no paper stuck.', replies: [{ from: 'agent', text: 'Rollers cleaned and the sensor reset; printing again.', hoursLater: 2 }] },
+  'Invoice past due: payment schedule': { subject: 'Collecting the staff bus after hours', summary: 'Our driver can only collect the Hiace after 6 pm on Friday. Please confirm.', replies: [{ from: 'agent', text: 'Security can hand the bus over until 7 pm. Please send the driver’s name so the gate can note it.', hoursLater: 5 }] },
+  'Cannot add a discount on the estimate': { subject: 'Cannot add a part to the parts list', summary: 'The Add part button is missing on a Job Card.', replies: [{ from: 'note', text: 'The Job Card had already been checked out; its parts list is locked.', hoursLater: 1 }, { from: 'agent', text: 'A finished Job Card’s parts list no longer changes; tell Accounts directly about the extra part.', hoursLater: 1.2 }] },
+  'Price of a Camry service': { subject: 'How long does a Camry service take?', summary: 'How long is a routine service for a 2016 Camry?', replies: [{ from: 'ai', text: 'A routine service for the Camry takes about three hours: book in the morning and collect it the same afternoon.', hoursLater: 0.1 }] },
+  'Estimate seems high': { subject: 'Gearbox work taking long', summary: 'My car has been in for the gearbox since Monday. When will it be ready?', replies: [{ from: 'agent', text: 'The transmission filter came from the dealer this morning; the supervisor expects the car ready tomorrow afternoon.', hoursLater: 20 }, { from: 'customer', text: 'Thank you, I will wait.', hoursLater: 26 }] },
+};
+/** Notices that speak of invoices, and what the operations-only edition says in their place. */
+export const OPERATIONS_BROADCASTS: Record<string, Pick<(typeof BROADCASTS)[number], 'title' | 'message'>> = {
+  'Fleet invoices: month-end review': { title: 'Finished job cards: QuickBooks numbers', message: 'Accounts enters the QuickBooks estimate and invoice numbers on every finished job card by Friday. Supervisors: make sure every job card lists the parts it needs.' },
+};

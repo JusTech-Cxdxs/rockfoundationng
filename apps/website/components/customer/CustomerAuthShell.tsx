@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { financeInEdition } from '@ejo/utils/edition';
 import { siteConfig } from '@/lib/site-config';
 import { Wordmark } from './Wordmark';
 import { PoweredByEjo } from './PoweredByEjo';
@@ -8,13 +9,18 @@ import { WORKSHOP } from '@/lib/content/workshop';
 
 const HIGHLIGHTS: { title: string; text: string; icon: IconName }[] = [
   { title: 'Follow every step', text: 'Every repair and service, from check-in to collection, as it happens.', icon: 'route' },
-  { title: 'Estimates & payments', text: 'Approve estimates, see what is due, keep every receipt.', icon: 'wallet' },
+  // Finance off (operations-only edition): bookings instead of estimates and payments.
+  financeInEdition()
+    ? { title: 'Estimates & payments', text: 'Approve estimates, see what is due, keep every receipt.', icon: 'wallet' }
+    : { title: 'Your bookings', text: 'Book a visit and see when front desk confirms it.', icon: 'calendar' },
   { title: 'Service reminders', text: 'When your next service is due, before it is late.', icon: 'calendarCheck' },
   { title: 'Ask Enyo, any time', text: 'Our assistant answers about your own vehicles, day or night.', icon: 'sparkles' },
   { title: 'Talk to a person', text: 'Open a request or complaint; our customer care replies by WhatsApp, email or phone.', icon: 'chat' },
 ];
 
-const STEPS = ['Checked in', 'Estimate approved', 'Work in progress', 'Quality check', 'Ready to collect'];
+const STEPS = financeInEdition()
+  ? ['Checked in', 'Estimate approved', 'Work in progress', 'Quality check', 'Ready to collect']
+  : ['Checked in', 'Work in progress', 'Quality check', 'Ready to collect', 'Collected'];
 
 /**
  * The frame of every customer sign-in page (sign in, forgot password, set a
@@ -39,7 +45,9 @@ export function CustomerAuthShell({ title, subtitle, children, footer }: { title
 
         <div className="ejo-rise relative max-w-md" style={{ animationDelay: '80ms' }}>
           <h2 className="text-[2rem] font-bold leading-tight xl:text-4xl">Your vehicle, every step of the way.</h2>
-          <p className="mt-3 text-sm leading-relaxed text-white/75">Track your repairs and services, approve estimates, see what you owe and when your car is ready to collect — any time, from any device.</p>
+          <p className="mt-3 text-sm leading-relaxed text-white/75">{financeInEdition()
+            ? 'Track your repairs and services, approve estimates, see what you owe and when your car is ready to collect — any time, from any device.'
+            : 'Track your repairs and services, see every step and when your car is ready to collect — any time, from any device.'}</p>
           <ul className="mt-7 grid grid-cols-2 gap-x-5 gap-y-4">
             {HIGHLIGHTS.map((h, i) => (
               <li key={h.title} className="ejo-rise flex gap-3" style={{ animationDelay: `${160 + i * 50}ms` }}>

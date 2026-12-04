@@ -18,6 +18,7 @@
  * The demo guide and the tests read this list, so the tour and the accounts
  * can never drift apart.
  */
+import { financeInEdition } from '@ejo/utils/edition';
 
 export const DEMO_DOMAIN = 'demo.rockfoundation.example.com';
 
@@ -93,8 +94,8 @@ export type DemoCustomer = {
  * demo, which finds them by these addresses.
  */
 export const DEMO_CUSTOMERS: readonly DemoCustomer[] = [
-  { email: at('customer.individual'), kind: 'INDIVIDUAL', name: 'Adaeze Okonkwo', phone: '0800 000 0101', address: '14 Example Close, Sango Ota, Ogun State', show: 'Her Toyota Corolla: the estimate waiting for her approval in the portal, the invoice and receipt for last month’s service, the next service due.' },
-  { email: at('customer.fleet'), kind: 'FLEET', name: 'Bolaji Haulage Services', company: 'Bolaji Haulage Services Ltd', phone: '0800 000 0102', address: '3 Example Industrial Layout, Agbara, Ogun State', show: 'A fleet of Hilux, Hiace and Sienna vehicles on 30-day credit: the job cards open today, an invoice past its due date, the vehicles due for service.' },
+  { email: at('customer.individual'), kind: 'INDIVIDUAL', name: 'Adaeze Okonkwo', phone: '0800 000 0101', address: '14 Example Close, Sango Ota, Ogun State', show: financeInEdition() ? 'Her Toyota Corolla: the estimate waiting for her approval in the portal, the invoice and receipt for last month’s service, the next service due.' : 'Her Toyota Corolla: the job in the workshop step by step, her appointments, last month’s service and the next service due. No amounts.' },
+  { email: at('customer.fleet'), kind: 'FLEET', name: 'Bolaji Haulage Services', company: 'Bolaji Haulage Services Ltd', phone: '0800 000 0102', address: '3 Example Industrial Layout, Agbara, Ogun State', show: financeInEdition() ? 'A fleet of Hilux, Hiace and Sienna vehicles on 30-day credit: the job cards open today, an invoice past its due date, the vehicles due for service.' : 'A fleet of Hilux, Hiace and Sienna vehicles: the job cards open today, each one’s progress, and the vehicles due for service. No amounts.' },
 ];
 
 export const isDemoEmail = (email: string | null | undefined): boolean => String(email ?? '').toLowerCase().endsWith(`@${DEMO_DOMAIN}`);

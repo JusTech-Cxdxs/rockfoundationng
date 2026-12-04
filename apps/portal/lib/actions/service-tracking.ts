@@ -1,4 +1,5 @@
 'use server';
+import { financeOn } from '@/lib/modules';
 import { logFailure } from '@/lib/log';
 import { prisma } from '@ejo/database';
 import { authorize, authorizeOnJobCard, branchWithinReach, inMyOrganisation, seeVehicle } from '@/lib/authz/server';
@@ -156,13 +157,13 @@ export async function getVehicleAnalytics(vehicleId: string): Promise<VehicleAna
   return {
     mileageTimeline,
     visitHistory,
-    spendTimeline,
     findingsBreakdown: tally(inspections.flatMap((i) => i.items)),
     latestInspection: latestDone ? { jobNumber: latestDone.jobCard.jobNumber, completedAt: latestDone.completedAt, breakdown: tally(latestDone.items) } : null,
     totalVisits: jobCards.length,
-    totalSpend,
-    totalPaid,
-    outstanding: Math.max(0, Math.round((totalSpend - totalPaid) * 100) / 100),
+    // Operations-only edition: no amount leaves the server (finance is kept in QuickBooks).
+    ...(financeOn()
+      ? { spendTimeline, totalSpend, totalPaid, outstanding: Math.max(0, Math.round((totalSpend - totalPaid) * 100) / 100) }
+      : { spendTimeline: [], totalSpend: 0, totalPaid: 0, outstanding: 0 }),
   };
 }
 

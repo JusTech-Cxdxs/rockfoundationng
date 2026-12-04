@@ -3,6 +3,9 @@ import { CUSTOMER, SUPERMANAGER } from './people';
 import { as, open, expectNoUrlError, latestMail } from './helpers';
 import { db, freshVehicle } from './db';
 import { jobCardInProgress, nextStep, recordPayment } from './workflows';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
+
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 /**
  * Money and documents. A Job Card taken to completion

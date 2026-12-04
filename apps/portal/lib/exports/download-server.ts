@@ -23,6 +23,7 @@ import { describeParams, partMaxRows, PART_BUDGET_MS, PART_IN_FLIGHT_MS, isExpor
 import { EXPORT_KINDS, mayExport, type ExportKind, type Params } from './kinds';
 import { exportStream } from './stream';
 import { portalBaseUrl } from '@/lib/portal-url';
+import { editionColumns } from './kinds';
 
 export type PartRefusal = { status: 401 | 403 | 404 | 409 | 410; message: string };
 export type ClaimedPart = {
@@ -121,8 +122,10 @@ export async function partStream(c: ClaimedPart): Promise<{ body: ReadableStream
     return { [Symbol.asyncIterator]: () => ({ next: () => request(() => rows.next()), return: () => request(() => rows.return(undefined)) }) };
   }
   // Columns some people may not see (cost prices) are left out of their file altogether.
-  const allowed = await Promise.all(c.kind.columns.map(async (col) => !col.needs || (await Promise.all(col.needs.map((k) => allows(k)))).some(Boolean)));
-  const columns = c.kind.columns.filter((_, i) => allowed[i]);
+  // Operations-only edition: no money column at all (editionColumns).
+  const shown = editionColumns(c.kind.columns);
+  const allowed = await Promise.all(shown.map(async (col) => !col.needs || (await Promise.all(col.needs.map((k) => allows(k)))).some(Boolean)));
+  const columns = shown.filter((_, i) => allowed[i]);
   const body = exportStream({
     format: c.job.format,
     sheetName: c.kind.label,

@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { financeInEdition } from '@ejo/utils/edition';
 import type { ServiceItem } from '@/lib/customer-portal/data';
 import { fmtDate, fmtDateTime, itemKindLabel, naira, COLLECTION_FRIENDLY_NOTICE_DAYS } from '@/lib/customer-portal/format';
 import { EstimateAnswerForm } from '@/components/EstimateAnswerForm';
@@ -8,7 +9,7 @@ import { Meter } from './Charts';
 import { Icon } from './Icon';
 
 export type EstimateLine = { id: string; type: string; description: string; quantity: number; unitPrice: number | null; amount: number | null; unit: string | null; discount?: number };
-export type BranchInfo = { name: string; address: string | null; hotlines: string[]; email: string | null; bank: BankDetails };
+export type BranchInfo = { name: string; address: string | null; hotlines: string[]; email: string | null; bank: BankDetails | null };
 
 const LINE_GROUP: Record<string, string> = {
   STORE_PART: 'Parts & services', EXTERNAL_PART: 'Parts & services', EXTERNAL_JOB: 'Parts & services', INTERNAL_JOB: 'Parts & services',
@@ -17,10 +18,24 @@ const LINE_GROUP: Record<string, string> = {
 
 const METHOD: Record<string, string> = { BANK_TRANSFER: 'Bank transfer', CASH: 'Cash', POS: 'POS (card)' };
 
-function timelineFor(i: ServiceItem): TimelineEntry[] {
+function timelineFor(i: ServiceItem, finance: boolean): TimelineEntry[] {
   const e: TimelineEntry[] = [];
   const current = (on: boolean): 'current' | undefined => (on ? 'current' : undefined);
   e.push({ label: 'Checked in', at: i.createdAt, icon: 'car', text: 'Your vehicle arrived at the workshop.' });
+  // Finance off: the item carries no estimate, payment or refund, and the timeline is progress only.
+  if (!finance) {
+    if (i.phase === 'cancelled') {
+      e.push({ label: 'Cancelled', at: i.cancelledAt, icon: 'ban', tone: 'danger', text: i.info.explain });
+      return inTimeOrder(e);
+    }
+    const working = i.status === 'IN_PROGRESS' || i.status === 'AWAITING_PARTS' || i.status === 'QUALITY_CHECK';
+    e.push({ label: i.status === 'AWAITING_PARTS' ? 'Work started — now waiting for parts' : 'Work started', at: i.workStartedAt, icon: 'wrench', tone: current(working && !i.completedAt), text: i.status === 'AWAITING_PARTS' ? i.info.explain : undefined });
+    e.push({ label: 'Work completed', at: i.completedAt, icon: 'checkCircle', tone: current(i.status === 'COMPLETED') });
+    e.push({ label: 'Ready for collection', at: i.readyAt, icon: 'parking', tone: current(i.waitingForCollection && !i.closedAt) });
+    if (i.closedAt) e.push({ label: 'Signed off', at: i.closedAt, icon: 'checkCircle', tone: current(i.waitingForCollection) });
+    e.push({ label: 'Collected', at: i.collectedAt, icon: 'thumb' });
+    return inTimeOrder(e);
+  }
   if (i.estimateNotifiedAt) e.push({ label: 'Estimate sent to you', at: i.estimateNotifiedAt, icon: 'receipt', text: i.money.estimateTotal !== null ? `Total ${naira(i.money.estimateTotal)}.` : undefined, tone: current(i.awaitingApproval) });
   for (const p of i.payments) e.push({ label: `Payment received — ${naira(p.amount)}`, at: p.recordedAt, icon: 'wallet', text: METHOD[p.method] ?? undefined });
   if (i.phase === 'cancelled') {
@@ -51,6 +66,11 @@ function inTimeOrder(e: TimelineEntry[]): TimelineEntry[] {
  * status with a plain explanation, progress, timeline, what was reported,
  * the estimate (once sent to the customer), payments and balance, how to
  * pay, collection details and who to call.
+ *
+ * Finance off (operations-only edition): status, progress, timeline, what
+ * was reported, collection details, the guarantee and who to call. No
+ * estimate, payment, balance, invoice, credit note, refund or bank account:
+ * the workshop sends the estimate and the invoice to the customer itself.
  */
 export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
   item: ServiceItem;
@@ -59,6 +79,7 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
   branch: BranchInfo | null;
   mileage: number | null;
 }) {
+  const finance = financeInEdition();
   const m = item.money;
   // Approved credit notes are taken off what is owed (the same as the statement and the front desk see).
   const credited = item.creditNotes.reduce((s, c) => s + c.amount, 0);
@@ -88,7 +109,7 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
       </section>
 
       {/* What needs doing now */}
-      {item.awaitingApproval ? (
+      {finance && item.awaitingApproval ? (
         <Notice tone="attention" icon="receipt">
           {item.answer?.approvedAt ? (
             <><strong>Thank you — you approved the estimate on {fmtDate(item.answer.approvedAt)}.</strong> Work starts as soon as the deposit of <strong>{naira(m.depositDue ?? 0)}</strong> ({m.depositPercent}% of the estimate) is received. Details on how to pay are below.</>
@@ -105,15 +126,17 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
         <Notice tone={waiting >= COLLECTION_FRIENDLY_NOTICE_DAYS ? 'attention' : 'success'} icon="parking">
           <strong>{waiting === 0 ? 'Ready for collection today.' : `Ready for collection for ${waiting} day${waiting === 1 ? '' : 's'}.`}</strong>{' '}
           {item.collectBy ? <>Please collect by <strong>{fmtDate(item.collectBy)}</strong>{waiting >= COLLECTION_FRIENDLY_NOTICE_DAYS ? ' — after that, storage charges may apply.' : '.'}</> : null}
-          {owe > 0 ? <> Please settle the balance of <strong>{naira(owe)}</strong> before collection.</> : null}
+          {finance && owe > 0 ? <> Please settle the balance of <strong>{naira(owe)}</strong> before collection.</> : null}
         </Notice>
       ) : null}
       {item.phase === 'cancelled' ? (
         <Notice tone="danger" icon="ban">
           <strong>This visit was cancelled{item.cancelledAt ? ` on ${fmtDate(item.cancelledAt)}` : ''}.</strong>{' '}
-          {m.paid > 0
-            ? m.refunded >= m.paid ? <>Your refund of {naira(m.refunded)} has been recorded.</> : <>You paid {naira(m.paid)}{m.refunded > 0 ? <> and {naira(m.refunded)} has been refunded so far</> : null}. Our team will contact you about the refund.</>
-            : 'No payment was taken.'}
+          {!finance
+            ? 'Your branch will contact you about anything still open.'
+            : m.paid > 0
+              ? m.refunded >= m.paid ? <>Your refund of {naira(m.refunded)} has been recorded.</> : <>You paid {naira(m.paid)}{m.refunded > 0 ? <> and {naira(m.refunded)} has been refunded so far</> : null}. Our team will contact you about the refund.</>
+              : 'No payment was taken.'}
           {item.inCustody ? ' Your vehicle is still with us — please arrange to collect it.' : ''}
         </Notice>
       ) : null}
@@ -123,7 +146,7 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
           {/* Timeline */}
           <Card className="p-5 sm:p-6">
             <SectionTitle icon="route" title="Timeline" />
-            <div className="pl-3"><Timeline entries={timelineFor(item)} /></div>
+            <div className="pl-3"><Timeline entries={timelineFor(item, finance)} /></div>
           </Card>
 
           {/* What you told us */}
@@ -141,7 +164,13 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
             ) : <p className="text-sm text-[var(--ejo-text-muted)]">Nothing recorded yet.</p>}
           </Card>
 
-          {/* Estimate */}
+          {/* Estimate (finance on only; otherwise a plain note that the workshop sends it) */}
+          {!finance ? (
+            <Card className="p-5 sm:p-6" delay={120}>
+              <SectionTitle icon="info" title="Estimate and invoice" />
+              <p className="text-sm text-[var(--ejo-text-muted)]" data-testid="estimate-sent-separately">Your workshop will send the estimate and the invoice for this visit to you directly. For any question about them, please call your branch.</p>
+            </Card>
+          ) : (
           <Card className="p-5 sm:p-6" delay={120}>
             <SectionTitle icon="receipt" title="Estimate" />
             {lines && m.estimateTotal !== null ? (
@@ -187,10 +216,12 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
               <p className="text-sm text-[var(--ejo-text-muted)]">{item.phase === 'cancelled' ? 'No estimate was sent for this visit.' : 'Your estimate will appear here as soon as it’s ready — we’ll let you know.'}</p>
             )}
           </Card>
+          )}
         </div>
 
         <aside className="grid min-w-0 grid-cols-1 content-start gap-6 md:grid-cols-2 xl:grid-cols-1">
-          {/* Money */}
+          {/* Money (finance on only) */}
+          {finance ? (
           <Card className="p-5" delay={80}>
             <SectionTitle icon="wallet" title="Payments" />
             {m.estimateTotal !== null ? (
@@ -228,8 +259,9 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
               </ul>
             ) : null}
           </Card>
+          ) : null}
 
-          {item.invoice ? (
+          {finance && item.invoice ? (
             <Card className="p-5" delay={100}>
               <SectionTitle icon="receipt" title="Invoice" />
               <div data-testid="customer-invoice" className="flex items-baseline justify-between gap-3">
@@ -243,7 +275,7 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
             </Card>
           ) : null}
 
-          {owe > 0 && item.phase === 'active' ? <PayHow branchBank={branch?.bank} reference={reference} /> : null}
+          {finance && owe > 0 && item.phase === 'active' ? <PayHow branchBank={branch?.bank} reference={reference} /> : null}
 
           {/* Details */}
           <Card className="p-5" delay={140}>

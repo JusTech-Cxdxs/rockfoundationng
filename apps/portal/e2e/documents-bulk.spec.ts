@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { as, open } from './helpers';
 import { db, freshVehicle } from './db';
 import { who } from './people';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
 
 /**
  * Customer documents in bulk: Finance chooses the kind, the workshop and the
@@ -13,6 +14,8 @@ import { who } from './people';
  * nothing; a period too long; and someone without the right is refused.
  */
 test.describe.configure({ mode: 'serial' });
+// Bulk estimate and invoice PDFs: Money's (refused while it is off, operations-only.spec.ts).
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 const STAMP = String(Date.now()).slice(-8);
 const today = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);

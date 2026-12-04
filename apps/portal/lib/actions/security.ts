@@ -1,4 +1,5 @@
 'use server';
+import { financeOn } from '@/lib/modules';
 import { cleanForLog } from '@/lib/errors';
 import { portalBaseUrl } from '@/lib/portal-url';
 import { logFailure } from '@/lib/log';
@@ -277,7 +278,9 @@ export async function getClearedVehicle(id: string) {
   });
   if (!j) return null;
   // Net of refunds: a fully refunded job shows ₦0 paid, not the original payment.
-  return { id: j.id, number: j.jobNumber, released: j.status === 'CHECKED_OUT', releasedAt: j.checkedOutAt, collectedBy: j.collectedByName, exit: j.gateExit, vehicle: j.vehicle, customer: j.customer, total: jobCardTotals(j.estimate, billingOf(j)).total, paid: netPaid(j.payments, j.refunds) };
+  // No amount at all while Money is switched off (operations-only edition).
+  const money = financeOn();
+  return { id: j.id, number: j.jobNumber, released: j.status === 'CHECKED_OUT', releasedAt: j.checkedOutAt, collectedBy: j.collectedByName, exit: j.gateExit, vehicle: j.vehicle, customer: j.customer, total: money ? jobCardTotals(j.estimate, billingOf(j)).total : 0, paid: money ? netPaid(j.payments, j.refunds) : 0 };
 }
 
 /** Vehicle exit history, newest first, searchable. */

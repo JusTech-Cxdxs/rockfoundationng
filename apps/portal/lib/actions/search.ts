@@ -10,6 +10,10 @@ import { groupRank, MODULE_PREFIXES, numberFilters, oldNumberQuery, planSearch, 
 import { isChassisLike, normaliseVin, vehiclePagePath } from '@/lib/vin';
 import { fenceStaffHelp } from '@/lib/support/reach';
 import { moduleIsOn } from '@/lib/modules';
+import { financeOn } from '@/lib/modules';
+
+/** Operations-only edition: invoices, receipts, refunds and credit notes are in QuickBooks, never in search. */
+const MONEY = financeOn();
 
 export type SearchHit = { label: string; sub?: string; href: string };
 /** prefix: the reference prefix of this kind of record (shown next to the group name). */
@@ -151,14 +155,14 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
     find(countReach, { numbers: [['SC', 'number']] },
       (w) => prisma.stockCount.findMany({ where: W<Prisma.StockCountWhereInput>(w), take, orderBy: { countedAt: 'desc' }, select: { id: true, number: true, status: true } })),
     // Refunds, invoices and receipts: within reach of their Job Card's branch, like the Job Card itself.
-    find(jobReach && { jobCard: jobReach }, { numbers: [['RF', 'referenceNumber']], text: ['paidToName'] },
+    find(MONEY && jobReach && { jobCard: jobReach }, { numbers: [['RF', 'referenceNumber']], text: ['paidToName'] },
       (w) => prisma.refund.findMany({ where: W<Prisma.RefundWhereInput>(w), take, orderBy: { recordedAt: 'desc' }, select: { referenceNumber: true, paidToName: true, jobCard: { select: { id: true, jobNumber: true, branchId: true } } } })),
-    find(jobReach, { numbers: [['INV', 'invoiceNumber']] },
+    find(MONEY && jobReach, { numbers: [['INV', 'invoiceNumber']] },
       (w) => prisma.invoice.findMany({ where: W<Prisma.InvoiceWhereInput>(w), take, orderBy: { issuedAt: 'desc' }, select: { invoiceNumber: true, branchId: true, customer: { select: { fullName: true } }, jobCard: { select: { id: true, jobNumber: true } } } })),
-    find(jobReach && { jobCard: jobReach }, { numbers: [['RCT', 'receiptNumber']] },
+    find(MONEY && jobReach && { jobCard: jobReach }, { numbers: [['RCT', 'receiptNumber']] },
       (w) => prisma.payment.findMany({ where: W<Prisma.PaymentWhereInput>(w), take, orderBy: { recordedAt: 'desc' }, select: { receiptNumber: true, amount: true, jobCard: { select: { id: true, jobNumber: true, branchId: true } } } })),
     // Credit notes: within reach of their Job Card, for those who handle its money.
-    find(jobReach && (allowed('money.credit_note.request') || allowed('money.credit_note.approve') || allowed('workshop.payment.record')) && { jobCard: jobReach }, { numbers: [['CN', 'number']] },
+    find(MONEY && jobReach && (allowed('money.credit_note.request') || allowed('money.credit_note.approve') || allowed('workshop.payment.record')) && { jobCard: jobReach }, { numbers: [['CN', 'number']] },
       (w) => prisma.creditNote.findMany({ where: W<Prisma.CreditNoteWhereInput>(w), take, orderBy: { requestedAt: 'desc' }, select: { number: true, amount: true, jobCard: { select: { id: true, jobNumber: true, branchId: true } } } })),
     // Supplier claims: Accounts and the Owner, in their own organisation.
     find((allowed('workshop.warranty.claims') || allowed('workshop.warranty.report')) && sameOrg, { numbers: [['CLM', 'number']], text: ['supplierName', 'partName'] },
@@ -278,7 +282,7 @@ async function oldNumberHits(q: string, ctx: { mineOrg: Where; sameOrg: Where; c
     ctx.canWorkshop ? prisma.customerVehicle.findMany({ where: { customer: ctx.mineOrg as Prisma.CustomerWhereInput, externalId: ext }, take, select: { id: true, make: true, model: true, plateNumber: true, externalId: true } }).catch(() => []) : [],
     ctx.canSuppliers ? prisma.supplier.findMany({ where: { ...(ctx.sameOrg as Prisma.SupplierWhereInput), externalId: ext }, take, select: { id: true, name: true, externalId: true } }).catch(() => []) : [],
     ctx.storeReach ? prisma.part.findMany({ where: { AND: [ctx.storeReach as Prisma.PartWhereInput, { externalId: ext }] }, take, select: { id: true, branchId: true, name: true, partNumber: true, externalId: true, branch: { select: { name: true } } } }).catch(() => []) : [],
-    ctx.canCrm ? prisma.historicalInvoice.findMany({
+    MONEY && ctx.canCrm ? prisma.historicalInvoice.findMany({
       where: { ...(ctx.sameOrg as Prisma.HistoricalInvoiceWhereInput), voidedAt: null, invoiceNumber: ext, ...(n.year ? { invoiceDate: { gte: new Date(Date.UTC(n.year, 0, 1)), lt: new Date(Date.UTC(n.year + 1, 0, 1)) } } : {}) },
       orderBy: [{ invoiceDate: 'desc' }], take: 10,
       select: { id: true, invoiceNumber: true, invoiceDate: true, amount: true, customerId: true },
@@ -320,7 +324,7 @@ async function oldNumberHits(q: string, ctx: { mineOrg: Where; sameOrg: Where; c
     ...people.map((u) => ({ label: `${label} staff number ${u.externalId}`, sub: dot(u.fullName, u.employeeId), href: `/users?q=${encodeURIComponent(u.email)}` })),
     ...pastJobs.map((j) => ({
       label: `${label} job card ${j.jobNumber}${j.kind === 'SERVICE' ? ' · service' : ''}`,
-      sub: dot(names.get(j.customerId), day(j.completedAt ?? j.openedAt), j.mileage !== null ? `${j.mileage.toLocaleString('en-NG')} km` : null, j.totalAmount !== null ? naira(j.totalAmount) : null, j.description),
+      sub: dot(names.get(j.customerId), day(j.completedAt ?? j.openedAt), j.mileage !== null ? `${j.mileage.toLocaleString('en-NG')} km` : null, MONEY && j.totalAmount !== null ? naira(j.totalAmount) : null, j.description),
       href: j.vehicleId && ctx.canWorkshop ? `/workshop/vehicles/${j.vehicleId}/edit#before-ejo` : `/crm/customers/${j.customerId}?tab=jobs`,
     })),
   ];

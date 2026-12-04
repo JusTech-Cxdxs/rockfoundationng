@@ -1,5 +1,6 @@
 'use server';
 
+import { financeOn } from '@/lib/modules';
 import { seeVehicle } from '@/lib/authz/server';
 import { prisma } from '@ejo/database';
 import { requireUser } from './workshop';
@@ -39,6 +40,8 @@ export async function listPartsFittedToVehicle(vehicleId: string) {
 export async function listOutsidePartsForVehicle(vehicleId: string) {
   await requireUser();
   await seeVehicle(vehicleId, 'listOutsidePartsForVehicle');
+  // Operations-only edition: amounts stay in QuickBooks and never leave the server.
+  if (!financeOn()) return [];
   return prisma.estimateLineItem.findMany({
     where: { type: 'EXTERNAL_PART', estimate: { status: 'MANAGER_APPROVED', jobCard: { vehicleId, status: { not: 'CANCELLED' } } } },
     orderBy: { createdAt: 'desc' },
@@ -52,6 +55,8 @@ export async function listOutsidePartsForVehicle(vehicleId: string) {
 export async function getVehicleCoveredValue(vehicleId: string): Promise<number> {
   await requireUser();
   await seeVehicle(vehicleId, 'getVehicleCoveredValue');
+  // Operations-only edition: amounts stay in QuickBooks and never leave the server.
+  if (!financeOn()) return 0;
   const lines = await prisma.estimateLineItem.findMany({
     where: { billTo: { not: 'CUSTOMER' }, estimate: { jobCard: { vehicleId, status: { not: 'CANCELLED' } } } },
     select: { amount: true },
@@ -89,7 +94,8 @@ export async function getVehicleHistoryBeforeEjo(vehicleId: string): Promise<{
   const names = new Map((await prisma.customer.findMany({ where: { organisationId, id: { in: [...new Set([...invoices.map((i) => i.customerId), ...jobs.map((j) => j.customerId)])] } }, select: { id: true, fullName: true } })).map((c) => [c.id, c.fullName]));
   const ymd = (d: Date) => d.toISOString().slice(0, 10);
   return {
-    invoices: invoices.map((i) => ({ id: i.id, number: i.invoiceNumber, date: ymd(i.invoiceDate), amount: Number(i.amount), documentType: i.documentType, description: i.description, customerName: names.get(i.customerId) ?? null })),
-    jobs: jobs.map((j) => ({ id: j.id, kind: j.kind, number: j.jobNumber, openedAt: ymd(j.openedAt), completedAt: j.completedAt ? ymd(j.completedAt) : null, mileage: j.mileage, description: j.description, workDone: j.workDone, technician: j.technician, total: j.totalAmount === null ? null : Number(j.totalAmount), invoiceNumber: j.invoiceNumber, status: j.status, customerName: names.get(j.customerId) ?? null })),
+    // Operations-only edition: the old system's invoices are money documents (kept in QuickBooks), and job totals are left out.
+    invoices: !financeOn() ? [] : invoices.map((i) => ({ id: i.id, number: i.invoiceNumber, date: ymd(i.invoiceDate), amount: Number(i.amount), documentType: i.documentType, description: i.description, customerName: names.get(i.customerId) ?? null })),
+    jobs: jobs.map((j) => ({ id: j.id, kind: j.kind, number: j.jobNumber, openedAt: ymd(j.openedAt), completedAt: j.completedAt ? ymd(j.completedAt) : null, mileage: j.mileage, description: j.description, workDone: j.workDone, technician: j.technician, total: !financeOn() || j.totalAmount === null ? null : Number(j.totalAmount), invoiceNumber: j.invoiceNumber, status: j.status, customerName: names.get(j.customerId) ?? null })),
   };
 }
