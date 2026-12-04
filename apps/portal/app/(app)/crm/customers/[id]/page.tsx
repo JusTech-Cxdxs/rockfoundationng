@@ -28,6 +28,7 @@ import { customerCanWhatsApp } from '@/lib/whatsapp-messages';
 import { hasEmail } from '@/lib/customer-email';
 import { CustomerCarePanel } from '@/components/crm/CustomerCarePanel';
 import { financeOn } from '@/lib/modules';
+import { EDITION } from '@ejo/utils/edition';
 
 /** Where records from before EJO came from, in this edition's words. */
 const OLD_SYSTEM = 'the old system';
@@ -170,7 +171,7 @@ export default async function Customer360Page({ params, searchParams }: { params
         {FINANCE_ON ? <Kpi icon="receipt" label="Average job" value={money.averageJob} format="naira" hint={`${pluralize(money.finishedJobs, 'finished job')}`} delay={200} /> : <Kpi icon="receipt" label="Finished jobs" value={money.finishedJobs} hint="Completed and handed back" delay={200} />}
         <Kpi icon="clock" label="Average turnaround" value={money.averageTurnaroundDays} format="days" hint="Received → completed" delay={240} />
       </div>
-      {data.scope.branchOnly ? <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">Visits{FINANCE_ON ? ', jobs and money' : ' and jobs'} show {data.scope.branchName} only — the branch you work in.</p> : null}
+      {data.scope.branchOnly && EDITION.multiBranch ? <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">Visits{FINANCE_ON ? ', jobs and money' : ' and jobs'} show {data.scope.branchName} only — the branch you work in.</p> : null}
 
       {/* Tabs */}
       <nav aria-label="Customer sections" className="mt-6">
@@ -385,7 +386,7 @@ function JobList({ jobs }: { jobs: Data['jobs'] }) {
                 <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--ejo-primary)]/10 text-[var(--ejo-primary)]"><CrmIcon name={j.kind === 'JC' ? 'wrench' : 'calendar'} size={16} /></span>
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--ejo-text)]">{j.number}<Chip tone={jobTone(j.kind, j.status)}>{JOB_STATUS_LABEL[j.kind][j.status] ?? humanizeAction(j.status)}</Chip></p>
-                  <p className="truncate text-xs text-[var(--ejo-text-muted)]">Job Card · {j.vehicleLabel} · opened {formatDateOnly(j.openedAt)}{j.branchName ? ` · ${j.branchName}` : ''}</p>
+                  <p className="truncate text-xs text-[var(--ejo-text-muted)]">Job Card · {j.vehicleLabel} · opened {formatDateOnly(j.openedAt)}{j.branchName && EDITION.multiBranch ? ` · ${j.branchName}` : ''}</p>
                 </div>
               </div>
               {FINANCE_ON ? (

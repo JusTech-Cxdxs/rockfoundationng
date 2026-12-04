@@ -23,6 +23,7 @@ import { formatEmployeeId } from '../employee-id';
 import { nextEmployeeId } from '../staff-onboarding';
 import { writeAuditLog } from '../workshop-core';
 import { ROLE_LABELS } from '../authz/catalogue';
+import { EDITION } from '@ejo/utils/edition';
 
 type Tx = Prisma.TransactionClient;
 type Db = Tx | typeof prisma;
@@ -37,6 +38,8 @@ type Lookups = {
   byEmail: Map<string, { id: string; organisationId: string | null; fullName: string; employeeId: string | null }>;
   byEmployeeId: Map<string, { id: string; email: string }>;
   branches: Branch[];
+  /** One workshop (EDITION.multiBranch off): the branch every row goes to. */
+  oneBranch: Branch | null;
   departments: { id: string; name: string; slug: string; branchId: string }[];
   roles: { id: string; name: string; slug: string }[];
 };
@@ -51,10 +54,17 @@ async function lookups(db: Db, job: StaffJob, vals: StaffValues[]): Promise<Look
     db.role.findMany({ where: { organisationId: job.organisationId, isSuperAdmin: false }, select: { id: true, name: true, slug: true } }),
   ]);
   const departments = branches.length ? await db.department.findMany({ where: { branchId: { in: branches.map((b) => b.id) }, isActive: true }, select: { id: true, name: true, slug: true, branchId: true } }) : [];
+  // One workshop: the organisation's Workshop branch (the oldest with a Workshop department), else its oldest branch.
+  let oneBranch: Branch | null = null;
+  if (!EDITION.multiBranch && branches.length) {
+    const ws = await db.department.findFirst({ where: { slug: 'workshop', branchId: { in: branches.map((b) => b.id) } }, orderBy: { createdAt: 'asc' }, select: { branchId: true } });
+    const oldest = ws ? null : await db.branch.findFirst({ where: { id: { in: branches.map((b) => b.id) } }, orderBy: { createdAt: 'asc' }, select: { id: true } });
+    oneBranch = branches.find((b) => b.id === (ws?.branchId ?? oldest?.id)) ?? null;
+  }
   return {
     byEmail: new Map(byEmail.map((u) => [u.email, { id: u.id, organisationId: u.organisationId, fullName: u.fullName, employeeId: u.employeeId }])),
     byEmployeeId: new Map(byEmployeeId.map((u) => [String(u.employeeId).toUpperCase(), { id: u.id, email: u.email }])),
-    branches, departments, roles,
+    branches, oneBranch, departments, roles,
   };
 }
 
@@ -70,14 +80,15 @@ type Resolved = { branch: Branch | null; departmentId: string | null; roles: { i
 function resolve(v: StaffValues, L: Lookups): Resolved {
   const errors: string[] = [];
   const notes: string[] = [];
-  const branch = pickBranch(v.branch, L.branches);
-  if (!branch) errors.push(`There is no branch “${v.branch}” in this organisation. Use the branch’s name or code as on the Structure page.`);
+  // One workshop (EDITION.multiBranch off): every row goes to the one branch; a Branch column is ignored.
+  const branch = EDITION.multiBranch ? pickBranch(v.branch, L.branches) : L.oneBranch;
+  if (!branch) errors.push(EDITION.multiBranch ? `There is no branch “${v.branch}” in this organisation. Use the branch’s name or code as on the Structure page.` : 'The workshop is not set up yet: finish setting up the workshop, then check the file again.');
   let departmentId: string | null = null;
   if (branch && v.department) {
     const k = norm(v.department);
     const d = L.departments.find((x) => x.branchId === branch.id && (norm(x.name) === k || norm(x.slug) === k));
     if (d) departmentId = d.id;
-    else errors.push(`${branch.name} has no department “${v.department}”. Use a department of that branch as on the Structure page, or leave it empty.`);
+    else errors.push(EDITION.multiBranch ? `${branch.name} has no department “${v.department}”. Use a department of that branch as on the Structure page, or leave it empty.` : `There is no department “${v.department}”. Use a department as on the Departments page, or leave it empty.`);
   }
   const roles: Resolved['roles'] = [];
   for (const r of v.roles) {

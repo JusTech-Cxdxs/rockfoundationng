@@ -91,9 +91,14 @@ export async function openJobCard(page: Page, opts: { plate: string; customer?: 
     await expect(vehicle.locator('option', { hasText: opts.plate })).toHaveCount(1);
     const value = await vehicle.locator('option', { hasText: opts.plate }).first().getAttribute('value');
     await vehicle.selectOption(value!);
-    const supervisor = form.locator('select[name="supervisorId"]');
-    await expect(supervisor.locator('option', { hasText: (opts.supervisor ?? who('workshop-supervisor')).name })).toHaveCount(1);
-    await supervisor.selectOption({ label: (opts.supervisor ?? who('workshop-supervisor')).name });
+    // Operations-only edition: no supervisor at check-in (picked on the Job Card if the job needs one).
+    if (FINANCE_ON) {
+      const supervisor = form.locator('select[name="supervisorId"]');
+      await expect(supervisor.locator('option', { hasText: (opts.supervisor ?? who('workshop-supervisor')).name })).toHaveCount(1);
+      await supervisor.selectOption({ label: (opts.supervisor ?? who('workshop-supervisor')).name });
+    } else {
+      await expect(form.locator('select[name="supervisorId"]')).toHaveCount(0);
+    }
     // A car wash asks no mileage (the field is not shown).
     const mileage = form.locator('input[name="mileageAtCheckIn"]');
     if (await mileage.isVisible()) await mileage.fill(String(opts.mileage ?? 50100));
@@ -113,16 +118,68 @@ export async function jobNumber(page: Page): Promise<string> {
   return h;
 }
 
-/** The status badge in the Status panel. */
+/** The status badge in the Status panel (finance on), or the job flow at the top (operations only; the Status panel stays for a cancelled job). */
 export function statusPanel(page: Page): Locator {
-  return page.locator('#status-panel');
+  return FINANCE_ON ? page.locator('#status-panel') : page.locator('#job-flow, #status-panel').first();
 }
 
 export async function expectStatus(page: Page, label: string) {
-  await expect(statusPanel(page).locator('span').first()).toHaveText(label);
+  if (FINANCE_ON) await expect(statusPanel(page).locator('span').first()).toHaveText(label);
+  else await expect(page.locator('.ejo-hero').getByText(label, { exact: true })).toBeVisible();
+}
+
+/** Operations only: Front Desk writes the job's supervisor and/or technician on the Job Card (the page is open). */
+export async function setJobPeople(page: Page, people: { supervisor?: Person | null; technician?: Person | null }) {
+  await test.step(`front desk puts ${[people.supervisor?.name, people.technician?.name].filter(Boolean).join(' and ') || 'nobody'} on the job`, async () => {
+    const box = page.getByTestId('job-people');
+    if (!(await box.evaluate((d) => (d as HTMLDetailsElement).open))) await box.locator('summary').click();
+    const form = box.locator('form');
+    if (people.supervisor !== undefined) await form.locator('select[name="supervisorId"]').selectOption(people.supervisor ? { label: await optionLabel(form.locator('select[name="supervisorId"]'), people.supervisor.name) } : '');
+    if (people.technician !== undefined) await form.locator('select[name="technicianId"]').selectOption(people.technician ? { label: await optionLabel(form.locator('select[name="technicianId"]'), people.technician.name) } : '');
+    await form.getByRole('button', { name: 'Save' }).click();
+    await waitOutcome(page, /status=people_saved/);
+  });
+}
+
+async function optionLabel(select: Locator, name: string): Promise<string> {
+  const text = await select.locator('option', { hasText: name }).first().textContent();
+  return (text ?? name).trim();
+}
+
+/** Operations only: skip the optional inspection from the job flow, with a reason (if it is still the current step). */
+export async function skipInspection(page: Page, reason = 'Not needed for this visit') {
+  const skip = page.getByTestId('flow-skip-inspection');
+  if (!(await skip.isVisible())) return;
+  await test.step('inspection skipped, with a reason', async () => {
+    await skip.locator('input[name="reason"]').fill(reason);
+    await skip.getByRole('button', { name: 'Skip inspection' }).click();
+    await waitOutcome(page, /status=flow_inspection_skipped/);
+  });
+}
+
+/** Operations only: one step of the job flow, as whoever is signed in (a reason is filled where the form asks for one). */
+export async function flowStep(page: Page, button: string | RegExp, opts: { reason?: string; collectedBy?: string; status?: string } = {}) {
+  await test.step(`job flow: ${button}`, async () => {
+    const flow = page.getByTestId('job-flow');
+    const form = flow.locator('form').filter({ has: page.getByRole('button', { name: button }) });
+    const reason = form.locator('input[name="reason"]');
+    if (await reason.count()) await reason.fill(opts.reason ?? 'They are on another job');
+    if (opts.collectedBy) await form.locator('input[name="collectedBy"]').fill(opts.collectedBy);
+    await form.getByRole('button', { name: button }).click();
+    await waitOutcome(page, /status=flow_|error=/);
+    expectNoUrlError(page);
+    if (opts.status) await expectStatus(page, opts.status);
+  });
 }
 
 export async function supervisorApproves(page: Page, url: string, supervisor: Person = who('workshop-supervisor')) {
+  if (!FINANCE_ON) {
+    // No approval step: Front Desk writes the supervisor on the Job Card.
+    await as(page, 'front-desk');
+    await open(page, url);
+    await setJobPeople(page, { supervisor });
+    return;
+  }
   await test.step('supervisor approves the Job Card', async () => {
     await as(page, supervisor);
     await open(page, url);
@@ -133,6 +190,7 @@ export async function supervisorApproves(page: Page, url: string, supervisor: Pe
 }
 
 export async function assignTechnician(page: Page, tech: Person = who('technician')) {
+  if (!FINANCE_ON) { await setJobPeople(page, { technician: tech }); return; }
   await test.step(`supervisor assigns ${tech.name}`, async () => {
     const assign = page.locator('form').filter({ has: page.locator('select[name="technicianId"]') });
     const select = assign.locator('select[name="technicianId"]');
@@ -144,6 +202,12 @@ export async function assignTechnician(page: Page, tech: Person = who('technicia
 }
 
 export async function technicianAccepts(page: Page, url: string, tech: Person = who('technician')) {
+  if (!FINANCE_ON) {
+    // Nothing to accept: the desk wrote them on the job. The technician opens it.
+    await as(page, tech);
+    await open(page, url);
+    return;
+  }
   await test.step('technician accepts the assignment', async () => {
     await as(page, tech);
     await open(page, url);
@@ -295,7 +359,8 @@ export async function jobCardInProgress(page: Page, opts: { plate: string; lines
   const id = url.split('/').pop()!;
   if (!FINANCE_ON) {
     // Operations-only edition: no estimate and no deposit; the technician starts the work.
-    await nextStep(page, 'Start the work', 'In Progress');
+    await skipInspection(page);
+    await flowStep(page, 'Start the work', { status: 'In Progress' });
     return { url, id, number: await jobNumber(page) };
   }
   // Technician adds Store Part / External lines; supervisor adds priced lines.

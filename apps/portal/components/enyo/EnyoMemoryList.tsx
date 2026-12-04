@@ -6,6 +6,7 @@ import { formatDateOnly } from '@/lib/utils/format-date';
 import { pluralize } from '@/lib/utils/pluralize';
 import { forgetMemory, loadMemories } from './api';
 import { EIcon } from './icons';
+import { EDITION } from '@ejo/utils/edition';
 
 /** The facts Enyo keeps about the signed-in person; each can be deleted. */
 export function EnyoMemoryList() {
@@ -38,7 +39,7 @@ export function EnyoMemoryList() {
   return (
     <div>
       {items.length === 0 ? (
-        <p className="text-sm text-[var(--ejo-text-muted)]">Enyo does not remember anything about you yet. If you tell it something worth keeping (for example, &ldquo;I look after the Lekki branch&rdquo;), it will appear here.</p>
+        <p className="text-sm text-[var(--ejo-text-muted)]">Enyo does not remember anything about you yet. If you tell it something worth keeping (for example, &ldquo;{EDITION.multiBranch ? 'I look after the Lekki branch' : 'I look after the front desk'}&rdquo;), it will appear here.</p>
       ) : (
         <>
           <p className="text-xs text-[var(--ejo-text-muted)]">{pluralize(items.length, 'fact')} kept.</p>

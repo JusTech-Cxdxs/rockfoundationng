@@ -15,6 +15,7 @@ import { NavProgress } from '@/components/NavProgress';
 import { SelectSearch } from '@/components/SelectSearch';
 import { BranchLensBar } from '@/components/BranchLensBar';
 import { getBranchLensOptions } from '@/lib/actions/branch-lens';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * Signed-in shell. The user's name and role come from Prisma (`fullName`),
@@ -51,7 +52,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const principal = principalResult.value;
 
   // Organisation-wide roles: the branch bar (all branches, or one).
-  const lens = await getBranchLensOptions().catch(() => null);
+  // One workshop (EDITION.multiBranch off): no branch switcher.
+  const lens = EDITION.multiBranch ? await getBranchLensOptions().catch(() => null) : null;
   // The kind of branch in view: the menu offers only the areas that branch has (a plant has no Inventory; a workshop has no line).
   const view = await getBranchView().catch(() => ({}));
 
@@ -74,7 +76,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         roleName={roleName}
         initialCollapsed={collapsed}
         // The branch bar only where there is a choice: a single workshop needs no "All branches".
-        lensBar={lens && lens.branches.length > 1 ? <BranchLensBar options={lens} /> : null}
+        lensBar={EDITION.multiBranch && lens && lens.branches.length > 1 ? <BranchLensBar options={lens} /> : null}
       >
         {children}
       </AppShell>

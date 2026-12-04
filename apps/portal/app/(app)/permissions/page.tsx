@@ -5,6 +5,7 @@ import { PageHeader } from '@/components/ui';
 import { pluralize } from '@/lib/utils/pluralize';
 import { moduleIsOn } from '@/lib/modules';
 import { permissionShown, roleShown } from '@/lib/edition';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * The Authorization Catalogue — generated from the same code the server
@@ -30,7 +31,7 @@ export default async function PermissionsPage() {
         title="Permissions"
         description={<>Who can do what, and on which records. Each department sees only what its work needs: Front Desk opens jobs, supervisors and
         technicians do the work, the Owner approves and closes, Accounts handles money{moduleIsOn('inventory') ? ', the Store handles stock' : ''} and Security runs the gate. The server
-        checks every rule on every page, action, list and search. Someone with several roles gets what those roles allow together. Headquarters can add a
+        checks every rule on every page, action, list and search. Someone with several roles gets what those roles allow together. {EDITION.multiBranch ? 'Headquarters' : 'The Owner'} can add a
         permission to a role on the Roles page.</>}
       />
       <PermissionsMatrix roles={slugs.map((s) => ROLE_LABELS[s] ?? s)} rows={rows} />

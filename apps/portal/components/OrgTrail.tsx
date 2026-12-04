@@ -2,6 +2,7 @@ import { cache } from 'react';
 import { prisma } from '@ejo/database';
 import { requireUser } from '@/lib/actions/workshop';
 import { getWorkshopBranchId } from '@/lib/workshop-core';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * "Organisation — Business unit — State — Branch — Area", read from the
@@ -25,6 +26,8 @@ const loadTrail = cache(async (): Promise<{ org: string; unit: string; state: st
 });
 
 export async function OrgTrail({ area, upTo = 'area' }: { area?: string; upTo?: 'unit' | 'area' }) {
+  // One workshop (EDITION.multiBranch off): no organisation → business unit → branch trail.
+  if (!EDITION.multiBranch) return null;
   const t = await loadTrail();
   const parts = upTo === 'unit' ? [t.org, t.unit] : [t.org, t.unit, t.state, t.branch, area];
   return <>{parts.filter(Boolean).join(' — ')}</>;

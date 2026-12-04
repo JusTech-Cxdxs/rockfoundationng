@@ -388,5 +388,6 @@ export const STORE_COST_PERMISSIONS: PermissionKey[] = ['store.cost.view'];
 
 /** How a scope reads to people. */
 export const SCOPE_WORDS: Record<Scope, string> = {
-  ALL: 'everywhere in the organisation', BRANCH: 'in their branch', DEPARTMENT: 'for their department', ASSIGNED: 'on work assigned to them', OWN: 'their own',
+  // Wording only: with one workshop (EDITION.multiBranch off) the branch is the workshop.
+  ALL: 'everywhere in the organisation', BRANCH: EDITION.multiBranch ? 'in their branch' : 'in the workshop', DEPARTMENT: 'for their department', ASSIGNED: 'on work assigned to them', OWN: 'their own',
 };

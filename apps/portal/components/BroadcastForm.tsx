@@ -6,6 +6,7 @@ import { FormPendingOverlay } from '@/components/FormPendingOverlay';
 import { BROADCAST_CATEGORY, DURATIONS, isCustomerAudience } from '@/lib/notification-rules';
 import { CustomerMultiPicker } from '@/components/crm/CustomerMultiPicker';
 import { RefineTextButton } from '@/components/enyo/RefineTextButton';
+import { EDITION } from '@ejo/utils/edition';
 
 const input = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2.5 text-sm text-[var(--ejo-text)]';
 const label = 'mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]';
@@ -47,7 +48,8 @@ export function BroadcastForm({ options, action, initialAudience, initialCustome
               <select id="broadcast-form-audience" name="audience" required value={audience} onChange={(e) => setAudience(e.target.value)} className={input}>
                 <option value="" disabled>Choose…</option>
                 <option value="ALL">Everyone in the organisation</option>
-                <option value="BRANCH">Particular branches</option>
+                {/* One workshop (EDITION.multiBranch off): no branch audience (one already chosen stays readable). */}
+                {EDITION.multiBranch || initialAudience === 'BRANCH' ? <option value="BRANCH">Particular branches</option> : null}
                 <option value="DEPARTMENT">Particular departments</option>
                 <option value="ROLE">Particular roles</option>
                 <optgroup label="Customers (their portal dashboard)">

@@ -8,6 +8,7 @@ import { formatDateTime, formatRelative } from '@/lib/utils/format-date';
 import { pluralize } from '@/lib/utils/pluralize';
 import { PERMISSIONS, type PermissionKey } from '@/lib/authz/catalogue';
 import { permissionShown } from '@/lib/edition';
+import { EDITION } from '@ejo/utils/edition';
 
 export const metadata = { title: 'IT control room' };
 export const dynamic = 'force-dynamic';
@@ -65,7 +66,7 @@ export default async function ItControlRoomPage() {
       <PageHeader
         hero
         icon="shield"
-        eyebrow={it.lensBranch ? `${it.lensBranch}: people, errors, refused attempts and support · the rest organisation-wide` : 'Whole organisation'}
+        eyebrow={it.lensBranch ? `${it.lensBranch}: people, errors, refused attempts and support · the rest organisation-wide` : EDITION.multiBranch ? 'Whole organisation' : 'The whole business'}
         title="IT control room"
         description={`Systems, people, access, errors and support — as of ${formatDateTime(it.asOf)}. Read-only: each section opens the page where it is managed.`}
         actions={<AskEnyoButton variant="solid" send speak icon="speaker" label="Brief me on IT" question={`Give me a spoken IT briefing${it.lensBranch ? ` for ${it.lensBranch}` : ''}: health checks, sign-ins and failed sign-ins, accounts never used, access changes, refused attempts, the latest errors grouped by cause (use explain_error), the Support centre and scheduled jobs. End with the three things IT should do first.`} />}
@@ -94,11 +95,18 @@ export default async function ItControlRoomPage() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">
-        <SectionCard icon="branch" title="People" flush actions={<span className="flex gap-3"><LoadingLink href="/users/new" className="text-xs font-semibold text-[var(--ejo-primary)] hover:underline">+ Add staff</LoadingLink><LoadingLink href="/users" className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">Staff →</LoadingLink></span>}>
-          <table className="w-full text-left text-sm">
+        <SectionCard icon={EDITION.multiBranch ? 'branch' : 'users'} title="People" flush actions={<span className="flex gap-3"><LoadingLink href="/users/new" className="text-xs font-semibold text-[var(--ejo-primary)] hover:underline">+ Add staff</LoadingLink><LoadingLink href="/users" className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">Staff →</LoadingLink></span>}>
+          {/* One workshop (EDITION.multiBranch off): everyone in one row, no Branch column. */}
+          {!EDITION.multiBranch ? (
+            <dl className="grid grid-cols-3 gap-3 p-4 text-sm">
+              <div><dt className="text-xs text-[var(--ejo-text-muted)]">People</dt><dd className="text-2xl font-semibold tabular-nums text-[var(--ejo-text)]">{it.branches[0]?.people ?? 0}</dd></div>
+              <div><dt className="text-xs text-[var(--ejo-text-muted)]">Active 7 d</dt><dd className="text-2xl font-semibold tabular-nums text-[var(--ejo-text)]">{it.branches[0]?.active7d ?? 0}</dd></div>
+              <div><dt className="text-xs text-[var(--ejo-text-muted)]">Never signed in</dt><dd className={`text-2xl font-semibold tabular-nums ${it.branches[0]?.neverSignedIn ? 'text-[var(--ejo-warning-text)]' : 'text-[var(--ejo-text)]'}`}>{it.branches[0]?.neverSignedIn ?? 0}</dd></div>
+            </dl>
+          ) : <table className="w-full text-left text-sm">
             <thead><tr className="text-[11px] uppercase tracking-wide text-[var(--ejo-text-muted)]"><th className="px-4 py-2 font-semibold">Branch</th><th className="px-3 py-2 text-right font-semibold">People</th><th className="px-3 py-2 text-right font-semibold">Active 7 d</th><th className="px-4 py-2 text-right font-semibold">Never</th></tr></thead>
             <tbody>{it.branches.map((b) => <tr key={b.id} className="border-t border-[var(--ejo-border)]"><td className="px-4 py-2 font-medium">{b.name}</td><td className="px-3 py-2 text-right tabular-nums">{b.people}</td><td className="px-3 py-2 text-right tabular-nums">{b.active7d}</td><td className={`px-4 py-2 text-right tabular-nums ${b.neverSignedIn ? 'text-[var(--ejo-warning-text)]' : ''}`}>{b.neverSignedIn}</td></tr>)}</tbody>
-          </table>
+          </table>}
         </SectionCard>
         <SectionCard icon="shield" title="Roles in use" actions={<LoadingLink href="/roles" className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">Roles →</LoadingLink>}>
           <ul className="space-y-1.5 text-sm">

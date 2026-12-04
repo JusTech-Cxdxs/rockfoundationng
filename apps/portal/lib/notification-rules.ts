@@ -1,6 +1,6 @@
 import { dayKind, lagosYmd } from '@/lib/nigeria-calendar';
 import { moduleIsOn } from '@/lib/modules';
-import { financeInEdition } from '@ejo/utils/edition';
+import { EDITION, financeInEdition } from '@ejo/utils/edition';
 
 /**
  * Notification rules — plain functions shared by the server, the pages and
@@ -183,7 +183,7 @@ export const BROADCAST_STATE_LABEL: Record<BroadcastState, string> = { SCHEDULED
 
 /** Who a broadcast is for, in words (lists, analytics, detail pages). */
 export const AUDIENCE_LABEL: Record<string, string> = {
-  ALL: 'Everyone', BRANCH: 'Branches', DEPARTMENT: 'Departments', ROLE: 'Roles', CUSTOMERS_ALL: 'All customers', CUSTOMERS_SELECTED: 'Selected customers',
+  ALL: 'Everyone', BRANCH: EDITION.multiBranch ? 'Branches' : 'Everyone at the workshop', DEPARTMENT: 'Departments', ROLE: 'Roles', CUSTOMERS_ALL: 'All customers', CUSTOMERS_SELECTED: 'Selected customers',
 };
 
 /** Customer broadcasts: shown on the customer portal (and emailed to customers) — never to staff. */

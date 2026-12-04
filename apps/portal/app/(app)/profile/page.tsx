@@ -11,6 +11,7 @@ import { PageTitle } from '@/components/ui';
 const card = 'rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6';
 import { MyWhatsAppForm } from '@/components/MyWhatsAppForm';
 import { whatsAppConfigured } from '@/lib/whatsapp/send';
+import { EDITION } from '@ejo/utils/edition';
 const label = 'text-[11px] font-medium uppercase tracking-wide text-[var(--ejo-text-muted)]';
 
 /** My profile — who I am in the organisation, exactly what I can do, and my own settings. */
@@ -27,7 +28,7 @@ export default async function ProfilePage() {
   const details: [string, string][] = [
     ['Employee ID', u.employeeId ?? 'Not yet issued — ask your administrator'],
     ['Organisation', u.organisation?.name ?? '—'],
-    ['Branch', u.branch?.name ?? 'Organisation-wide'],
+    ...(EDITION.multiBranch ? [['Branch', u.branch?.name ?? 'Organisation-wide'] as [string, string]] : []),
     ['Department', u.department?.name ?? '—'],
     ['Email', u.email],
     ...(u.companyEmail && u.companyEmail !== u.email ? [['Company email', u.companyEmail] as [string, string]] : []),

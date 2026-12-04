@@ -29,11 +29,14 @@ test('statuses and the progress steps say nothing about estimates, approval, bal
     const info = jobCardStatus(s, false);
     assert.doesNotMatch(`${info.label} ${info.explain}`, MONEY_WORDS, s);
   }
-  assert.deepEqual([...jobCardSteps(false)], ['Checked in', 'Repair', 'Final checks', 'Ready', 'Collected']);
-  assert.equal(jobCardStepFor('CHECKED_IN', false), 0);
-  assert.equal(jobCardStepFor('AWAITING_CUSTOMER_APPROVAL', false), 0);
-  assert.equal(jobCardStepFor('IN_PROGRESS', false), 1);
+  assert.deepEqual([...jobCardSteps(false)], ['Checked in', 'Inspection', 'Work in progress', 'Ready for collection', 'Collected']);
+  assert.equal(jobCardStepFor('CHECKED_IN', false), 1, 'checked in: done; inspection: now');
+  assert.equal(jobCardStepFor('AWAITING_CUSTOMER_APPROVAL', false), 1);
+  assert.equal(jobCardStepFor('IN_PROGRESS', false), 2);
+  assert.equal(jobCardStepFor('AWAITING_PARTS', false), 2);
+  assert.equal(jobCardStepFor('QUALITY_CHECK', false), 2);
   assert.equal(jobCardStepFor('READY_FOR_COLLECTION', false), 3);
+  assert.equal(jobCardStepFor('CLOSED', false), 3);
   assert.equal(jobCardStepFor('CHECKED_OUT', false), jobCardSteps(false).length, 'collected: every step done');
   assert.equal(jobCardStepFor('CANCELLED', false), -1);
   // Finance on: the words and steps as before.

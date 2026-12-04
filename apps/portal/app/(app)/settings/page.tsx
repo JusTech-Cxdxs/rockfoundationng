@@ -8,10 +8,12 @@ import { formatDateTime, formatRelative } from '@/lib/utils/format-date';
 import { Icon, PageHeader, type IconName } from '@/components/ui';
 import { DemoConsoleCard } from '@/components/DemoConsoleCard';
 import { getDemoConsoleState } from '@/lib/actions/demo-console';
+import { getWorkshopBranchId } from '@/lib/workshop-core';
+import { EDITION } from '@ejo/utils/edition';
 
 const card = 'rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)]';
 
-const LABEL: Record<string, string> = { remindersSent: 'reminders sent', broadcastEmailsSent: 'broadcast emails sent', digestsSent: 'digests sent', branchesWithOpenAlerts: 'branches with open alerts', emailsSent: 'emails sent', emailsFailed: 'emails failed', rolesChanged: 'roles changed', errorReferencesRemoved: 'old error references removed' };
+const LABEL: Record<string, string> = { remindersSent: 'reminders sent', broadcastEmailsSent: 'broadcast emails sent', digestsSent: 'digests sent', branchesWithOpenAlerts: EDITION.multiBranch ? 'branches with open alerts' : 'price alert groups', emailsSent: 'emails sent', emailsFailed: 'emails failed', rolesChanged: 'roles changed', errorReferencesRemoved: 'old error references removed' };
 
 type Area = { href: string; icon: IconName; title: string; text: string; needs: PermissionKey };
 type Group = { id: string; title: string; text: string; areas: Area[] };
@@ -27,7 +29,7 @@ const GROUPS: Group[] = [
         : { href: '/settings/money', icon: 'shield', title: 'Workshop guarantee', text: 'How long the workshop guarantees its own work, per kind of job.', needs: 'admin.organisation.manage' },
       { href: '/settings/bookings', icon: 'calendar', title: 'Bookings', text: 'The days and times customers can book on the website, and how many vehicles of each kind the workshop takes a day.', needs: 'admin.organisation.manage' },
       { href: '/settings/quickbooks', icon: 'layers', title: 'QuickBooks', text: 'The account and item names in your QuickBooks company file, and the QuickBooks Online connection.', needs: 'money.quickbooks.export' },
-      { href: '/branches', icon: 'branch', title: 'Workshop and bank account', text: 'The workshop’s address, phones and the bank account customers pay into.', needs: 'admin.structure.manage' },
+      { href: '/branches', icon: EDITION.multiBranch ? 'branch' : 'building', title: 'Workshop and bank account', text: 'The workshop’s address, phones and the bank account customers pay into.', needs: 'admin.structure.manage' },
       { href: '/structure', icon: 'sitemap', title: 'Departments', text: 'Departments, teams and reporting lines.', needs: 'admin.structure.manage' },
     ],
   },
@@ -74,7 +76,10 @@ export default async function SettingsPage() {
   await guardRoute('/settings');
   await guardPage('admin.settings.manage', '/settings');
   const [{ jobs, emails7d }, p, schema] = await Promise.all([jobStatuses(), getPrincipal(), schemaHealth()]);
-  const groups = GROUPS.map((g) => ({ ...g, areas: g.areas.filter((a) => decide(p, a.needs).allowed) })).filter((g) => g.areas.length);
+  // One workshop (EDITION.multiBranch off): no list of branches — straight to the workshop's own details.
+  const workshopId = EDITION.multiBranch ? null : await getWorkshopBranchId().catch(() => null);
+  const place = (a: Area): Area | null => (a.href !== '/branches' || EDITION.multiBranch ? a : workshopId ? { ...a, href: `/branches/${workshopId}` } : null);
+  const groups = GROUPS.map((g) => ({ ...g, areas: g.areas.filter((a) => decide(p, a.needs).allowed).map(place).filter((a): a is Area => a !== null) })).filter((g) => g.areas.length);
   const late = jobs.filter((j) => jobIsLate(j));
   // The demo console: the platform team only (Sample data for showing the system).
   const demo = p.isSuperAdmin ? await getDemoConsoleState() : null;

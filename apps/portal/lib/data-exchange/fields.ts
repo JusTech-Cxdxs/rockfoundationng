@@ -11,6 +11,7 @@
  * Matching ignores case, spaces, dots, dashes and underscores.
  */
 import { moduleIsOn } from '../modules';
+import { EDITION } from '@ejo/utils/edition';
 
 export type EntityKey = 'staff' | 'customers' | 'vehicles' | 'suppliers' | 'parts' | 'stock' | 'invoices' | 'jobs' | 'openJobs';
 
@@ -66,7 +67,7 @@ export const ENTITIES: Record<EntityKey, EntityDef> = {
     label: 'Staff',
     noun: 'staff member',
     plural: 'staff',
-    description: 'The organisation’s people, from a staff list or an HR export: each becomes an EJO account in their branch and department, with their roles, switched off until an administrator of the whole organisation sends them their invitation to set a password. Load staff first: open job cards and services find their technicians and supervisors by employee ID. Administrators are never brought in by a file.',
+    description: `The organisation’s people, from a staff list or an HR export: each becomes an EJO account in their ${EDITION.multiBranch ? 'branch and department' : 'department'}, with their roles, switched off until an administrator of the whole organisation sends them their invitation to set a password. Load staff first: open job cards and services find their technicians and supervisors by employee ID. Administrators are never brought in by a file.`,
     needs: 'admin.users.manage',
     approver: 'an Organisation Administrator',
     matchOrder: ['work email', 'employee ID'],
@@ -76,10 +77,11 @@ export const ENTITIES: Record<EntityKey, EntityDef> = {
       { key: 'lastName', label: 'Last name', help: 'Optional: see First name.', aliases: ['last name', 'lastname', 'surname', 'family name'], example: '' },
       { key: 'email', label: 'Work email', help: 'The person’s own work address: they sign in with it and their invitation goes to it. Never a shared mailbox.', aliases: ['work email', 'email', 'e-mail', 'email address', 'email id', 'emailid', 'official email'], example: 'adaeze.obi@example.com', required: true },
       { key: 'phone', label: 'Phone', help: 'Optional: work phone.', aliases: ['phone', 'mobile', 'telephone', 'phone number', 'work phone', 'mobile phone'], example: '0803 123 4567' },
-      { key: 'employeeId', label: 'Employee ID', help: 'Optional: the staff number EJO should use (the HR number). Empty: EJO issues one for the branch (ORG-BRANCH-NNNN). Open job cards and services find people by it.', aliases: ['employee id', 'employee number', 'employee no', 'staff id', 'staff number', 'staff no', 'emp id'], example: 'EMP-0042' },
+      { key: 'employeeId', label: 'Employee ID', help: `Optional: the staff number EJO should use (the HR number). ${EDITION.multiBranch ? 'Empty: EJO issues one for the branch (ORG-BRANCH-NNNN).' : 'Empty: EJO issues the next one.'} Open job cards and services find people by it.`, aliases: ['employee id', 'employee number', 'employee no', 'staff id', 'staff number', 'staff no', 'emp id'], example: 'EMP-0042' },
       { key: 'personnelNumber', label: 'Personnel number', help: 'Optional: the number in the HR or payroll records, when it is not the employee ID. Kept and searchable.', aliases: ['personnel number', 'personnel no', 'staff number', 'hr number'], example: '00012345' },
-      { key: 'branch', label: 'Branch', help: 'The branch they work at: its name or its code, as on the Structure page.', aliases: ['branch', 'branch name', 'location', 'location name', 'site', 'plant', 'work location'], example: 'Ota Workshop', required: true },
-      { key: 'department', label: 'Department', help: 'Optional: their department in that branch, by name (as on the Structure page).', aliases: ['department', 'dept', 'unit', 'section', 'org unit'], example: 'Cars and SUVs' },
+      // One workshop (EDITION.multiBranch off): optional and not used — everyone is placed in the one workshop.
+      { key: 'branch', label: 'Branch', help: EDITION.multiBranch ? 'The branch they work at: its name or its code, as on the Structure page.' : 'Not needed: everyone is placed in the workshop. A Branch column in the file is ignored.', aliases: ['branch', 'branch name', 'location', 'location name', 'site', 'plant', 'work location'], example: EDITION.multiBranch ? 'Ota Workshop' : '', required: EDITION.multiBranch },
+      { key: 'department', label: 'Department', help: EDITION.multiBranch ? 'Optional: their department in that branch, by name (as on the Structure page).' : 'Optional: their department, by name (as on the Departments page).', aliases: ['department', 'dept', 'unit', 'section', 'org unit'], example: 'Cars and SUVs' },
       { key: 'roles', label: 'Roles', help: 'Optional: their EJO roles by name, separated by ";" — e.g. "Technician; Front Desk". They must exist (Roles). Administrator roles are given by hand, never by a file. Empty: no role yet (they see only their own account).', aliases: ['roles', 'role', 'ejo role', 'ejo roles', 'access', 'position', 'job role'], example: 'Technician' },
     ],
   },

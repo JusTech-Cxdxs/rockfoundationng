@@ -14,6 +14,7 @@ import { autoMap, ENTITIES, mappingProblems } from '../lib/data-exchange/fields'
 import { checkStaffRow, splitRoles } from '../lib/data-exchange/check-staff';
 import { SNAPSHOT_ORDER, staffAccountEligibility } from '../lib/recycle-bin/rules';
 import { DATA_INVENTORY } from '../lib/governance/data-inventory';
+import { EDITION } from '@ejo/utils/edition';
 
 const read = (p: string) => readFileSync(join(__dirname, '..', '..', p), 'utf8');
 const H = ['Personnel number', 'Full name', 'Work email', 'Phone', 'Employee ID', 'Branch', 'Department', 'Roles'];
@@ -36,7 +37,9 @@ test('a row: the staff list’s columns map themselves; name, own work email and
   assert.deepEqual(err({ 'Work email': 'a@b.ng', Branch: 'Ota' }), ['Full name is required.']);
   assert.deepEqual(err({ 'Full name': 'A Person', Branch: 'Ota' }), ['Work email is required: the person signs in with it and their invitation goes to it.']);
   assert.match(err({ 'Full name': 'A Person', 'Work email': 'not-an-email', Branch: 'Ota' })[0]!, /is not an email address/);
-  assert.match(err({ 'Full name': 'A Person', 'Work email': 'a@b.ng' })[0]!, /Branch is required/);
+  // Several branches: a branch per row. One workshop (EDITION.multiBranch off): no branch needed — the one workshop is used.
+  if (EDITION.multiBranch) assert.match(err({ 'Full name': 'A Person', 'Work email': 'a@b.ng' })[0]!, /Branch is required/);
+  else assert.deepEqual(err({ 'Full name': 'A Person', 'Work email': 'a@b.ng' }), []);
   for (const r of ['Owner', 'owner', 'GMD', 'Owner / GMD']) assert.match(err({ 'Full name': 'A Person', 'Work email': 'a@b.ng', Branch: 'Ota', Roles: `Technician; ${r}` })[0]!, /the Owner is added by hand on the Staff page, never by a file/, r);
   assert.match(err({ 'Full name': 'A Person', 'Work email': 'a@b.ng', Branch: 'Ota', 'Employee ID': 'EMP 99!' })[0]!, /is not an employee ID/);
   // Notes, not refusals: a shared mailbox, no role yet.

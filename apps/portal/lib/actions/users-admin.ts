@@ -6,7 +6,8 @@ import { after } from 'next/server';
 import { nextEmployeeId, sendStaffAccessEmail } from '@/lib/staff-onboarding';
 import { revalidatePath } from 'next/cache';
 import { prisma, Prisma } from '@ejo/database';
-import { writeAuditLog } from '@/lib/workshop-core';
+import { getWorkshopBranchId, writeAuditLog } from '@/lib/workshop-core';
+import { EDITION } from '@ejo/utils/edition';
 import { backfillEmployeeIds, missingEmployeeIdWhere } from '@/lib/staff-ids';
 import { ADMIN_ROLE_SLUGS, isGmd, activeChangeRefusal, showsDeleteButton, cleanCompanyEmail, deleteRefusal, lastHolderRefusal, STAFF_GONE, confirmEmailMatches, ERASED_PROFILE_FIELDS, ERASED_SUMMARY, ERASED_USER_FIELDS, erasedEmail, isErasedEmail, PERMANENT_DELETE_DENIED, permanentDeleteRefusal, deleteConfirmValue, hasLogin, noLoginEmail, type StaffActor, type StaffTarget } from '@/lib/staff-rules';
 import { cleanEmployeeId } from '@/lib/employee-id';
@@ -199,7 +200,16 @@ export async function removeRole(userId: string, roleId: string): Promise<void> 
 
 // ── Adding people and switching them off ────────────────────────────────
 
-export type StaffPlacement = { branches: { id: string; name: string }[]; departments: { id: string; name: string; branchId: string }[]; branchLocked: string | null };
+export type StaffPlacement = { branches: { id: string; name: string }[]; departments: { id: string; name: string; branchId: string }[]; branchLocked: string | null; /** One workshop (EDITION.multiBranch off): no branch is chosen; everyone is placed in the workshop's one branch. */ oneWorkshop?: boolean };
+
+/** One workshop (EDITION.multiBranch off): the branch every new record goes to —
+ * the organisation's Workshop branch, else its oldest branch. Null when it has none. */
+async function theOneBranchId(organisationId: string | null): Promise<string | null> {
+  const workshop = await getWorkshopBranchId().catch(() => null);
+  if (workshop) return workshop;
+  const first = await prisma.branch.findFirst({ where: organisationId ? { businessUnit: { organisationId } } : {}, orderBy: { createdAt: 'asc' }, select: { id: true } });
+  return first?.id ?? null;
+}
 
 /** Where a new person can be placed by this administrator: their
  * organisation's branches (a Owner: only their own). */
@@ -216,12 +226,14 @@ export async function staffPlacementOptions(): Promise<StaffPlacement> {
   await authorize('admin.users.manage', undefined, 'users.placement');
   const { p, organisationId, branchOnly } = await actorOrg();
   const inOrg = p.isSuperAdmin && !organisationId ? {} : { businessUnit: { organisationId: organisationId ?? '__none__' } };
-  const branches = await prisma.branch.findMany({ where: { ...inOrg, ...(branchOnly ? { id: branchOnly } : {}) }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
+  // One workshop: the one branch, chosen for them (no branch field on the form).
+  const one = !EDITION.multiBranch && !branchOnly ? await theOneBranchId(organisationId) : null;
+  const branches = await prisma.branch.findMany({ where: { ...inOrg, ...(branchOnly ? { id: branchOnly } : one ? { id: one } : {}) }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
   const departments = await prisma.department.findMany({ where: { branchId: { in: branches.map((b: { id: string }) => b.id) }, isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, branchId: true } });
-  return { branches, departments, branchLocked: branchOnly };
+  return { branches, departments, branchLocked: branchOnly, ...(EDITION.multiBranch ? {} : { oneWorkshop: true }) };
 }
 
-export type NewStaffInput = { fullName: string; /** Only with a login. */ email?: string; /** "Give this person a login": a welcome email with a set-password link. Without it, a staff record only. */ giveLogin?: boolean; phone?: string; branchId: string; departmentId?: string; roleId?: string; /** Optional work mailbox, separate from the sign-in email. */ companyEmail?: string };
+export type NewStaffInput = { fullName: string; /** Only with a login. */ email?: string; /** "Give this person a login": a welcome email with a set-password link. Without it, a staff record only. */ giveLogin?: boolean; phone?: string; /** Required with several branches; with one workshop (EDITION.multiBranch off) left out and filled with the one branch. */ branchId?: string; departmentId?: string; roleId?: string; /** Optional work mailbox, separate from the sign-in email. */ companyEmail?: string };
 
 /**
  * An administrator adds a staff member. The employee ID is issued by the
@@ -244,14 +256,16 @@ export async function createStaffMember(input: NewStaffInput): Promise<{ id: str
   if (giveLogin && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !hasLogin(email))) throw new Error('Enter a valid work email address for their login.');
   const company = cleanCompanyEmail(input.companyEmail);
   if (!company.ok) throw new Error(company.message);
+  // One workshop: no branch is chosen on the form; the person goes to the one branch.
+  const branchId = input.branchId || (!EDITION.multiBranch ? (branchOnly ?? await theOneBranchId(organisationId)) : null) || '';
   // The branch must be in this organisation (a Owner: their own).
-  const branch = await prisma.branch.findUnique({ where: { id: input.branchId }, select: { id: true, businessUnit: { select: { organisationId: true } } } });
+  const branch = await prisma.branch.findUnique({ where: { id: branchId }, select: { id: true, businessUnit: { select: { organisationId: true } } } });
   const branchOrg = branch?.businessUnit.organisationId ?? null;
-  if (!branch || (!p.isSuperAdmin && branchOrg !== organisationId)) throw new Error('Choose a branch of your organisation.');
+  if (!branch || (!p.isSuperAdmin && branchOrg !== organisationId)) throw new Error(EDITION.multiBranch ? 'Choose a branch of your organisation.' : 'The workshop is not set up yet. Ask the Owner to finish setting up the workshop first.');
   if (branchOnly && branch.id !== branchOnly) throw new Error('You can only add people to your own branch.');
   if (input.departmentId) {
     const dept = await prisma.department.findFirst({ where: { id: input.departmentId, branchId: branch.id, isActive: true }, select: { id: true } });
-    if (!dept) throw new Error('That department is not in the chosen branch.');
+    if (!dept) throw new Error(EDITION.multiBranch ? 'That department is not in the chosen branch.' : 'Choose one of the workshop\'s departments.');
   } else if (await prisma.department.count({ where: { branchId: branch.id, isActive: true } })) {
     // Each staff record is in one department.
     throw new Error('Choose their department.');

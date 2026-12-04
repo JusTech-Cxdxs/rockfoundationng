@@ -53,7 +53,8 @@ import { APPROVAL_DEADLINE_WORKING_DAYS, APPROVAL_REMINDER_WORKING_DAYS, CANCELL
 import { workingDaysBetween, addWorkingDays } from '@/lib/utils/working-days';
 import { pluralize } from '@/lib/utils/pluralize';
 import { getSelectableJobCardStatuses, isReworkTransition as isReworkMove, needsOnBehalf } from '@/lib/job-card-status-rules';
-import { checkReason, coverLabel, onBehalfLine, statusStepRole, type OnBehalf, type StepRole } from '@/lib/workshop/on-behalf';
+import { checkReason, coverLabel, NO_LOGIN_REASON, onBehalfLine, statusStepRole, type OnBehalf, type StepRole } from '@/lib/workshop/on-behalf';
+import { hasLogin } from '@/lib/staff-rules';
 import type { PermissionKey } from '@/lib/authz/catalogue';
 import { PLATFORM_SUPPORT_LABEL } from '@/lib/authz/catalogue';
 import { serviceJobCardCycle } from '@/lib/vehicle-service-cycle';
@@ -188,13 +189,18 @@ async function coverLabelFor(branchId: string | null | undefined): Promise<strin
 }
 
 /** A step taken on someone else's behalf: a checked reason, or a refusal. */
-async function coverStep(o: { branchId: string | null | undefined; ofRole: StepRole; ofUserId?: string | null; reason?: string | null; key: PermissionKey; where: string; refusal: string }): Promise<OnBehalf> {
+async function coverStep(o: { branchId: string | null | undefined; ofRole: StepRole; ofUserId?: string | null; reason?: string | null; key: PermissionKey; where: string; refusal: string }): Promise<OnBehalf | null> {
   const doneBy = await coverLabelFor(o.branchId);
   if (!doneBy) return refuse(o.key, o.where, o.refusal);
-  const checked = checkReason(o.reason, o.ofRole);
+  // Nobody is on this step (the supervisor and technician are off by default,
+  // or not picked for this job): it is the desk's own step, no reason needed.
+  if (!o.ofUserId && !(o.reason ?? '').trim()) return null;
+  const owner = o.ofUserId ? await prisma.user.findUnique({ where: { id: o.ofUserId }, select: { fullName: true, email: true } }) : null;
+  // A person without a login never does a step themselves: the desk records it for them.
+  const given = (o.reason ?? '').trim() || (owner && !hasLogin(owner.email) ? NO_LOGIN_REASON : '');
+  const checked = checkReason(given, o.ofRole);
   if (!checked.ok) throw new WorkshopActionError(checked.message);
-  const ofName = o.ofUserId ? (await prisma.user.findUnique({ where: { id: o.ofUserId }, select: { fullName: true } }))?.fullName ?? null : null;
-  return { doneBy, ofRole: o.ofRole, ofName, reason: checked.reason };
+  return { doneBy, ofRole: o.ofRole, ofName: owner?.fullName ?? null, reason: checked.reason };
 }
 
 /** The job's supervisor (or the Platform Administrator), or Front Desk covering with a reason. */
@@ -375,8 +381,19 @@ export async function listEligibleSupervisorsForJobCard(jobCardId: string): Prom
 // CUSTOMERS
 // ---------------------------------------------------------------------------
 
+/**
+ * Customers and vehicles are the desk's (Front Desk, the Administrator, the
+ * Owner / GMD): the floor (supervisor, technician) sees its own jobs only,
+ * Accounts its lists. The same rule as the pages (lib/authz/routes.ts).
+ */
+async function requireDesk(where: string) {
+  const user = await requireUser();
+  if ((await allows('workshop.customer.manage')) || (await allows('crm.view')) || (await allows('workshop.job_card.create'))) return user;
+  return refuse('workshop.customer.manage', where, "You don't have access to customers and vehicles.");
+}
+
 export async function listCustomers(search?: string) {
-  await requireUser();
+  await requireDesk('listCustomers');
   return prisma.customer.findMany({
     where: search
       ? {
@@ -412,7 +429,7 @@ const PICKER_RESULT_LIMIT = 20;
  * returns the top 20 matches; a blank query returns nothing.
  */
 export async function searchCustomers(query: string): Promise<CustomerSearchResult[]> {
-  await requireUser();
+  await requireDesk('searchCustomers');
   const q = query.trim();
   if (!q) return [];
   return prisma.customer.findMany({
@@ -537,7 +554,7 @@ export type VehicleSearchResult = {
  * vehicleType so the picker can load the right supervisors straight away.
  */
 export async function listVehiclesForCustomer(customerId: string): Promise<VehicleSearchResult[]> {
-  await requireUser();
+  await requireDesk('listVehiclesForCustomer');
   if (!customerId) return [];
   return prisma.customerVehicle.findMany({
     where: { customerId, customer: await orgWhere() },
@@ -548,7 +565,7 @@ export async function listVehiclesForCustomer(customerId: string): Promise<Vehic
 }
 
 export async function listAllVehicles(search?: string, vehicleType?: 'PASSENGER' | 'COMMERCIAL', origin: Partial<Record<(typeof SOURCE_PARAMS)[number], string>> = {}) {
-  await requireUser();
+  await requireDesk('listAllVehicles');
   const q = search?.trim();
   const fence = await orgWhere();
   // Where each vehicle came from (created here or imported, which import) and when it entered EJO.
@@ -582,7 +599,7 @@ export async function listAllVehicles(search?: string, vehicleType?: 'PASSENGER'
 }
 
 export async function getVehicle(id: string) {
-  await requireUser();
+  await requireDesk('getVehicle');
   // Another organisation's vehicle behaves as "not found".
   return prisma.customerVehicle.findFirst({
     where: { id, customer: await orgWhere() },
@@ -1024,7 +1041,8 @@ export type CreateJobCardInput = {
   customerId: string;
   vehicleId: string;
   complaints: string[];
-  supervisorId: string;
+  /** Required with finance on; optional in the operations-only edition (picked later on the Job Card, if the job needs one). */
+  supervisorId?: string | null;
   mileageAtCheckIn?: number;
   /** What kind of visit (lib/workshop/job-types.ts). SERVICE and
    * SERVICE_AND_REPAIR start the vehicle's next-service count once checked
@@ -1052,7 +1070,9 @@ export async function createJobCard(input: CreateJobCardInput) {
   if (!input.customerId || !input.vehicleId) {
     throw new WorkshopActionError('Choose the customer and the vehicle to open a Job Card.');
   }
-  if (!input.supervisorId) {
+  // Operations-only edition: no supervisor approval step; a supervisor is optional.
+  const opsCheckIn = !financeOn();
+  if (!input.supervisorId && !opsCheckIn) {
     throw new WorkshopActionError('A supervisor must be assigned to open a Job Card.');
   }
   if (input.mileageAtCheckIn !== undefined && input.mileageAtCheckIn !== null && (!Number.isInteger(input.mileageAtCheckIn) || input.mileageAtCheckIn < 0 || input.mileageAtCheckIn > 5_000_000)) {
@@ -1080,8 +1100,12 @@ export async function createJobCard(input: CreateJobCardInput) {
   }
   const department = await getWorkshopDepartmentFor(visit.jobType);
 
-  if (!(await isEligibleSupervisor(input.supervisorId, department.id))) {
-    throw new WorkshopActionError('The selected person cannot supervise Job Cards in this workshop.');
+  if (input.supervisorId) {
+    const fits = opsCheckIn
+      // Anyone on the staff list, with or without a login (as on the paper job card).
+      ? await prisma.user.findFirst({ where: { id: input.supervisorId, isActive: true, deletedAt: null, accountType: 'EMPLOYEE', ...(await myOrganisationId().then((o) => (o ? { organisationId: o } : {}))), NOT: { roles: { some: { role: { isSuperAdmin: true } } } } }, select: { id: true } })
+      : await isEligibleSupervisor(input.supervisorId, department.id);
+    if (!fits) throw new WorkshopActionError('The selected person cannot supervise Job Cards in this workshop.');
   }
 
   const branchId = await getWorkshopBranchId();
@@ -1129,8 +1153,10 @@ export async function createJobCard(input: CreateJobCardInput) {
         departmentId: department.id,
         customerId: input.customerId,
         vehicleId: input.vehicleId,
-        supervisorId: input.supervisorId,
+        supervisorId: input.supervisorId || null,
         mileageAtCheckIn: input.mileageAtCheckIn ?? null,
+        // No approval step in the operations-only edition: the job is ready to work on once checked in.
+        ...(opsCheckIn && !quickStart ? { approvalStatus: 'APPROVED' as const, approvedById: user.id, approvedAt: now, approvalNotes: 'Checked in at the desk (no approval step).' } : {}),
         isService,
         jobType: visit.jobType,
         fuelLevel: visit.fuelLevel,
@@ -1207,7 +1233,7 @@ export async function createJobCard(input: CreateJobCardInput) {
 
   // Notify the assigned supervisor (a quick car wash needs nobody's review).
   // Fail-soft: an email failure never undoes the creation.
-  if (!quickStart) try {
+  if (!quickStart && created.supervisor) try {
     const orgContext = await getWorkshopOrgContext(department.name);
     const portalUrl = portalBaseUrl();
     await whatsAppToStaff({
@@ -1286,6 +1312,16 @@ export async function createJobCard(input: CreateJobCardInput) {
 }
 
 export async function updateJobCardStatus(id: string, status: JobCardStatus, collectedByName?: string, reworkReason?: string, onBehalfReason?: string) {
+  return moveJobCardStatus(id, status, collectedByName, reworkReason, onBehalfReason, false);
+}
+
+/**
+ * One status move, with every check of updateJobCardStatus. `quiet`: the
+ * customer is not messaged for this move (the short job flow passes through
+ * final checks and completed on its way to Ready for collection, and the
+ * customer hears once, at Ready for collection).
+ */
+async function moveJobCardStatus(id: string, status: JobCardStatus, collectedByName: string | undefined, reworkReason: string | undefined, onBehalfReason: string | undefined, quiet: boolean) {
   const user = await requireUser();
   const jobCard = await prisma.jobCard.findUnique({
     where: { id },
@@ -1486,7 +1522,7 @@ export async function updateJobCardStatus(id: string, status: JobCardStatus, col
 
   // Customer emails on an actual transition into these statuses only.
   // AWAITING_PARTS is internal and sends no customer email.
-  if (priorStatus !== status && (
+  if (!quiet && priorStatus !== status && (
     status === JobCardStatus.IN_PROGRESS
     || status === JobCardStatus.QUALITY_CHECK
     || status === JobCardStatus.COMPLETED
@@ -1712,6 +1748,151 @@ export async function updateJobCardStatus(id: string, status: JobCardStatus, col
   }
 
   return result;
+}
+
+// ---------------------------------------------------------------------------
+// THE SHORT JOB FLOW (operations-only edition, lib/job-flow.ts)
+// ---------------------------------------------------------------------------
+
+export type JobFlowAction = 'start_work' | 'wait_parts' | 'resume_work' | 'work_done' | 'ready' | 'collected';
+const FLOW_ACTIONS: readonly JobFlowAction[] = ['start_work', 'wait_parts', 'resume_work', 'work_done', 'ready', 'collected'];
+
+/**
+ * One tap on the Job Card's flow: start the work, wait for parts, carry on,
+ * mark it ready for collection, or record it collected and closed. Every
+ * hop goes through the same checks as any status change (moveJobCardStatus):
+ * who may move it, the on-behalf reason when the step is someone else's
+ * (a supervisor or technician with a login), the audit trail and the
+ * customer's messages. "Ready for collection" passes through final checks
+ * and completed in one go; the customer hears once, at ready. "Collected and
+ * closed" closes the job at the desk and checks the vehicle out; before
+ * Accounts has put the QuickBooks invoice number on it, a reason is asked
+ * (the job stays on Accounts' Ready to invoice list).
+ */
+export async function runJobFlowStep(jobCardId: string, action: JobFlowAction, input: { reason?: string; collectedBy?: string } = {}): Promise<void> {
+  if (!(FLOW_ACTIONS as readonly string[]).includes(action)) throw new WorkshopActionError('That step is not part of the job flow.');
+  await authorizeOnJobCard('workshop.job_card.view', jobCardId, 'workshop.runJobFlowStep');
+  const read = () => prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { status: true, jobNumber: true, quickbooksInvoiceNo: true } });
+  const job = await read();
+  if (!job) throw new WorkshopActionError('Job Card not found.');
+  const reason = input.reason?.trim() || undefined;
+  const S = JobCardStatus;
+  switch (action) {
+    case 'start_work':
+      if (job.status !== S.CHECKED_IN && job.status !== S.AWAITING_CUSTOMER_APPROVAL) throw new WorkshopActionError('The work on this Job Card has already started.');
+      await moveJobCardStatus(jobCardId, S.IN_PROGRESS, undefined, undefined, reason, false);
+      return;
+    case 'wait_parts':
+      if (job.status !== S.IN_PROGRESS) throw new WorkshopActionError('Only work in progress can wait for parts.');
+      await moveJobCardStatus(jobCardId, S.AWAITING_PARTS, undefined, undefined, reason, false);
+      return;
+    case 'resume_work':
+      if (job.status !== S.AWAITING_PARTS) throw new WorkshopActionError('This Job Card is not waiting for parts.');
+      await moveJobCardStatus(jobCardId, S.IN_PROGRESS, undefined, undefined, reason, false);
+      return;
+    case 'work_done':
+      // The technician's own last step: the supervisor (or the desk) then checks it and marks it ready.
+      if (job.status === S.AWAITING_PARTS) await moveJobCardStatus(jobCardId, S.IN_PROGRESS, undefined, undefined, reason, true);
+      else if (job.status !== S.IN_PROGRESS) throw new WorkshopActionError('Only work in progress can be marked done.');
+      await moveJobCardStatus(jobCardId, S.QUALITY_CHECK, undefined, undefined, reason, false);
+      return;
+    case 'ready': {
+      const path: JobCardStatus[] = [S.IN_PROGRESS, S.QUALITY_CHECK, S.COMPLETED, S.READY_FOR_COLLECTION];
+      let at = job.status === S.AWAITING_PARTS ? -1 : path.indexOf(job.status);
+      if (at < 0 && job.status !== S.AWAITING_PARTS) throw new WorkshopActionError('Start the work first; a job is ready for collection once the work is done.');
+      if (job.status === S.AWAITING_PARTS) { await moveJobCardStatus(jobCardId, S.IN_PROGRESS, undefined, undefined, reason, true); at = 0; }
+      for (let i = at + 1; i < path.length; i++) {
+        const to = path[i]!;
+        await moveJobCardStatus(jobCardId, to, undefined, undefined, reason, to !== S.READY_FOR_COLLECTION);
+      }
+      return;
+    }
+    case 'collected': {
+      const collectedBy = input.collectedBy?.trim();
+      if (!collectedBy) throw new WorkshopActionError('Write the name of whoever is collecting the vehicle.');
+      if (job.status !== S.READY_FOR_COLLECTION && job.status !== S.CLOSED) throw new WorkshopActionError('A vehicle is collected once it is Ready for collection.');
+      const noInvoice = !job.quickbooksInvoiceNo?.trim();
+      // Accounts' step: the QuickBooks invoice number. Collected before it, the desk says why (on Accounts' behalf).
+      if (noInvoice && (reason ?? '').length < 3) throw new WorkshopActionError('There is no QuickBooks invoice number on this Job Card yet. Give a short reason for letting the vehicle go before Accounts has invoiced it.');
+      if (job.status === S.READY_FOR_COLLECTION) await closeJobCardDirectly(jobCardId, noInvoice ? `Collected before the QuickBooks invoice number: ${reason}` : undefined);
+      await moveJobCardStatus(jobCardId, S.CHECKED_OUT, collectedBy, undefined, undefined, false);
+      if (noInvoice) {
+        const user = await requireUser();
+        await writeAuditLog({ userId: user.id, action: 'job_card.collected_before_invoice', entityType: 'JobCard', entityId: jobCardId, metadata: { jobNumber: job.jobNumber, onBehalf: { doneBy: (await coverLabelFor(null)) ?? 'Front Desk', ofRole: 'Accounts', reason } } });
+      }
+      return;
+    }
+  }
+}
+
+/** Active staff of the organisation, with or without a login, to put on a job as supervisor or technician. */
+export async function listJobPeopleCandidates(): Promise<{ id: string; fullName: string; employeeId: string | null; department: string | null; hasLogin: boolean }[]> {
+  await requireUser();
+  const org = await myOrganisationId();
+  if (!org) return [];
+  const rows = await prisma.user.findMany({
+    where: { organisationId: org, isActive: true, deletedAt: null, accountType: 'EMPLOYEE', NOT: { roles: { some: { role: { isSuperAdmin: true } } } } },
+    orderBy: { fullName: 'asc' },
+    take: 500,
+    select: { id: true, fullName: true, employeeId: true, email: true, department: { select: { name: true } } },
+  });
+  return rows.map((u) => ({ id: u.id, fullName: u.fullName, employeeId: u.employeeId, department: u.department?.name ?? null, hasLogin: hasLogin(u.email) }));
+}
+
+/**
+ * Front Desk (or the Owner) writes the job's supervisor and technician on
+ * the Job Card, as on the paper job card: anyone on the staff list, with or
+ * without a login. Nobody has to accept it or sign in. Audited; people with
+ * a login are emailed.
+ */
+export async function setJobPeople(jobCardId: string, input: { supervisorId?: string | null; technicianId?: string | null }): Promise<void> {
+  await authorizeOnJobCard('workshop.job_card.create', jobCardId, 'workshop.setJobPeople');
+  const user = await requireUser();
+  const job = await prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { status: true, jobNumber: true, branchId: true, supervisorId: true, assignedTechnicianId: true } });
+  if (!job) throw new WorkshopActionError('Job Card not found.');
+  if (['CLOSED', 'CHECKED_OUT', 'CANCELLED'].includes(job.status)) throw new WorkshopActionError('This Job Card is finished — the people on it can no longer change.');
+  const org = await myOrganisationId();
+  const pick = async (raw: string | null | undefined): Promise<{ id: string; fullName: string } | null> => {
+    const id = (raw ?? '').trim();
+    if (!id) return null;
+    const u = await prisma.user.findFirst({ where: { id, isActive: true, deletedAt: null, ...(org ? { organisationId: org } : {}), NOT: { roles: { some: { role: { isSuperAdmin: true } } } } }, select: { id: true, fullName: true } });
+    if (!u) throw new WorkshopActionError('Choose someone from the staff list.');
+    return u;
+  };
+  const supervisor = await pick(input.supervisorId);
+  const technician = await pick(input.technicianId);
+  const data = {
+    supervisorId: supervisor?.id ?? null,
+    assignedTechnicianId: technician?.id ?? null,
+    // Written by the desk, as on the paper job card: nothing for them to accept.
+    technicianAcceptanceStatus: technician ? ('ACCEPTED' as const) : null,
+    technicianRespondedAt: technician && technician.id !== job.assignedTechnicianId ? new Date() : undefined,
+    technicianRejectionReason: null,
+  };
+  if (data.supervisorId === job.supervisorId && data.assignedTechnicianId === job.assignedTechnicianId) return;
+  claimed(await prisma.jobCard.updateMany({ where: { id: jobCardId, status: job.status, supervisorId: job.supervisorId, assignedTechnicianId: job.assignedTechnicianId }, data }), 'The people on this Job Card were just changed by someone else — refresh the page.');
+  await writeAuditLog({
+    userId: user.id, action: 'job_card.people_set', entityType: 'JobCard', entityId: jobCardId,
+    metadata: { jobNumber: job.jobNumber, supervisor: supervisor?.fullName ?? null, technician: technician?.fullName ?? null, previousSupervisorId: job.supervisorId, previousTechnicianId: job.assignedTechnicianId },
+  });
+  const told = [supervisor, technician].filter((x): x is { id: string; fullName: string } => Boolean(x) && x!.id !== user.id && x!.id !== job.supervisorId && x!.id !== job.assignedTechnicianId);
+  if (told.length) {
+    emailColleaguesLater({
+      branchId: job.branchId,
+      userIds: told.map((t) => t.id),
+      exceptUserId: user.id,
+      path: `/workshop/job-cards/${jobCardId}`,
+      where: 'workshop.setJobPeople',
+      notice: {
+        subject: `You are on Job Card ${job.jobNumber}`,
+        heading: `You are on Job Card ${job.jobNumber}`,
+        intro: `Front Desk put you on Job Card ${job.jobNumber}${supervisor && told.some((t) => t.id === supervisor.id) ? ' as its supervisor' : ''}${technician && told.some((t) => t.id === technician.id) ? ' as its technician' : ''}.`,
+        facts: [['Job Card', job.jobNumber], ['Supervisor', supervisor?.fullName ?? '—'], ['Technician', technician?.fullName ?? '—']],
+        status: { label: 'Assigned', tone: 'info' },
+        ctaLabel: 'Open the Job Card',
+      },
+    });
+  }
 }
 
 /** The supervisor (or Platform Administrator) confirms the Job Card is correctly

@@ -10,6 +10,7 @@ import { redirect } from 'next/navigation';
 import { PageTitle } from '@/components/ui';
 import { ExportAction } from '@/components/ExportAction';
 import { deleteConfirmValue, hasLogin, NO_LOGIN_LABEL } from '@/lib/staff-rules';
+import { EDITION } from '@ejo/utils/edition';
 
 const chip = 'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium';
 const field = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]';
@@ -60,7 +61,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   const notice: Notice | null = error ? { kind: 'error', title: 'That didn’t work', text: error }
     : status === 'saved' ? { kind: 'success', title: 'Saved', text: 'The person has been emailed their updated access.' }
-    : status === 'added' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: 'Their welcome email is on its way: employee ID, role, branch, what they can do, the rules, and a link to set their own password (valid 72 hours).' }
+    : status === 'added' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: EDITION.multiBranch ? 'Their welcome email is on its way: employee ID, role, branch, what they can do, the rules, and a link to set their own password (valid 72 hours).' : 'Their welcome email is on its way: employee ID, role, what they can do, the rules, and a link to set their own password (valid 72 hours).' }
     : status === 'added_no_login' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: 'They are on the staff list without a login: they can be named on job cards but cannot sign in and are not emailed. Give them a login from their page when they need one.' }
     : status === 'added_no_email' ? { kind: 'warning', title: `Staff member added${id ? ` — employee ID ${id}` : ''}, but the welcome email was not sent`, text: 'The mail server refused it — see Settings → Email delivery for the reason. Use “Send the welcome email again” on their card once mail is working.' }
     : status === 'deleted' ? { kind: 'success', title: 'Staff member deleted', text: 'They are in the Recycle bin and cannot sign in. Every record that names them stays as it was; restore them from the Recycle bin if this was a mistake. The deletion is on the audit trail.' }
@@ -76,7 +77,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <PageTitle icon="users">Staff</PageTitle>
-          <p className="mt-1 max-w-3xl text-sm text-[var(--ejo-text-muted)]">Everyone in your organisation{placement.branchLocked ? ' branch' : ''}, the branch and department they work in, and the roles that decide what they can see and do. People are emailed whenever their access changes; every change is in the audit trail.{isPlatformTeam ? ' As the platform team you can also grant the Platform Administrator role.' : ''}</p>
+          <p className="mt-1 max-w-3xl text-sm text-[var(--ejo-text-muted)]">{EDITION.multiBranch ? <>Everyone in your organisation{placement.branchLocked ? ' branch' : ''}, the branch and department they work in, and the roles</> : 'Everyone on the staff, the department they work in, and the roles'} that decide what they can see and do. People are emailed whenever their access changes; every change is in the audit trail.{isPlatformTeam ? ' As the platform team you can also grant the Platform Administrator role.' : ''}</p>
         </div>
         <span className="flex flex-wrap items-start gap-2">
           <ExportAction kind="users" params={sp} />
@@ -106,7 +107,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
             <option value="">Everyone</option><option value="active">Active</option><option value="off">Switched off</option>
           </select>
         </div>
-        {placement.branchLocked ? null : (
+        {placement.branchLocked || !EDITION.multiBranch ? null : (
           <div><label className={labelCls} htmlFor="branch">Branch</label>
             <select id="branch" name="branch" defaultValue={sp.branch ?? ''} className={field}>
               <option value="">All branches</option>
@@ -153,7 +154,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                     {u.employeeId ? <span className={`${chip} bg-[var(--ejo-bg)] font-mono text-[var(--ejo-text)]`} title="Employee ID">{u.employeeId}</span> : <span className={`${chip} bg-[var(--ejo-warning)]/15 text-[var(--ejo-warning)]`}>No employee ID</span>}
                     <span className={`${chip} ${u.isActive ? 'bg-[var(--ejo-success)]/15 text-[var(--ejo-success)]' : 'bg-[var(--ejo-text-muted)]/10 text-[var(--ejo-text-muted)]'}`}>{u.isActive ? 'Active' : 'Switched off'}</span>
                   </div>
-                  <p className="mt-1.5 truncate text-xs text-[var(--ejo-text-muted)]">{[u.branch, u.department].filter(Boolean).join(' · ') || 'No branch or department set'}</p>
+                  <p className="mt-1.5 truncate text-xs text-[var(--ejo-text-muted)]">{EDITION.multiBranch ? ([u.branch, u.department].filter(Boolean).join(' · ') || 'No branch or department set') : (u.department ?? 'No department set')}</p>
                 </div>
               </div>
 

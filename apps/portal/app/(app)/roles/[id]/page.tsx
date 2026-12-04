@@ -11,6 +11,7 @@ import { LoadingLink } from '@/components/LoadingLink';
 import { EditableSection, PageHeader, SectionCard, StatusChip } from '@/components/ui';
 import { pluralize } from '@/lib/utils/pluralize';
 import { permissionShown } from '@/lib/edition';
+import { EDITION } from '@ejo/utils/edition';
 
 export const metadata = { title: 'Role' };
 
@@ -111,7 +112,7 @@ export default async function RolePage({ params, searchParams }: { params: Promi
                     <input type="hidden" name="roleId" value={r.id} />
                     <div className="min-w-0 flex-1">
                       <FilterSelect name="key" required large ariaLabel={`Add a permission to ${r.name}`} placeholder="Type to find a permission…" className="w-full" options={addable.map((k) => ({ value: k, label: PERMISSIONS[k].label, group: PERMISSIONS[k].module }))} />
-                      <p className="mt-1.5 text-xs text-[var(--ejo-text-muted)]">Added permissions reach the holder&apos;s own branch. The people who hold the role are emailed.</p>
+                      <p className="mt-1.5 text-xs text-[var(--ejo-text-muted)]">{EDITION.multiBranch ? <>Added permissions reach the holder&apos;s own branch. </> : null}The people who hold the role are emailed.</p>
                     </div>
                     <SubmitButton label="Add permission" pendingLabel="Adding…" className="min-h-11 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 text-sm font-semibold text-white hover:opacity-90" />
                   </form>
@@ -128,7 +129,7 @@ export default async function RolePage({ params, searchParams }: { params: Promi
               <ul className="max-h-[28rem] divide-y divide-[var(--ejo-border)] overflow-y-auto">
                 {holders.map((h) => (
                   <li key={h.id} className="flex items-center gap-2 px-4 py-2 text-sm">
-                    <span className="min-w-0 flex-1"><span className="block truncate font-medium text-[var(--ejo-text)]">{h.fullName}</span><span className="block truncate text-xs text-[var(--ejo-text-muted)]">{h.branch ?? 'No branch'}</span></span>
+                    <span className="min-w-0 flex-1"><span className="block truncate font-medium text-[var(--ejo-text)]">{h.fullName}</span><span className="block truncate text-xs text-[var(--ejo-text-muted)]">{EDITION.multiBranch ? (h.branch ?? 'No branch') : (h.department ?? '')}</span></span>
                     {h.isActive ? null : <StatusChip tone="neutral" label="Switched off" />}
                   </li>
                 ))}

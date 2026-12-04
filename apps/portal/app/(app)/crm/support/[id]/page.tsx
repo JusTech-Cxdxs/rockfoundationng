@@ -19,6 +19,7 @@ import { formatSize } from '@/lib/mail/parse-core';
 import { WhatsAppLink } from '@/components/WhatsAppLink';
 import { customerWhatsAppUrl, supportReplyMessage } from '@/lib/whatsapp-messages';
 import { getWorkshopBranchId, workshopContactFor } from '@/lib/workshop-core';
+import { EDITION } from '@ejo/utils/edition';
 
 export const metadata = { title: 'Support request' };
 export const dynamic = 'force-dynamic';
@@ -78,7 +79,7 @@ export default async function SupportTicketPage({ params, searchParams }: { para
           {t.complaint?.job ? <Link href={`/workshop/job-cards/${t.complaint.job.id}`} className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">{t.complaint.job.number}</Link> : null}
           {t.priority !== 'NORMAL' ? <StatusChip tone={t.priority === 'URGENT' ? 'error' as Tone : t.priority === 'HIGH' ? 'warning' : 'neutral'} label={`${PRIORITY_LABEL[t.priority]} priority`} /> : null}
           {t.queueName ? <span className="text-xs text-[var(--ejo-text-muted)]">{t.queueName}</span> : null}
-          {t.branchName ? <span className="text-xs text-[var(--ejo-text-muted)]">{t.branchName}</span> : null}
+          {t.branchName && EDITION.multiBranch ? <span className="text-xs text-[var(--ejo-text-muted)]">{t.branchName}</span> : null}
           {t.dueLabel ? <span className={`text-xs font-semibold ${SLA_TEXT[t.sla]}`}>First answer: {t.dueLabel}</span> : null}
         </>}
       />

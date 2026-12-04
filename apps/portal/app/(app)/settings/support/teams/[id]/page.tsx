@@ -10,6 +10,7 @@ import { EditableSection, Icon, StatusChip, ViewList } from '@/components/ui';
 import { formatRelative } from '@/lib/utils/format-date';
 import { AI_MODE_LABEL, QUEUE_KIND_LABEL } from '@/lib/support/core';
 import { QueueFields, SaveRow, SupportSetupFrame, TargetsView, btn, btn2 } from '../../shared';
+import { EDITION } from '@ejo/utils/edition';
 
 export const metadata = { title: 'Support team' };
 export const dynamic = 'force-dynamic';
@@ -118,7 +119,7 @@ export default async function SupportTeamPage({ params, searchParams }: { params
               };
             })}
           />
-          <SaveRow note="They also need the “Work the Support centre” permission: the Customer care roles have it, as do receptionists, workshop managers and branch administrators. A lead must also be ticked as working the team."><SubmitButton label="Save who works this team" pendingLabel="Saving…" className={btn} /></SaveRow>
+          <SaveRow note={`They also need the “Work the Support centre” permission: the Customer care roles have it, as do receptionists, workshop managers and ${EDITION.multiBranch ? 'branch administrators' : 'administrators'}. A lead must also be ticked as working the team.`}><SubmitButton label="Save who works this team" pendingLabel="Saving…" className={btn} /></SaveRow>
         </form>
       </EditableSection>
 
@@ -129,7 +130,7 @@ export default async function SupportTeamPage({ params, searchParams }: { params
             <ViewList rows={[
               { label: 'Team name', value: q.name },
               { label: 'What it handles', value: QUEUE_KIND_LABEL[q.kind] },
-              { label: 'Branch', value: branch },
+              ...(EDITION.multiBranch ? [{ label: 'Branch', value: branch }] : []),
               { label: 'How Enyo helps', value: <>{AI_MODE_LABEL[q.aiMode].label}<span className="block text-xs text-[var(--ejo-text-muted)]">{AI_MODE_LABEL[q.aiMode].help}</span></> },
               { label: 'Automatic reply', value: q.autoAcknowledge ? 'On' : 'Off' },
               { label: 'Default team', value: q.isDefault ? 'Yes — chat hand-overs and anything not sorted come here' : 'No' },

@@ -10,6 +10,7 @@ import { enyoReady } from '@/lib/enyo/settings';
 import type { SchemaVerdict } from '@/lib/schema-health-core';
 import { moduleIsOn } from '@/lib/modules';
 import { isOffPermission } from '@/lib/edition';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * The two overview panels on the dashboard for the people who run the
@@ -117,7 +118,8 @@ export async function getLeadershipPulse(): Promise<LeadershipPulse> {
     workshop: { jobCardsIn: jcIn, ready: jcReady, awaitingParts: parts, awaitingCustomer: customer, turnaroundHours: median, checkedOut30d: out30.length },
     waiting,
     support,
-    branches: branches.map((b) => ({ id: b.id, name: b.name, inWorkshop: jcB.get(b.id) ?? 0, ready: readyB.get(b.id) ?? 0, openedThisMonth: oJc.get(b.id) ?? 0, collectedThisMonth: Math.round(collected.get(b.id) ?? 0) })),
+    // One workshop (EDITION.multiBranch off): no branch comparison.
+    branches: !EDITION.multiBranch ? [] : branches.map((b) => ({ id: b.id, name: b.name, inWorkshop: jcB.get(b.id) ?? 0, ready: readyB.get(b.id) ?? 0, openedThisMonth: oJc.get(b.id) ?? 0, collectedThisMonth: Math.round(collected.get(b.id) ?? 0) })),
   };
 }
 

@@ -7,6 +7,7 @@ import { Icon, SectionCard, StatTile, StatusChip } from '@/components/ui';
 import { formatDateTime } from '@/lib/utils/format-date';
 import { pluralize } from '@/lib/utils/pluralize';
 import { moduleIsOn } from '@/lib/modules';
+import { EDITION } from '@ejo/utils/edition';
 
 const naira = (n: number | null | undefined) => (n === null || n === undefined ? '—' : `₦${Math.round(n).toLocaleString('en-NG')}`);
 const age = (h: number | null) => (h === null ? '' : h < 1 ? 'under an hour' : h < 48 ? `${h} h` : `${Math.round(h / 24)} days`);
@@ -28,7 +29,7 @@ export async function LeadershipOverview() {
     <section aria-labelledby="leadership-title" className="mb-6 space-y-4" data-testid="leadership-overview">
       <div className="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 id="leadership-title" className="flex items-center gap-2 text-base font-semibold text-[var(--ejo-text)]"><Icon name="chart" size={18} />{p.scope === 'branch' ? `${p.branches.length === 1 ? p.branches[0]!.name : 'Your branch'} at a glance` : 'The business at a glance'}</h2>
+          <h2 id="leadership-title" className="flex items-center gap-2 text-base font-semibold text-[var(--ejo-text)]"><Icon name="chart" size={18} />{p.scope === 'branch' && EDITION.multiBranch ? `${p.branches.length === 1 ? p.branches[0]!.name : 'Your branch'} at a glance` : 'The business at a glance'}</h2>
           <p className="text-xs text-[var(--ejo-text-muted)]">This month to date · figures as of {formatDateTime(p.asOf)} · read-only</p>
         </div>
         <div className="flex flex-wrap items-center gap-3 text-sm">
@@ -84,8 +85,9 @@ export async function LeadershipOverview() {
         </SectionCard>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <SectionCard icon="branch" title="Branches side by side" description="In the workshop now, ready to collect, opened and collected this month" flush>
+      <div className={EDITION.multiBranch ? 'grid gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]' : 'grid gap-4'}>
+        {/* One workshop (EDITION.multiBranch off): no branches to compare. */}
+        {EDITION.multiBranch ? <SectionCard icon="branch" title="Branches side by side" description="In the workshop now, ready to collect, opened and collected this month" flush>
           {p.branches.length ? (
             <ResponsiveTable label="Branches side by side">
               <table className="w-full text-left text-sm">
@@ -104,7 +106,7 @@ export async function LeadershipOverview() {
               </table>
             </ResponsiveTable>
           ) : <p className="p-4 text-sm text-[var(--ejo-text-muted)]">No branches yet.</p>}
-        </SectionCard>
+        </SectionCard> : null}
 
         <SectionCard icon="inbox" title="Customers and support" description="Requests from email, the website, the portal and colleagues">
           {p.support ? (

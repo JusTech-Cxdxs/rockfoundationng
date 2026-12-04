@@ -6,6 +6,7 @@ import { appendImportRows, createImportJob, finishImportUpload } from '@/lib/act
 import { fingerprint, readFileRows, sniffKind } from '@/lib/data-exchange/read-file';
 import { Icon } from '@/components/ui';
 import { BLOCK_BYTES, ROW_BYTES_MAX, rowBytes } from '@/lib/data-exchange/block-size';
+import { EDITION } from '@ejo/utils/edition';
 
 
 type Phase = 'idle' | 'reading' | 'sending' | 'finishing' | 'error';
@@ -46,6 +47,7 @@ export function ImportUploader({ entity, entityLabel, branches, needsBranch = fa
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [branchId, setBranchId] = useState(branches && branches.length === 1 ? branches[0]!.id : '');
+  const oneBranch = !EDITION.multiBranch && Boolean(branches && branches.length === 1);
   const [asOf, setAsOf] = useState(() => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date()));
   const [phase, setPhase] = useState<Phase>('idle');
   const [error, setError] = useState<string | null>(null);
@@ -128,9 +130,10 @@ export function ImportUploader({ entity, entityLabel, branches, needsBranch = fa
     <div className="space-y-5">
       <p className="text-sm text-[var(--ejo-text)]">Excel or CSV file: from Zoho, an old system or your own spreadsheet.</p>
 
-      {needsBranch || needsDate ? (
+      {(needsBranch && !oneBranch) || needsDate ? (
         <div className="grid gap-3 sm:grid-cols-2">
-          {needsBranch ? (
+          {/* One workshop (EDITION.multiBranch off) with one branch to choose: it is used without asking. */}
+          {needsBranch && !oneBranch ? (
             <div>
               <label htmlFor="import-branch" className="text-sm font-medium text-[var(--ejo-text)]">{entity === 'invoices' ? 'Branch (whose sales they were)' : entity === 'jobs' ? 'Workshop (where the work was done)' : 'Branch (its Store)'}</label>
               <select id="import-branch" value={branchId} disabled={busy} onChange={(e) => setBranchId(e.target.value)} className="mt-1 w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]">

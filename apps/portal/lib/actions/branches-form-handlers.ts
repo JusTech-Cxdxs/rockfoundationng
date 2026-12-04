@@ -5,6 +5,7 @@ import { friendlyError } from '@/lib/errors';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { updateBranch } from './branches';
+import { EDITION } from '@ejo/utils/edition';
 
 function str(formData: FormData, key: string): string {
   const value = formData.get(key);
@@ -34,7 +35,7 @@ export async function updateBranchFormAction(formData: FormData) {
       ...(formData.has('type') ? { type: String(formData.get('type') ?? '') } : {}),
     });
   } catch (err) {
-    const message = friendlyError(err, 'Could not update branch details.', 'branches-form-handlers');
+    const message = friendlyError(err, EDITION.multiBranch ? 'Could not update branch details.' : 'Could not update the workshop details.', 'branches-form-handlers');
     redirect(`/branches/${branchId}?error=${encodeURIComponent(message)}`);
   }
   revalidatePath(`/branches/${branchId}`);

@@ -16,6 +16,7 @@ import { RegisterCustomerForm } from '@/components/crm/RegisterCustomerForm';
 import { ExportAction } from '@/components/ExportAction';
 import { CareTabs } from '@/components/crm/CareTabs';
 import { financeOn } from '@/lib/modules';
+import { EDITION } from '@ejo/utils/edition';
 
 /** Operations-only edition: no spend or amount (finance is in QuickBooks). */
 const FINANCE_ON = financeOn();
@@ -62,7 +63,7 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
               <h1 className="text-2xl font-bold text-[var(--ejo-text)] sm:text-3xl">Customers</h1>
               <p className="mt-1 max-w-2xl text-sm text-[var(--ejo-text-muted)]">
                 Every customer with their vehicles, visits{FINANCE_ON ? ', spend' : ''}, contacts and change history.
-                {hub.scope.branchOnly ? <> Visits and money show <span className="font-medium text-[var(--ejo-text)]">{hub.scope.branchName}</span> only.</> : null}
+                {hub.scope.branchOnly && EDITION.multiBranch ? <> Visits and money show <span className="font-medium text-[var(--ejo-text)]">{hub.scope.branchName}</span> only.</> : null}
               </p>
             </div>
           </div>

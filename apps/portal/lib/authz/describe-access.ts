@@ -1,5 +1,6 @@
 import { PERMISSIONS, ROLE_GRANTS, ROLE_LABELS, scopeFor, type PermissionKey, type Principal, type Scope } from './catalogue';
 import { permissionShown } from '../edition';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * A person's access in plain words — exactly what the catalogue grants them
@@ -12,7 +13,8 @@ export type AccessGroup = { module: string; lines: AccessLine[] };
 
 const WHERE: Record<Scope, string> = {
   ALL: 'across the whole organisation',
-  BRANCH: 'in your branch',
+  // One workshop (EDITION.multiBranch off): the branch is the workshop.
+  BRANCH: EDITION.multiBranch ? 'in your branch' : 'in the workshop',
   DEPARTMENT: 'in your department',
   ASSIGNED: 'on work assigned to you',
   OWN: 'for yourself',

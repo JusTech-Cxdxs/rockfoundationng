@@ -3,6 +3,7 @@ import { rolesForNewStaff, staffPlacementOptions } from '@/lib/actions/users-adm
 import { ROLE_DESCRIPTIONS } from '@/lib/authz/catalogue';
 import { AddStaffForm } from '@/components/AddStaffForm';
 import { Icon, PageHeader, SectionCard } from '@/components/ui';
+import { EDITION } from '@ejo/utils/edition';
 
 export const metadata = { title: 'Add a staff member' };
 
@@ -17,8 +18,10 @@ export default async function AddStaffPage() {
   const [roles, placement] = await Promise.all([rolesForNewStaff(), staffPlacementOptions()]);
   const branchName = new Map(placement.branches.map((b) => [b.id, b.name]));
   const next: { icon: 'badge' | 'mail' | 'key' | 'history'; title: string; text: string }[] = [
-    { icon: 'badge', title: 'An employee ID is issued', text: 'Automatically, from the branch: organisation, branch and a number. The Owner or the Administrator can correct it later on their page under Staff.' },
-    { icon: 'mail', title: 'A welcome email goes to them', text: 'Their employee ID, role, branch, exactly what they may do, the house rules, and a link to set their own password (valid 72 hours).' },
+    EDITION.multiBranch
+      ? { icon: 'badge', title: 'An employee ID is issued', text: 'Automatically, from the branch: organisation, branch and a number. The Owner or the Administrator can correct it later on their page under Staff.' }
+      : { icon: 'badge', title: 'An employee ID is issued', text: 'Automatically: the organisation\'s letters and the next number. The Owner or the Administrator can correct it later on their page under Staff.' },
+    { icon: 'mail', title: 'A welcome email goes to them', text: EDITION.multiBranch ? 'Their employee ID, role, branch, exactly what they may do, the house rules, and a link to set their own password (valid 72 hours).' : 'Their employee ID, role, exactly what they may do, the house rules, and a link to set their own password (valid 72 hours).' },
     { icon: 'key', title: 'They choose their own password', text: 'You never see it and it is never emailed. If the link runs out, send the welcome again from their card.' },
     { icon: 'history', title: 'It is all on record', text: 'Adding them, every role change and every switch-off is in the audit trail, and they are emailed whenever their access changes.' },
   ];
@@ -27,13 +30,14 @@ export default async function AddStaffPage() {
       <PageHeader
         icon="user-plus"
         title="Add a staff member"
-        description={placement.branchLocked ? `To ${branchName.get(placement.branchLocked) ?? 'your branch'}. Administrator roles are given by headquarters.` : 'To any branch of the organisation.'}
+        description={!EDITION.multiBranch ? 'Their details, their department and their role. A login is optional.' : placement.branchLocked ? `To ${branchName.get(placement.branchLocked) ?? 'your branch'}. Administrator roles are given by headquarters.` : 'To any branch of the organisation.'}
         back={{ href: '/users', label: 'Back to Users' }}
       />
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div id="add-staff">
           <AddStaffForm
             branchLocked={placement.branchLocked}
+            oneWorkshop={Boolean(placement.oneWorkshop)}
             lockedBranchName={placement.branchLocked ? branchName.get(placement.branchLocked) : undefined}
             branches={placement.branches.map((b) => ({ value: b.id, label: b.name }))}
             departments={placement.departments.map((d) => ({ value: d.id, label: d.name, branchId: d.branchId }))}

@@ -58,6 +58,8 @@ import { quantityText } from '@/lib/job-card-ops-core';
 import { getVehicleInspection } from '@/lib/actions/vehicle-inspection';
 import { onBehalfLine, statusStepRole, type OnBehalf } from '@/lib/workshop/on-behalf';
 import { serviceJobCardCycle } from '@/lib/vehicle-service-cycle';
+import { JobFlowPanel } from '@/components/JobFlowPanel';
+import { listJobPeopleCandidates } from '@/lib/actions/workshop';
 import { JobTypeBadge } from '@/components/JobTypeBadge';
 import { WhatsAppLink } from '@/components/WhatsAppLink';
 import { WhatsAppSendButton } from '@/components/WhatsAppSendButton';
@@ -570,6 +572,17 @@ export default async function JobCardDetailPage({
   // Operations-only edition: no payment to check, so Front Desk closes the job itself.
   const closeAtDesk = !FINANCE_ON && (mayCover || isMasterAdmin) && jobCard.status === 'READY_FOR_COLLECTION';
   const statusCtx = { isMasterAdmin, isSupervisor: isApprover, isAssignedTechnician, isEligibleManager, mayCover };
+  // Operations-only edition: the short job flow at the top replaces the
+  // separate status, approval, assignment and close cards (kept for finance on).
+  const opsFlow = !FINANCE_ON;
+  const flowPeople = opsFlow && mayCover && !isCancelled ? await listJobPeopleCandidates() : [];
+  const loginOf = (id: string | null | undefined) => Boolean(id && flowPeople.find((c) => c.id === id)?.hasLogin);
+  const stepOwner = jobCard.assignedTechnician ?? jobCard.supervisor ?? null;
+  const flowBehalf = {
+    work: mayCover && stepOwner && stepOwner.id !== viewerId && loginOf(stepOwner.id) ? stepOwner.fullName : null,
+    signOff: mayCover && jobCard.supervisor && jobCard.supervisor.id !== viewerId && loginOf(jobCard.supervisor.id) ? jobCard.supervisor.fullName : null,
+  };
+
   const behalfFor = (to: string): string | null =>
     needsOnBehalf(jobCard.status, to as typeof jobCard.status, statusCtx) ? statusStepRole(jobCard.status, to, Boolean(jobCard.assignedTechnician)) : null;
 
@@ -649,6 +662,7 @@ export default async function JobCardDetailPage({
         <PageTitle icon="clipboard" className="relative mr-1">{jobCard.jobNumber}</PageTitle>
         <JobTypeBadge jobType={jobCard.jobType} className="relative text-xs" />
         <StatusChip status={jobCard.status} label={STATUS_LABEL[jobCard.status]} />
+        {opsFlow ? null : (
         <StatusChip tone={jobCard.approvalStatus === 'APPROVED' ? 'success' : jobCard.approvalStatus === 'REJECTED' ? 'error' : 'warning'} className="max-w-full whitespace-normal">
           {jobCard.approvalStatus === 'APPROVED'
             ? `Approved by ${jobCard.approvedBy?.fullName ?? 'supervisor'}`
@@ -656,12 +670,35 @@ export default async function JobCardDetailPage({
               ? `Rejected — ${jobCard.rejectionReason}`
               : 'Awaiting Supervisor Approval'}
         </StatusChip>
+        )}
         {FINANCE_ON && (payments.length > 0 || jobCard.status === 'AWAITING_CUSTOMER_APPROVAL') ? (
           <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${PAYMENT_STATUS_COLOR[paymentStatus]}`}>
             {PAYMENT_STATUS_LABEL[paymentStatus]}
           </span>
         ) : null}
       </div>
+
+      {opsFlow ? (
+        <JobFlowPanel
+          job={{
+            id: jobCard.id,
+            status: jobCard.status,
+            inspection: inspection ? { status: inspection.status } : null,
+            inspectionStartedOrDone: Boolean(inspection),
+            partsCount: partsNeeded.length,
+            collectedByName: jobCard.collectedByName ?? null,
+            checkedOutAt: jobCard.checkedOutAt ?? null,
+            quickbooksInvoiceNo: jobCard.quickbooksInvoiceNo ?? null,
+            completedAt: jobCard.completedAt ?? null,
+          }}
+          mayCover={mayCover}
+          isSupervisor={Boolean(viewerId && jobCard.supervisor?.id === viewerId)}
+          isTechnician={Boolean(viewerId && jobCard.assignedTechnician?.id === viewerId)}
+          behalf={flowBehalf}
+          people={mayCover && !isCancelled ? { supervisorId: jobCard.supervisor?.id ?? null, technicianId: jobCard.assignedTechnician?.id ?? null, candidates: flowPeople } : null}
+          status={status}
+        />
+      ) : null}
 
       <div className="mb-6 flex flex-wrap items-center gap-2">
         {(() => {
@@ -1703,7 +1740,7 @@ export default async function JobCardDetailPage({
         </div>
 
         <div className="space-y-6 ejo-side-panel xl:pb-6">
-          {(isCreator || mayCover) && !jobCard.supervisor && !isCheckedOut ? (
+          {!opsFlow && (isCreator || mayCover) && !jobCard.supervisor && !isCheckedOut ? (
             <div className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-error)]/30 bg-[var(--ejo-error)]/5 p-5">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Reassign supervisor</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
@@ -1745,7 +1782,7 @@ export default async function JobCardDetailPage({
             </div>
           ) : null}
 
-          {jobCard.supervisor && (coverAs || isMasterAdmin) && !isCheckedOut && !isCancelled && jobCard.supervisor.id !== viewerId && eligibleSupervisors.supervisors.some((s) => s.id !== jobCard.supervisor?.id) ? (
+          {!opsFlow && jobCard.supervisor && (coverAs || isMasterAdmin) && !isCheckedOut && !isCancelled && jobCard.supervisor.id !== viewerId && eligibleSupervisors.supervisors.some((s) => s.id !== jobCard.supervisor?.id) ? (
             <details className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5" data-testid="change-supervisor">
               <summary className="cursor-pointer text-sm font-semibold text-[var(--ejo-text)]">Change supervisor</summary>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
@@ -1784,7 +1821,7 @@ export default async function JobCardDetailPage({
             </details>
           ) : null}
 
-          {(isApprover || coverAs) && jobCard.approvalStatus === 'PENDING' && !isCheckedOut ? (
+          {!opsFlow && (isApprover || coverAs) && jobCard.approvalStatus === 'PENDING' && !isCheckedOut ? (
             <div id="review-approval" className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-warning)]/30 bg-[var(--ejo-warning)]/5 p-5">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Review this Job Card</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
@@ -1834,6 +1871,7 @@ export default async function JobCardDetailPage({
             </div>
           ) : null}
 
+          {!opsFlow || isMasterAdmin || isCancelled ? (
           <div id="status-panel" className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Status</h2>
@@ -1993,8 +2031,9 @@ export default async function JobCardDetailPage({
               )
             ) : null}
           </div>
+          ) : null}
 
-          {!isCancelled && !isCheckedOut && (isMasterAdmin || jobCard.supervisorId === viewerId || coverAs) ? (
+          {!opsFlow && !isCancelled && !isCheckedOut && (isMasterAdmin || jobCard.supervisorId === viewerId || coverAs) ? (
             <div className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Assign technician</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
@@ -2026,7 +2065,7 @@ export default async function JobCardDetailPage({
           </div>
           ) : null}
 
-          {!isCancelled && !isCheckedOut && (isAssignedTechnician || (coverAs && jobCard.assignedTechnician)) && jobCard.technicianAcceptanceStatus === 'PENDING' ? (
+          {!opsFlow && !isCancelled && !isCheckedOut && (isAssignedTechnician || (coverAs && jobCard.assignedTechnician)) && jobCard.technicianAcceptanceStatus === 'PENDING' ? (
             <div id="technician-response" className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-warning)]/30 bg-[var(--ejo-warning)]/5 p-5">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Respond to this assignment</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
@@ -2132,7 +2171,7 @@ export default async function JobCardDetailPage({
             </div>
           ) : null}
 
-          {closeAtDesk ? (
+          {closeAtDesk && !opsFlow ? (
             <div id="close-at-desk" className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-primary)]/30 bg-[var(--ejo-primary)]/5 p-5">
               <h2 className="text-sm font-semibold text-[var(--ejo-primary)]">Close the Job Card</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">

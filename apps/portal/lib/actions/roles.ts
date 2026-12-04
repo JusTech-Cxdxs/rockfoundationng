@@ -76,7 +76,7 @@ export async function revokeRolePermission(roleId: string, key: string): Promise
   revalidatePath('/permissions');
 }
 
-export type RoleHolder = { id: string; fullName: string; branch: string | null; isActive: boolean };
+export type RoleHolder = { id: string; fullName: string; branch: string | null; department?: string | null; isActive: boolean };
 
 /** Who holds a role (this organisation only), for the role's own page. At most 200. */
 export async function listRoleHolders(roleId: string): Promise<RoleHolder[]> {
@@ -90,9 +90,9 @@ export async function listRoleHolders(roleId: string): Promise<RoleHolder[]> {
     where: { roleId: role.id, user: me?.organisationId ? { organisationId: me.organisationId } : {} },
     orderBy: { user: { fullName: 'asc' } },
     take: 200,
-    select: { user: { select: { id: true, fullName: true, isActive: true, branch: { select: { name: true } } } } },
+    select: { user: { select: { id: true, fullName: true, isActive: true, branch: { select: { name: true } }, department: { select: { name: true } } } } },
   });
-  return rows.map((r: (typeof rows)[number]) => ({ id: r.user.id, fullName: r.user.fullName, isActive: r.user.isActive, branch: r.user.branch?.name ?? null }));
+  return rows.map((r: (typeof rows)[number]) => ({ id: r.user.id, fullName: r.user.fullName, isActive: r.user.isActive, branch: r.user.branch?.name ?? null, department: r.user.department?.name ?? null }));
 }
 
 export type OptionalRoleState = { slug: OptionalRole; label: string; on: boolean; holders: number };

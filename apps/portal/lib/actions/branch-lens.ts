@@ -5,6 +5,7 @@ import { revalidatePath } from 'next/cache';
 import { prisma } from '@ejo/database';
 import { getPrincipal, inMyOrganisation, LENS_COOKIE } from '@/lib/authz/server';
 import { hasBranchLens } from '@/lib/authz/catalogue';
+import { EDITION } from '@ejo/utils/edition';
 
 export type LensOptions = { current: string | null; branches: { id: string; name: string; city: string | null; type: string }[] } | null;
 
@@ -15,6 +16,8 @@ export type LensOptions = { current: string | null; branches: { id: string; name
  * narrows what is shown and never what anyone may do.
  */
 export async function getBranchLensOptions(): Promise<LensOptions> {
+  // One workshop (EDITION.multiBranch off): there is nothing to switch between.
+  if (!EDITION.multiBranch) return null;
   const p = await getPrincipal();
   if (!hasBranchLens(p) || !p.organisationId) return null;
   const branches = await prisma.branch.findMany({
@@ -28,6 +31,7 @@ export async function getBranchLensOptions(): Promise<LensOptions> {
 
 /** Look at one branch (its id) or at all of them (''). Refuses anything outside the person's organisation. */
 export async function setBranchLens(branchId: string): Promise<{ ok: true } | { error: string }> {
+  if (!EDITION.multiBranch) return { error: 'There is only the one workshop.' };
   const p = await getPrincipal();
   if (!hasBranchLens(p)) return { error: 'Your view is already your own branch.' };
   const id = String(branchId ?? '');

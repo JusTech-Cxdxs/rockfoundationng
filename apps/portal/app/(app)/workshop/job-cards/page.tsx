@@ -25,6 +25,7 @@ import { parseJobCardPrefill } from '@/lib/enyo/prefill';
 import { checkAppointmentPrefill, checkJobCardPrefill, checkServiceVehiclePrefill } from '@/lib/enyo/prefill-server';
 import { JobTypeBadge } from '@/components/JobTypeBadge';
 import { ExportAction } from '@/components/ExportAction';
+import { financeOn } from '@/lib/modules';
 
 const STATUS_LABEL: Record<string, string> = {
   CHECKED_IN: 'Checked In',
@@ -207,7 +208,7 @@ export default async function WorkshopJobCardsPage({
           ) : null}
           <form action={createJobCardFormAction} className="mt-4 space-y-3">
             <FormPendingOverlay />
-            <CustomerVehiclePicker initialCustomer={prefill?.customer} initialVehicleId={prefill?.vehicleId} />
+            <CustomerVehiclePicker initialCustomer={prefill?.customer} initialVehicleId={prefill?.vehicleId} askSupervisor={financeOn()} />
             {prefill?.appointment ? <input type="hidden" name="appointmentId" value={prefill.appointment.id} /> : null}
             <JobTypeFields initialType={(prefill?.jobType as JobType | undefined) ?? (forService ? 'SERVICE' : 'REPAIR')} initialComplaints={prefill?.complaints} initialMileage={prefill?.mileage ?? null} />
             <SubmitButton

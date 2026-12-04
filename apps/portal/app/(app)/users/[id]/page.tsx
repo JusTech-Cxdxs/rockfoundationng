@@ -9,6 +9,7 @@ import { PageHeader, SectionCard } from '@/components/ui';
 import { formatDateTime } from '@/lib/utils/format-date';
 import { EMPLOYEE_ID_MAX } from '@/lib/employee-id';
 import { COMPANY_EMAIL_MAX, NO_LOGIN_LABEL } from '@/lib/staff-rules';
+import { EDITION } from '@ejo/utils/edition';
 
 export const metadata = { title: 'Staff member' };
 
@@ -54,7 +55,7 @@ export default async function StaffMemberPage({ params, searchParams }: { params
       <PageHeader
         icon="user"
         title={m.fullName}
-        description={[m.branch, m.department].filter(Boolean).join(' · ') || 'No branch or department set'}
+        description={EDITION.multiBranch ? ([m.branch, m.department].filter(Boolean).join(' · ') || 'No branch or department set') : (m.department ?? 'No department set')}
         back={{ href: '/users', label: 'Back to Staff' }}
         meta={
           <span className="flex flex-wrap items-center gap-1.5 text-xs">

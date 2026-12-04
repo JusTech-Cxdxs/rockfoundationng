@@ -15,6 +15,7 @@ import { navigationFor } from '../lib/authz/navigation';
 import { SYSTEM_DEPARTMENT_SLUGS } from '../lib/structure-rules';
 import { parseTheme, THEME_BOOT_SCRIPT } from '../lib/theme';
 import { initialsOf, colourOf } from '../lib/avatar';
+import { EDITION } from '@ejo/utils/edition';
 
 const ROOT = join(__dirname, '..', '..');
 const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
@@ -63,7 +64,7 @@ test('access description: exactly what the catalogue grants, with "added" grants
   const extra = describeAccess(who(['technician'], { extraGrants: { 'workshop.payment.record': 'BRANCH' } }), () => true);
   const w = extra.flatMap((g) => g.lines).find((l) => l.key === 'workshop.payment.record')!;
   assert.equal(w.added, true);
-  assert.equal(w.where, 'in your branch');
+  assert.equal(w.where, EDITION.multiBranch ? 'in your branch' : 'in the workshop');
   for (const g of tech) for (const l of g.lines) assert.equal(l.label, plainLabel(PERMISSIONS[l.key as PermissionKey].label));
   assert.ok(!tech.flatMap((g) => g.lines).some((l) => / — |\(/.test(l.label)), 'labels are plain — no repeated scope or role hints');
   assert.deepEqual(describeAccess(who([], { isSuperAdmin: true })), [{ module: 'Platform', lines: [] }]);

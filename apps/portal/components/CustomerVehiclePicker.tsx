@@ -21,11 +21,14 @@ type AsyncState = 'idle' | 'loading' | 'success' | 'error';
 export function CustomerVehiclePicker({
   initialCustomer,
   initialVehicleId,
+  askSupervisor = true,
 }: {
   /** Pre-filled customer (an Enyo draft, checked on the server against the person's organisation). */
   initialCustomer?: { id: string; label: string } | null;
   /** Pre-filled vehicle: chosen once that customer's vehicles have loaded, if it is one of them. */
   initialVehicleId?: string | null;
+  /** Operations-only edition: no supervisor at check-in (picked later on the Job Card, if the job needs one). */
+  askSupervisor?: boolean;
 } = {}) {
   const [customerId, setCustomerId] = useState(initialCustomer?.id ?? '');
   const pendingVehicleId = useRef(initialVehicleId ?? '');
@@ -68,7 +71,7 @@ export function CustomerVehiclePicker({
   }, [customerId]);
 
   useEffect(() => {
-    if (!selectedVehicleId) {
+    if (!selectedVehicleId || !askSupervisor) {
       setSupervisors([]);
       setSupervisorsState('idle');
       return;
@@ -87,7 +90,7 @@ export function CustomerVehiclePicker({
         setSupervisors([]);
         setSupervisorsState('error');
       });
-  }, [selectedVehicleId]);
+  }, [selectedVehicleId, askSupervisor]);
 
   // A vehicle back while the workshop's guarantee on an earlier job runs: offer
   // "Under warranty (comeback)" (lib/actions/warranty.ts, checked again on save).
@@ -149,7 +152,7 @@ export function CustomerVehiclePicker({
         </p>
       </div>
 
-      {selectedVehicleId ? (
+      {selectedVehicleId && askSupervisor ? (
         <div>
           <label className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">
             Assign to supervisor <span className="text-[var(--ejo-error)]">*</span>

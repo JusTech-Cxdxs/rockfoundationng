@@ -14,6 +14,7 @@ import { DepartmentsPanel } from '@/components/DepartmentsPanel';
 import { STRUCTURE_STATUS } from '@/lib/structure-messages';
 import { BackLink, PageTitle } from '@/components/ui';
 import { RefineTextButton } from '@/components/enyo/RefineTextButton';
+import { EDITION } from '@ejo/utils/edition';
 
 /** A branch's printed details. Read-only until Edit is chosen, as on /organisation. */
 export default async function BranchEditPage({
@@ -31,13 +32,15 @@ export default async function BranchEditPage({
   if (!branch) notFound();
   const departments = await getBranchDepartments(branch.id);
   const isEditing = edit === 'true';
+  const one = !EDITION.multiBranch;
 
   return (
     <div className="p-8">
-      <BackLink href="/branches" label="Back to Branches" className="mb-4" />
-      <PageTitle icon="branch" className="mb-1">{branch.name}</PageTitle>
+      {/* One workshop (EDITION.multiBranch off): this page is the workshop's details — no branches, no business units. */}
+      {one ? <BackLink href="/settings" label="Back to Settings" className="mb-4" /> : <BackLink href="/branches" label="Back to Branches" className="mb-4" />}
+      <PageTitle icon={one ? 'building' : 'branch'} className="mb-1">{one ? 'Workshop details' : branch.name}</PageTitle>
       <p className="mb-6 text-sm text-[var(--ejo-text-muted)]">
-        {branch.businessUnit.name} · {branch.city.name}, {branch.city.state.name}
+        {one ? branch.name : branch.businessUnit.name} · {branch.city.name}, {branch.city.state.name}
       </p>
 
       {error ? (
@@ -57,7 +60,7 @@ export default async function BranchEditPage({
           <input type="hidden" name="branchId" value={branch.id} />
 
           <div>
-            <label htmlFor="app-branches-name" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Branch Name</label>
+            <label htmlFor="app-branches-name" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">{one ? 'Workshop name' : 'Branch Name'}</label>
             <input id="app-branches-name"
               name="name"
               defaultValue={branch.name}
@@ -74,13 +77,13 @@ export default async function BranchEditPage({
               className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]"
             />
           </div>
-          <div>
+          {one ? null : <div>
             <label htmlFor="branch-type" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">What kind of place</label>
             <select id="branch-type" name="type" defaultValue={branch.type} className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]">
               {BRANCH_TYPES.map((t) => <option key={t} value={t}>{BRANCH_TYPE_WORDS[t]}</option>)}
             </select>
             <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">{BRANCH_TYPE_HINTS[branch.type]} A branch holding records of its kind keeps that kind.</p>
-          </div>
+          </div>}
           <div>
             <label htmlFor="branches-id-text-1" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Address</label>
             <textarea id="branches-id-text-1"
@@ -108,7 +111,7 @@ export default async function BranchEditPage({
           </div>
           <fieldset className="space-y-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] p-4">
             <legend className="px-1 text-sm font-medium text-[var(--ejo-text)]">Bank account for customer payments</legend>
-            <p className="text-xs text-[var(--ejo-text-muted)]">Printed on every estimate email, PDF and print-out from this branch. Fill in all three, or leave all three empty.</p>
+            <p className="text-xs text-[var(--ejo-text-muted)]">Printed on every estimate email, PDF and print-out from {one ? 'the workshop' : 'this branch'}. Fill in all three, or leave all three empty.</p>
             <div>
               <label htmlFor="bankName" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Bank name</label>
               <input id="bankName" name="bankName" defaultValue={branch.bankName ?? ''} placeholder="e.g. Zenith Bank" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
@@ -125,7 +128,7 @@ export default async function BranchEditPage({
 
           <div className="flex gap-2">
             <SubmitButton
-              label="Save Branch Details"
+              label={one ? 'Save workshop details' : 'Save Branch Details'}
               pendingLabel="Saving…"
               className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-medium text-white hover:opacity-90"
             />
@@ -141,17 +144,17 @@ export default async function BranchEditPage({
         <div className="max-w-xl rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6">
           <dl className="space-y-4">
             <div>
-              <dt className="text-xs font-medium text-[var(--ejo-text-muted)]">Branch Name</dt>
+              <dt className="text-xs font-medium text-[var(--ejo-text-muted)]">{one ? 'Workshop name' : 'Branch Name'}</dt>
               <dd className="mt-0.5 text-sm text-[var(--ejo-text)]">{branch.name}</dd>
             </div>
             <div>
               <dt className="text-xs font-medium text-[var(--ejo-text-muted)]">Document Code</dt>
               <dd className="mt-0.5 text-sm text-[var(--ejo-text)]">{branch.code ?? '—'}</dd>
             </div>
-            <div>
+            {one ? null : <div>
               <dt className="text-xs font-medium text-[var(--ejo-text-muted)]">Kind of place</dt>
               <dd className="mt-0.5 text-sm text-[var(--ejo-text)]">{BRANCH_TYPE_WORDS[branch.type]}</dd>
-            </div>
+            </div>}
             <div>
               <dt className="text-xs font-medium text-[var(--ejo-text-muted)]">Address</dt>
               <dd className="mt-0.5 text-sm text-[var(--ejo-text)]">{branch.address ?? '—'}</dd>
@@ -178,7 +181,7 @@ export default async function BranchEditPage({
 
       <section className="mt-10 max-w-3xl" aria-labelledby="departments-heading">
         <h2 id="departments-heading" className="text-lg font-semibold text-[var(--ejo-text)]">Departments</h2>
-        <p className="mb-3 mt-1 text-sm text-[var(--ejo-text-muted)]">The departments of {branch.name} and the people in each. System departments carry the workflows and can be renamed, not switched off. People are placed in a department on the Users page.</p>
+        <p className="mb-3 mt-1 text-sm text-[var(--ejo-text-muted)]">{one ? 'The workshop\'s departments' : `The departments of ${branch.name}`} and the people in each. System departments carry the workflows and can be renamed, not switched off. People are placed in a department on the {one ? 'Staff' : 'Users'} page.</p>
         <DepartmentsPanel branchId={branch.id} departments={departments} returnTo={`/branches/${branch.id}`} />
       </section>
     </div>

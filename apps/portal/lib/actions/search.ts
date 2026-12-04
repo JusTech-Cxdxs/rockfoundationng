@@ -12,6 +12,8 @@ import { isChassisLike, normaliseVin, vehiclePagePath } from '@/lib/vin';
 import { fenceStaffHelp } from '@/lib/support/reach';
 import { moduleIsOn } from '@/lib/modules';
 import { financeOn } from '@/lib/modules';
+import { routeAllowed, ruleFor } from '@/lib/authz/routes';
+import { EDITION } from '@ejo/utils/edition';
 
 /** Operations-only edition: invoices, receipts, refunds and credit notes are in QuickBooks, never in search. */
 const MONEY = financeOn();
@@ -94,7 +96,7 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
   const pages: SearchHit[] = [
     ...navigationFor(principal, await getBranchView().catch(() => ({}))).filter((x) => x.status === 'LIVE' && x.name.toLowerCase().includes(lower)).map((x) => ({ label: x.name, sub: 'Module', href: x.href })),
     // Someone who can open Customers (CRM) goes straight there, not through the old workshop address.
-    ...MORE_PAGES.filter((x) => (!x.module || moduleIsOn(x.module)) && x.label.toLowerCase().includes(lower) && (!x.needs || any(x.needs))).map(({ label, href }) => ({ label, sub: 'Page', href: href === '/workshop/customers' && allowed('crm.view') ? '/crm' : href })),
+    ...MORE_PAGES.filter((x) => (!x.module || moduleIsOn(x.module)) && x.label.toLowerCase().includes(lower) && (!x.needs || any(x.needs)) && (!ruleFor(x.href.split(/[?#]/)[0]!) || routeAllowed(principal, x.href.split(/[?#]/)[0]!))).map(({ label, href }) => ({ label, sub: 'Page', href: href === '/workshop/customers' && allowed('crm.view') ? '/crm' : href })),
   ].filter((x, i, all) => all.findIndex((y) => y.href === x.href) === i).slice(0, 6);
 
   // Reach, per module: the same filters the lists and record pages use. null = may not open this type.
@@ -120,7 +122,8 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
   // Staff: same organisation; the platform team is never listed to organisations.
   const staffReach = { ...(me?.organisationId ? { organisationId: me.organisationId } : {}), ...(principal.isSuperAdmin ? {} : { roles: { none: { role: { isSuperAdmin: true } } } }) };
   const sameOrg = { organisationId: me?.organisationId ?? '__none__' };
-  const canCustomers = canWorkshop || allowed('crm.view');
+  // Customers and vehicles: the desk (Front Desk, the Administrator, the Owner); the floor sees its own jobs only.
+  const canCustomers = routeAllowed(principal, '/workshop/customers');
   const canStructure = allowed('admin.structure.manage');
   // Support tickets: the inbox's own fence (organisation + branch reach; website enquiries are the organisation's).
   const supportReach: Where | null = allowed('support.tickets.manage') ? (await fenceStaffHelp(ticketReachWhere(await reachWhere('support.tickets.manage', { lens: false }), await myOrganisationId()))) : null;
@@ -185,13 +188,14 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
     // Scheduling: appointments on the calendars this person keeps or books for, or takes part in (all, for a Scheduling Admin).
     find((allowed('schedule.view') || allowed('schedule.manage')) && { branch: { businessUnit: mineOrg }, ...(allowed('schedule.manage') ? {} : { OR: [{ ownerId: user.id }, { createdById: user.id }, { participants: { some: { userId: user.id } } }, { owner: { calendarDelegatesAsOwner: { some: { delegateId: user.id } } } }] }) }, { numbers: [['MTG', 'number']], text: ['title'] },
       (w) => prisma.staffAppointment.findMany({ where: W<Prisma.StaffAppointmentWhereInput>(w), take, orderBy: { startsAt: 'desc' }, select: { id: true, number: true, title: true, startsAt: true } })),
-    find(canWorkshop && { customer: mineOrg }, { text: ['make', 'model'], codes: ['plateNumber', 'chassisNumber', 'engineNumber'] },
+    find(canCustomers && { customer: mineOrg }, { text: ['make', 'model'], codes: ['plateNumber', 'chassisNumber', 'engineNumber'] },
       (w) => prisma.customerVehicle.findMany({ where: W<Prisma.CustomerVehicleWhereInput>(w), take, select: { id: true, make: true, model: true, plateNumber: true, chassisNumber: true, customer: { select: { fullName: true } } } })),
     find(canCustomers && mineOrg, { text: ['fullName', 'email'], phones: ['phone', 'altPhone'] },
       (w) => prisma.customer.findMany({ where: W<Prisma.CustomerWhereInput>(w), take, select: { id: true, fullName: true, phone: true } })),
     find(storeReach, { text: ['name'], codes: ['partNumber', 'barcode'] },
       (w) => prisma.part.findMany({ where: W<Prisma.PartWhereInput>(w), take, select: { id: true, branchId: true, partNumber: true, name: true } })),
-    find(canStructure && (mineOrg.organisationId ? { businessUnit: mineOrg } : {}), { text: ['name'] },
+    // Branches: only while several branches are switched on (EDITION.multiBranch).
+    find(EDITION.multiBranch && canStructure && (mineOrg.organisationId ? { businessUnit: mineOrg } : {}), { text: ['name'] },
       (w) => prisma.branch.findMany({ where: W<Prisma.BranchWhereInput>(w), take, select: { id: true, name: true } })),
     find(canStructure && (mineOrg.organisationId ? { branch: { businessUnit: mineOrg } } : {}), { text: ['name'] },
       (w) => prisma.department.findMany({ where: W<Prisma.DepartmentWhereInput>(w), take, select: { id: true, name: true, branchId: true, branch: { select: { name: true } } } })),

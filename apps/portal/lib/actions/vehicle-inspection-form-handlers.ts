@@ -30,10 +30,13 @@ export async function skipVehicleInspectionFormAction(formData: FormData) {
     await skipVehicleInspection(jobCardId, str(formData, 'reason') || undefined);
   } catch (err) {
     const message = friendlyError(err, 'Could not skip this inspection.', 'vehicle-inspection-form-handlers');
+    if (str(formData, 'back') === 'job') redirect(`/workshop/job-cards/${jobCardId}?error=${encodeURIComponent(message)}#job-flow`);
     redirect(`/workshop/job-cards/${jobCardId}/inspection?error=${encodeURIComponent(message)}`);
   }
   revalidatePath(`/workshop/job-cards/${jobCardId}/inspection`);
   revalidatePath(`/workshop/job-cards/${jobCardId}`);
+  // From the Job Card's flow: back to the Job Card.
+  if (str(formData, 'back') === 'job') redirect(`/workshop/job-cards/${jobCardId}?status=flow_inspection_skipped#job-flow`);
   redirect(`/workshop/job-cards/${jobCardId}/inspection?status=skipped`);
 }
 

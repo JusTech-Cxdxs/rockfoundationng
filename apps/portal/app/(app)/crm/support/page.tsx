@@ -8,6 +8,7 @@ import { SubmitButton } from '@/components/SubmitButton';
 import { formatDateTimeCompact, formatRelative } from '@/lib/utils/format-date';
 import { SUPPORT_FILTER_LABEL, type SupportFilter, type SupportStatus } from '@/lib/support-rules';
 import { CHANNEL_LABEL, PRIORITIES, PRIORITY_LABEL, type Priority } from '@/lib/support/core';
+import { EDITION } from '@ejo/utils/edition';
 
 export const metadata = { title: 'Support centre' };
 export const dynamic = 'force-dynamic';
@@ -160,7 +161,7 @@ export default async function SupportCentrePage({ searchParams }: { searchParams
                           {CHANNEL_LABEL[r.channel] ?? r.channel}
                           {r.queueName ? ` · ${r.queueName}` : ''}
                           {r.topic ? ` · ${r.topic}` : ''}
-                          {r.branchName ? ` · ${r.branchName}` : ''}
+                          {r.branchName && EDITION.multiBranch ? ` · ${r.branchName}` : ''}
                           {' · '}opened <time dateTime={r.createdAt.toISOString()} title={formatDateTimeCompact(r.createdAt)}>{formatRelative(r.createdAt, now)}</time>
                           {r.firstResponse ? ` · first reply after ${r.firstResponse}` : ''}
                           {' · '}{r.assignedTo ? (r.mine ? 'assigned to you' : `assigned to ${r.assignedTo}`) : 'not assigned'}

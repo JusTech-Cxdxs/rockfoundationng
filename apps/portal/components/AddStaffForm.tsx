@@ -40,9 +40,11 @@ function Step({ n, icon, title, hint, children }: { n: number; icon: IconName; t
  * allows before you give it. If something is wrong, what was typed stays and
  * the reason shows above the button.
  */
-export function AddStaffForm({ branches, departments, roles, branchLocked, lockedBranchName }: { branches: FilterOption[]; departments: DepartmentOption[]; roles: RoleOption[]; branchLocked: string | null; lockedBranchName?: string }) {
+export function AddStaffForm({ branches, departments, roles, branchLocked, lockedBranchName, oneWorkshop = false }: { branches: FilterOption[]; departments: DepartmentOption[]; roles: RoleOption[]; branchLocked: string | null; lockedBranchName?: string; /** One workshop (EDITION.multiBranch off): no branch field; the server places them in the one branch. */ oneWorkshop?: boolean }) {
   const [state, action] = useActionState<AddStaffState, FormData>(addStaffMemberAction, { error: null, values: {} });
-  const [branchId, setBranchId] = useState<string>(branchLocked ?? state.values.branchId ?? '');
+  // One workshop: the one branch is used without asking.
+  const oneBranch = oneWorkshop ? (branchLocked ?? branches[0]?.value ?? null) : null;
+  const [branchId, setBranchId] = useState<string>(branchLocked ?? oneBranch ?? state.values.branchId ?? '');
   const [roleId, setRoleId] = useState<string>(state.values.roleId ?? '');
   // A login is optional and separate: without one the person is on the staff list (and can be named on job cards) but never signs in.
   const [giveLogin, setGiveLogin] = useState<boolean>(state.values.giveLogin === 'yes');
@@ -57,18 +59,18 @@ export function AddStaffForm({ branches, departments, roles, branchLocked, locke
         <div><label className={labelCls} htmlFor="companyEmail">Company email</label><input id="companyEmail" name="companyEmail" type="email" maxLength={254} autoComplete="off" placeholder="Optional" defaultValue={state.values.companyEmail ?? ''} key={`c-${state.values.companyEmail ?? ''}`} className={field} /><p className={hintCls}>Their company mailbox, shown on Staff. It is not a login.</p></div>
       </Step>
 
-      <Step n={2} icon="branch" title="Where they work" hint="The branch decides which records they see; the department groups the workshop team.">
-        <div>
+      <Step n={2} icon={oneWorkshop ? 'users' : 'branch'} title="Where they work" hint={oneWorkshop ? 'The department groups the team.' : 'The branch decides which records they see; the department groups the workshop team.'}>
+        {oneWorkshop ? (oneBranch ? <input type="hidden" name="branchId" value={oneBranch} /> : null) : <div>
           <span className={labelCls}>Branch{req}</span>
           {branchLocked ? (
             <><input type="hidden" name="branchId" value={branchLocked} /><p className={`${field} flex items-center bg-[var(--ejo-bg)]`}>{lockedBranchName ?? 'Your branch'}</p><p className={hintCls}>You add people to your own branch.</p></>
           ) : (
             <FilterSelect key={`b-${state.values.branchId ?? ''}`} name="branchId" required ariaLabel="Branch" placeholder="Type to find a branch…" className="w-full" large options={branches} defaultValue={state.values.branchId} onChange={setBranchId} />
           )}
-        </div>
+        </div>}
         <div>
           <span className={labelCls}>Department{deptOptions.length ? req : null}</span>
-          <FilterSelect key={`d-${branchId}-${state.values.departmentId ?? ''}`} name="departmentId" required={deptOptions.length > 0} ariaLabel="Department" placeholder={branchId ? (deptOptions.length ? 'Type to find a department…' : 'This branch has no departments yet') : 'Choose the branch first'} className="w-full" large options={deptOptions} defaultValue={deptOptions.some((d) => d.value === state.values.departmentId) ? state.values.departmentId : undefined} />
+          <FilterSelect key={`d-${branchId}-${state.values.departmentId ?? ''}`} name="departmentId" required={deptOptions.length > 0} ariaLabel="Department" placeholder={branchId ? (deptOptions.length ? 'Type to find a department…' : oneWorkshop ? 'No departments yet' : 'This branch has no departments yet') : oneWorkshop ? 'No departments yet' : 'Choose the branch first'} className="w-full" large options={deptOptions} defaultValue={deptOptions.some((d) => d.value === state.values.departmentId) ? state.values.departmentId : undefined} />
           <p className={hintCls}>Each person is in one department, e.g. Workshop, Front Office or Accounts.</p>
         </div>
       </Step>

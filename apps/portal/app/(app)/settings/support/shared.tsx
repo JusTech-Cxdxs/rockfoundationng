@@ -3,6 +3,7 @@ import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { FilterSelect } from '@/components/FilterSelect';
 import { PageHeader, SubNav, type IconName } from '@/components/ui';
 import { AI_MODES, AI_MODE_LABEL, DEFAULT_TARGETS, PRIORITIES, PRIORITY_LABEL, QUEUE_KINDS, QUEUE_KIND_LABEL, type Targets } from '@/lib/support/core';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * Pieces shared by the Support centre set-up pages: each part is its own page
@@ -80,9 +81,10 @@ export function QueueFields({ q, branches }: { q?: QueueForForm; branches: { id:
         <div><label className={label} htmlFor={`qn-${k}`}>Team name</label><input id={`qn-${k}`} name="name" required maxLength={60} defaultValue={q?.name ?? ''} className={input} autoComplete="off" /></div>
         <div><span className={label}>What it handles</span>
           <FilterSelect name="kind" required large ariaLabel="What the team handles" placeholder="Search kinds of request…" defaultValue={q?.kind ?? 'general'} options={QUEUE_KINDS.map((x) => ({ value: x, label: QUEUE_KIND_LABEL[x] }))} /></div>
-        <div><span className={label}>Branch</span>
+        {/* One workshop (EDITION.multiBranch off): no branch field; a team keeps whatever it had. */}
+        {EDITION.multiBranch ? <div><span className={label}>Branch</span>
           <FilterSelect name="branchId" large ariaLabel="Branch" placeholder="Search branches (empty: the whole organisation)…" defaultValue={q?.branchId ?? undefined} options={branches.map((b) => ({ value: b.id, label: b.name }))} />
-          <p className="mt-1 text-[11px] text-[var(--ejo-text-muted)]">Leave empty for the whole organisation.</p></div>
+          <p className="mt-1 text-[11px] text-[var(--ejo-text-muted)]">Leave empty for the whole organisation.</p></div> : <input type="hidden" name="branchId" value={q?.branchId ?? ''} />}
         <div><span className={label}>How Enyo helps</span>
           <FilterSelect name="aiMode" required large ariaLabel="How Enyo helps" placeholder="Search…" defaultValue={q?.aiMode ?? 'SUGGEST'} options={AI_MODES.map((m) => ({ value: m, label: AI_MODE_LABEL[m].label }))} /></div>
       </div>

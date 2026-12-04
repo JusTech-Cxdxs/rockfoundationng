@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getPrincipal, myOrganisationId } from '@/lib/authz/server';
+import { allows, getPrincipal, myOrganisationId } from '@/lib/authz/server';
 import { AttachmentError, contentDisposition, fetchMyAttachment } from '@/lib/mail/attachments';
 import { MailConnectError } from '@/lib/mail/transport';
 import { logError } from '@/lib/errors';
@@ -20,6 +20,7 @@ export async function GET(_req: Request, ctx: { params: Promise<{ id: string; in
   try {
     const p = await getPrincipal().catch(() => null);
     if (!p?.userId) return NextResponse.json({ error: 'Sign in first.' }, { status: 401, headers: NO_STORE });
+    if (!(await allows('mail.use'))) return NextResponse.json({ error: 'That attachment does not exist.' }, { status: 404, headers: NO_STORE });
     if (!/^[A-Za-z0-9_-]{8,64}$/.test(id) || !/^\d{1,3}$/.test(index)) return NextResponse.json({ error: 'That attachment does not exist.' }, { status: 404, headers: NO_STORE });
     const file = await fetchMyAttachment({ userId: p.userId, organisationId: p.organisationId ?? (await myOrganisationId()), messageId: id, index: Number(index) });
     return new NextResponse(new Uint8Array(file.content), {

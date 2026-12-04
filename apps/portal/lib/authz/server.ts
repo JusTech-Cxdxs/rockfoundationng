@@ -9,6 +9,7 @@ import { isOffPermission } from '@/lib/edition';
 import { moduleIsOn } from '@/lib/modules';
 import { AREA_VIEW, moduleInView } from './navigation';
 import { routeAllowed } from './routes';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * Every server-side check in this file goes through here: a permission that
@@ -102,7 +103,8 @@ export const getPrincipal = cache(async (): Promise<Principal> => {
   const user = await requireUser();
   const p = await principalFor(user.id);
   // The branch lens (headquarters roles): one branch of their own organisation, for now.
-  const lens = await readBranchLens();
+  // One workshop (EDITION.multiBranch off): no branch lens, whatever an old cookie says.
+  const lens = EDITION.multiBranch ? await readBranchLens() : null;
   if (!lens || !hasBranchLens(p)) return p;
   // Only an active branch of the person's own organisation.
   if (!p.isSuperAdmin && !(p.orgBranchIds ?? []).includes(lens)) return p;
@@ -145,6 +147,8 @@ export const getBranchView = cache(async (): Promise<{ ownBranchType: string | n
  * one branch in the branch bar is told so by the bar, with the way back.
  */
 export async function areaNotAtMyBranch(moduleKey: 'workshop' | 'inventory'): Promise<{ branchName: string; branchType: string } | null> {
+  // One workshop (EDITION.multiBranch off): every area is at the one workshop.
+  if (!EDITION.multiBranch) return null;
   const p = await getPrincipal();
   const view = await getBranchView();
   if (view.lensBranchType || !view.ownBranchType || !p.branchId) return null;
@@ -209,7 +213,7 @@ export async function guardOrganisationWide(key: PermissionKey, where: string): 
   const p = await getPrincipal();
   if (!isOffPermission(key) && (p.isSuperAdmin || scopeFor(p, key) === 'ALL')) return;
   await logDenied(p.userId, key, where, 'This page is for people who see the whole organisation');
-  redirect(`/access-denied?area=${encodeURIComponent('Headquarters (the whole organisation)')}`);
+  redirect(`/access-denied?area=${encodeURIComponent(EDITION.multiBranch ? 'Headquarters (the whole organisation)' : 'The whole business')}`);
 }
 
 /**

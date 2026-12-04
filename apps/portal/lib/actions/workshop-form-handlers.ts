@@ -43,6 +43,9 @@ import {
   declineCancellationRequest,
   requestJobCardClose,
   closeJobCardDirectly,
+  runJobFlowStep,
+  setJobPeople,
+  type JobFlowAction,
   approveCloseRequest,
   declineCloseRequest,
   sendApprovalReminder,
@@ -462,6 +465,33 @@ export async function closeJobCardDirectlyFormAction(formData: FormData) {
   revalidatePath(`/workshop/job-cards/${jobCardId}`);
   revalidatePath('/workshop/custody');
   revalidatePath('/workshop/job-cards');
+}
+
+/** One tap on the Job Card's job flow (lib/job-flow.ts): back to the Job Card with what happened. */
+export async function runJobFlowStepFormAction(formData: FormData) {
+  const jobCardId = str(formData, 'jobCardId');
+  const action = str(formData, 'flowAction') as JobFlowAction;
+  try {
+    await runJobFlowStep(jobCardId, action, { reason: str(formData, 'reason') || undefined, collectedBy: str(formData, 'collectedBy') || undefined });
+  } catch (err) {
+    const message = friendlyError(err, 'Could not move the job on.', 'workshop-form-handlers');
+    redirect(`/workshop/job-cards/${jobCardId}?error=${encodeURIComponent(message)}#job-flow`);
+  }
+  revalidatePath('/workshop/job-cards');
+  revalidatePath('/workshop/custody');
+  redirect(`/workshop/job-cards/${jobCardId}?status=flow_${action}#job-flow`);
+}
+
+/** The supervisor and technician written on the Job Card by the desk (anyone on the staff list). */
+export async function setJobPeopleFormAction(formData: FormData) {
+  const jobCardId = str(formData, 'jobCardId');
+  try {
+    await setJobPeople(jobCardId, { supervisorId: str(formData, 'supervisorId') || null, technicianId: str(formData, 'technicianId') || null });
+  } catch (err) {
+    const message = friendlyError(err, 'Could not save the people on this job.', 'workshop-form-handlers');
+    redirect(`/workshop/job-cards/${jobCardId}?error=${encodeURIComponent(message)}#job-people`);
+  }
+  redirect(`/workshop/job-cards/${jobCardId}?status=people_saved#job-people`);
 }
 
 export async function approveCloseRequestFormAction(formData: FormData) {
