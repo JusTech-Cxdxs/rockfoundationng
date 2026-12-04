@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
-import { as, open, uniq } from './helpers';
+import { as, open, uniq, waitOutcome } from './helpers';
 import { PORTAL_CUSTOMER, who } from './people';
-import { openJobCard, supervisorApproves, assignTechnician, technicianAccepts, nextStep, expectStatus, jobNumber } from './workflows';
+import { openJobCard, supervisorApproves, assignTechnician, technicianAccepts, nextStep, expectStatus, jobNumber, jcForm, statusPanel } from './workflows';
 import { websiteUp, customerSignedIn, portal } from './customer';
 import { FINANCE_ON, STORE_ON } from './edition';
 import { db, freshVehicle } from './db';
@@ -80,6 +80,8 @@ for (const role of ROLES) {
     const pages = ['/dashboard', '/workshop/job-cards', '/workshop/vehicles', '/crm', '/approvals', '/search?q=JC', '/notifications', '/security', '/workshop/service-tracker'];
     for (const url of pages) {
       await page.goto(url);
+      // Let a page that sends this role elsewhere finish before the next address.
+      await page.waitForLoadState('networkidle').catch(() => {});
       const body = (await page.locator('main').first().textContent().catch(() => '')) ?? '';
       expect(body, `${role}: ${url}`).not.toMatch(AMOUNT);
     }
@@ -87,12 +89,13 @@ for (const role of ROLES) {
 }
 
 test.describe.serial('the Job Card and QuickBooks', () => {
-  const S = { url: '', id: '', number: '' };
+  const S = { url: '', id: '', number: '', plate: '' };
 
   test('the technician lists the parts needed; no price anywhere', async ({ page }) => {
     test.setTimeout(240_000);
     await as(page, 'front-desk');
     const plate = (await freshVehicle('OPS')).plate;
+    S.plate = plate;
     S.url = await openJobCard(page, { plate, complaint: 'Grinding noise from the front wheels' });
     S.id = S.url.split('/').pop()!;
     S.number = await jobNumber(page);
@@ -165,6 +168,65 @@ test.describe.serial('the Job Card and QuickBooks', () => {
     await expect(page.locator('main')).not.toContainText('INV-9001');
     await expectStatus(page, 'Completed');
   });
+
+  test('ready for collection, the Owner closes it, the vehicle is checked out and leaves through the gate; no money step', async ({ page }) => {
+    test.setTimeout(240_000);
+    await as(page, 'workshop-supervisor');
+    await open(page, S.url);
+    await nextStep(page, 'Mark Ready for Collection', 'Ready for Collection');
+    await expect(page.getByText(/collect the balance/i)).toHaveCount(0);
+    await as(page, 'front-desk');
+    await open(page, S.url);
+    await page.getByRole('button', { name: 'Request close' }).click();
+    await expect(page.getByText(/Close requested — waiting on the Owner.s approval\./)).toBeVisible();
+    await as(page, 'owner');
+    await open(page, S.url);
+    await page.locator('#close-request').getByRole('button', { name: 'Approve close' }).click();
+    await expectStatus(page, 'Closed');
+    await open(page, S.url);
+    const checkout = jcForm(page, 'Check out vehicle');
+    await checkout.getByRole('button', { name: 'Check out vehicle' }).click();
+    await expect(statusPanel(page).locator('span').first()).toHaveText('Checked Out', { timeout: 30_000 });
+    await expect(page.locator('main')).not.toContainText(AMOUNT);
+    await as(page, 'security');
+    await page.goto(`/security/vehicles?q=${encodeURIComponent(S.plate)}`);
+    await page.getByRole('row').filter({ hasText: S.plate }).getByRole('link', { name: 'Confirm exit' }).click();
+    await page.waitForURL(/\/security\/vehicles\/release\//);
+    await expect(page.locator('main')).not.toContainText(AMOUNT);
+    await page.getByRole('button', { name: 'Confirm exit' }).click();
+    await waitOutcome(page, /\/security\/vehicles\/exits\/[^/?]+\?status=vehicle_out/);
+    expect(await db().jobCard.count({ where: { id: S.id, status: 'CHECKED_OUT' } })).toBe(1);
+  });
+});
+
+test('a cancellation: the Owner approves with no refund to authorise; the vehicle is handed back and can come in again', async ({ page }) => {
+  test.setTimeout(240_000);
+  await as(page, 'front-desk');
+  const plate = (await freshVehicle('OPX')).plate;
+  const url = await openJobCard(page, { plate, complaint: 'Customer wants a second opinion first' });
+  await supervisorApproves(page, url);
+  await as(page, 'front-desk');
+  await open(page, url);
+  const req = jcForm(page, 'Request cancellation');
+  await req.locator('textarea[name="reason"]').fill('Customer decided to repair elsewhere');
+  await req.getByRole('button', { name: 'Request cancellation' }).click();
+  await expect(page.getByRole('button', { name: 'Request cancellation' })).toHaveCount(0);
+  await as(page, 'owner');
+  await open(page, url);
+  const box = page.locator('#cancellation-request');
+  await expect(box).toContainText('Customer decided to repair elsewhere');
+  await expect(box).not.toContainText(/refund|paid|₦/i);
+  await box.getByRole('button', { name: 'Approve cancellation' }).click();
+  await expectStatus(page, 'Cancelled');
+  await expect(page.getByText(/Refund Due/)).toHaveCount(0);
+  await as(page, 'front-desk');
+  await open(page, url);
+  const handBack = jcForm(page, 'Hand vehicle back');
+  await handBack.locator('input[name="collectedByName"]').fill('Ada Customer (driver)');
+  await handBack.getByRole('button', { name: 'Hand vehicle back' }).click();
+  await expectStatus(page, 'Checked Out');
+  const again = await openJobCard(page, { plate, complaint: 'Came back after all' });
+  expect(again).not.toBe(url);
 });
 
 test('the customer portal shows progress, never an amount', async ({ page, request }) => {

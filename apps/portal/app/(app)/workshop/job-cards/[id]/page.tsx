@@ -601,7 +601,7 @@ export default async function JobCardDetailPage({
       ) : null}
       <div className="ejo-hero relative mt-3 mb-6 flex flex-wrap items-center gap-3 overflow-hidden rounded-[var(--ejo-radius-xl)] border border-[var(--ejo-border)] p-4 sm:p-5">
         <div className="ejo-orb pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-[var(--ejo-primary)]/15 blur-3xl" aria-hidden="true" />
-        <PageTitle icon="clipboard" className="relative mr-1"><span className="sr-only">Job Card no. </span>{jobCard.jobNumber}</PageTitle>
+        <PageTitle icon="clipboard" className="relative mr-1">{jobCard.jobNumber}</PageTitle>
         <JobTypeBadge jobType={jobCard.jobType} className="relative text-xs" />
         <StatusChip status={jobCard.status} label={STATUS_LABEL[jobCard.status]} />
         <StatusChip tone={jobCard.approvalStatus === 'APPROVED' ? 'success' : jobCard.approvalStatus === 'REJECTED' ? 'error' : 'warning'} className="max-w-full whitespace-normal">

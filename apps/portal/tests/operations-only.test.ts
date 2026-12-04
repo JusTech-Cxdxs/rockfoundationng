@@ -127,6 +127,12 @@ test('the money read actions hand back nothing while Money is off', () => {
     ['lib/actions/outside-purchases.ts', /listOutsideCosts[\s\S]{0,300}if \(!financeOn\(\)\) return null;/],
   ];
   for (const [file, re] of checks) assert.match(read(file), re, file);
+  // The Job Card page asks for its sourcing needs: an empty answer, never a refusal that breaks the page.
+  assert.match(read('lib/actions/sourcing.ts'), /getJobCardSourcingNeeds[\s\S]{0,400}if \(!moduleIsOn\('inventory'\)\) \{\s*return \{ isEligibleToSource: false/);
+  // A pasted parts-store link opens Access denied (not "Page not found").
+  for (const f of ['app/(app)/inventory/layout.tsx', 'app/(app)/workshop/parts-requests/layout.tsx', 'app/(app)/workshop/job-cards/[id]/request-parts/layout.tsx', 'app/print/parts-requests/layout.tsx']) {
+    assert.match(read(f), /await guardModule\('inventory', /, f);
+  }
 });
 
 test('money and stock server actions whose own checks are not edition-aware refuse first (requireModuleOn)', () => {

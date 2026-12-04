@@ -3,6 +3,7 @@ import { portalBaseUrl, websiteBaseUrl } from '@/lib/portal-url';
 import { logFailure } from '@/lib/log';
 
 import { authorize, authorizeOnJobCard, branchWithinReach, seeBranchAnyOf, seeJobCard, refuse, requireModuleOn } from '@/lib/authz/server';
+import { moduleIsOn } from '@/lib/modules';
 
 /**
  * Sourcing for a Job Card once work has started: Store parts go on a Parts
@@ -143,6 +144,11 @@ async function generatePartRequestSlipNumber(db: Pick<typeof prisma, 'partReques
 export async function getJobCardSourcingNeeds(jobCardId: string) {
   await requireUser();
   await seeJobCard(jobCardId, 'getJobCardSourcingNeeds');
+  // The parts store is switched off in this edition: nothing to source from it
+  // (and no estimate amounts handed to the page).
+  if (!moduleIsOn('inventory')) {
+    return { isEligibleToSource: false, needsStoreParts: false, hasRequestablePartLines: false, storeLineItems: [] as { id: string; type: string; description: string; quantity: unknown; amount: unknown }[], existingPartRequestSlips: [] as { id: string; status: string; referenceNumber: string }[] };
+  }
   const jobCard = await prisma.jobCard.findUnique({
     where: { id: jobCardId },
     select: {

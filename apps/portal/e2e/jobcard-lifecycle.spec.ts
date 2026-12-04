@@ -6,6 +6,7 @@ import {
   addLine, assignTechnician, expectStatus, jobNumber, jcForm, nextStep, notifyCustomer, openJobCard, recordPayment,
   requestStoreMatching, statusPanel, storeMatchesAll, submitEstimate, supervisorApproves, supervisorApprovesEstimate, technicianAccepts,
 } from './workflows';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
 
 /**
  * One Job Card, A to Z, by the people who really do each step:
@@ -23,6 +24,8 @@ import {
  * the technician prices, and the parts request steps are skipped.
  */
 test.describe.configure({ mode: 'serial' });
+// The estimate, deposit and balance steps: the operations-only lifecycle (no money step) is in operations-only.spec.ts.
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 const S = { url: '', id: '', number: '', plate: '', partUrl: '', stockBefore: { onHand: 0, reserved: 0 }, prsUrl: '', eprUrl: '' };
 

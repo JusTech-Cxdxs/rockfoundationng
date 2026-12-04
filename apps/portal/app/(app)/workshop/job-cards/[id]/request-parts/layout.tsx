@@ -1,9 +1,8 @@
 import type { ReactNode } from 'react';
-import { notFound } from 'next/navigation';
-import { moduleIsOn } from '@/lib/modules';
+import { guardModule } from '@/lib/authz/server';
 
-/** Raising a parts request (PRS) on a Job Card needs the Store: not found where the Store is switched off. */
-export default function StoreOnly({ children }: { children: ReactNode }) {
-  if (!moduleIsOn('inventory')) notFound();
+/** Raising a parts request (PRS) on a Job Card needs the Store: Access denied while the Store is switched off. */
+export default async function StoreOnly({ children }: { children: ReactNode }) {
+  await guardModule('inventory', '/workshop/job-cards/request-parts');
   return children;
 }

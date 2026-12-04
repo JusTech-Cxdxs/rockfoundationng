@@ -3,6 +3,7 @@ import { CUSTOMER, SEED_PARTS } from './people';
 import { as, open, expectNoUrlError, latestMail, readStock, waitOutcome } from './helpers';
 import { freshVehicle, idOfPart } from './db';
 import { card, expectStatus, jcForm, jobCardInProgress, openJobCard } from './workflows';
+import { FINANCE_ON, FINANCE_OFF } from './edition';
 
 /**
  * A paid Job Card is cancelled while Store is holding parts for it:
@@ -13,6 +14,8 @@ import { card, expectStatus, jcForm, jobCardInProgress, openJobCard } from './wo
  * reserved while the job is open, back on the shelf when it is cancelled.
  */
 test.describe.configure({ mode: 'serial' });
+// The deposit and refund steps: a cancellation without money is in operations-only.spec.ts.
+test.skip(!FINANCE_ON, FINANCE_OFF);
 
 const S = { url: '', id: '', number: '', plate: '', partUrl: '', before: { onHand: 0, reserved: 0 }, prsUrl: '', refund: '' };
 
