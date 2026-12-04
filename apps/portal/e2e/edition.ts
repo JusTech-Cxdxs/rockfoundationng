@@ -14,5 +14,7 @@ export const DEMO_OFF = 'The demo organisation (rock-foundation-demo) is loaded 
 /** The edition's switches (packages/utils/src/edition.ts): specs about money or the parts store skip themselves when it is off. */
 export const FINANCE_ON = EDITION.money;
 export const STORE_ON = EDITION.inventory;
+/** Several branches on screen (off: one workshop, every record in it, no branch field anywhere). */
+export const MULTI_BRANCH = EDITION.multiBranch;
 export const FINANCE_OFF = 'Money is switched off in this edition (operations only: finance is kept in QuickBooks)';
 export const STORE_OFF = 'The parts store is switched off in this edition (operations only: stock is kept in QuickBooks)';
