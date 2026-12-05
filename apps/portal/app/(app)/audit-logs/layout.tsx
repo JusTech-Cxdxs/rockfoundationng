@@ -1,8 +1,12 @@
 import type { ReactNode } from 'react';
-import { guardPage } from '@/lib/authz/server';
+import { guardAnyPage } from '@/lib/authz/server';
 
-/** Server-side guard for everything under /audit-logs — pasted links included. */
+/**
+ * Server-side guard for everything under /audit-logs — pasted links included.
+ * The audit trail is the Owner's (audit.view); the error log also opens from
+ * the IT control room (the platform account). Each page then checks its own rule.
+ */
 export default async function Guard({ children }: { children: ReactNode }) {
-  await guardPage('audit.view', '/audit-logs');
+  await guardAnyPage(['audit.view', 'it.control_room.view'], '/audit-logs');
   return children;
 }
