@@ -4,6 +4,7 @@ import { PrintOnLoad } from '@/components/print/PrintOnLoad';
 import { pluralize, pluralizeWord } from '@/lib/utils/pluralize';
 import { formatDateTime } from '@/lib/utils/format-date';
 import { coveredLabel } from '@/lib/estimate-billing';
+import { EDITION } from '@ejo/utils/edition';
 
 type OrganisationInfo = {
   name: string;
@@ -407,7 +408,7 @@ export function EstimatePrintDocument({
         <div style={{ fontSize: '11px', color: '#64748B', marginTop: '2px' }}>Please use this reference so we can match your payment to this record.</div>
         <div style={{ borderTop: '1px solid #E2E8F0', marginTop: '8px', paddingTop: '8px' }}>
           <div style={{ fontWeight: 700 }}>Option 2 — Pay in person</div>
-          <div>Pay the cashier at our {branch.name} office; they&apos;ll confirm your payment on our system.</div>
+          <div>{EDITION.multiBranch ? <>Pay the cashier at our {branch.name} office</> : <>Pay the cashier at the workshop</>}; they&apos;ll confirm your payment on our system.</div>
         </div>
       </div>
 

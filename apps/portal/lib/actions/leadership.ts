@@ -1,6 +1,7 @@
 'use server';
 
-import { prisma } from '@ejo/database';
+import { prisma, type Prisma } from '@ejo/database';
+import { stageWhere } from '@/lib/job-flow';
 import { allows, authorize, getPrincipal, myOrganisationId, reachWhere } from '@/lib/authz/server';
 import { scopeFor } from '@/lib/authz/catalogue';
 import { lagosYmd } from '@/lib/nigeria-calendar';
@@ -10,6 +11,9 @@ import { enyoReady } from '@/lib/enyo/settings';
 import type { SchemaVerdict } from '@/lib/schema-health-core';
 import { moduleIsOn } from '@/lib/modules';
 import { isOffPermission } from '@/lib/edition';
+import { EDITION } from '@ejo/utils/edition';
+import { AUDIT_EVENTS, rollingSince } from '@/lib/audit-filters';
+import { listedStaffWhere, staffStatusWhere } from '@/lib/staff-scope';
 
 /**
  * The two overview panels on the dashboard for the people who run the
@@ -65,10 +69,12 @@ export async function getLeadershipPulse(): Promise<LeadershipPulse> {
   const none = Promise.resolve({ _count: { _all: 0 }, _min: { createdAt: null as Date | null } });
 
   const [jcIn, jcReady, parts, customer, out30, estSup, estMgr, prsHod, prsStore, branches, jcByBranch, readyByBranch, openedJc, payJc] = await Promise.all([
-    prisma.jobCard.count({ where: jcOpen }),
-    prisma.jobCard.count({ where: { ...inB, status: 'READY_FOR_COLLECTION' } }),
-    prisma.jobCard.count({ where: { ...inB, status: 'AWAITING_PARTS' } }),
-    prisma.jobCard.count({ where: { ...inB, status: 'AWAITING_CUSTOMER_APPROVAL' } }),
+    // The workshop figures count what the lists they open show: Job Cards ?stage=open / ready / parts
+    // (lib/job-flow stageWhere) and Vehicles in custody ?filter=awaiting (estimate sent, waiting for the customer).
+    prisma.jobCard.count({ where: { AND: [inB, stageWhere('open') as Prisma.JobCardWhereInput] } }),
+    prisma.jobCard.count({ where: { AND: [inB, stageWhere('ready') as Prisma.JobCardWhereInput] } }),
+    prisma.jobCard.count({ where: { AND: [inB, stageWhere('parts') as Prisma.JobCardWhereInput] } }),
+    prisma.jobCard.count({ where: { ...inB, status: 'AWAITING_CUSTOMER_APPROVAL', estimate: { customerNotifiedAt: { not: null } } } }),
     prisma.jobCard.findMany({ where: { ...inB, checkedOutAt: { gte: since30 } }, select: { createdAt: true, checkedOutAt: true }, take: 2000 }),
     prisma.estimate.aggregate({ where: { status: 'SUBMITTED', jobCard: inB }, _count: { _all: true }, _min: { submittedAt: true } }),
     prisma.estimate.aggregate({ where: { status: 'APPROVED', jobCard: inB }, _count: { _all: true }, _min: { approvedAt: true } }),
@@ -117,7 +123,8 @@ export async function getLeadershipPulse(): Promise<LeadershipPulse> {
     workshop: { jobCardsIn: jcIn, ready: jcReady, awaitingParts: parts, awaitingCustomer: customer, turnaroundHours: median, checkedOut30d: out30.length },
     waiting,
     support,
-    branches: branches.map((b) => ({ id: b.id, name: b.name, inWorkshop: jcB.get(b.id) ?? 0, ready: readyB.get(b.id) ?? 0, openedThisMonth: oJc.get(b.id) ?? 0, collectedThisMonth: Math.round(collected.get(b.id) ?? 0) })),
+    // One workshop (EDITION.multiBranch off): no branch comparison.
+    branches: !EDITION.multiBranch ? [] : branches.map((b) => ({ id: b.id, name: b.name, inWorkshop: jcB.get(b.id) ?? 0, ready: readyB.get(b.id) ?? 0, openedThisMonth: oJc.get(b.id) ?? 0, collectedThisMonth: Math.round(collected.get(b.id) ?? 0) })),
   };
 }
 
@@ -134,25 +141,28 @@ export type ItPulse = {
 
 /** IT's overview: people and sign-ins, errors, access changes, scheduled jobs, database version, Enyo and mailboxes. */
 export async function getItPulse(): Promise<ItPulse> {
-  await authorize('audit.view', undefined, 'getItPulse', 'This overview is for IT and administrators.');
-  const org = await myOrganisationId();
+  // The IT control room's people (the Owner / GMD, the platform account) and those who read the audit trail.
+  if (!(await allows('it.control_room.view'))) await authorize('audit.view', undefined, 'getItPulse', 'This overview is for IT and administrators.');
+  const [org, viewer] = await Promise.all([myOrganisationId(), getPrincipal()]);
   const o = org ?? '__none__';
   const now = Date.now();
-  const d1 = new Date(now - 86_400_000);
-  const d7 = new Date(now - 7 * 86_400_000);
+  // The same windows, events and staff scope as the lists these figures open (lib/audit-filters, lib/staff-scope).
+  const d1 = rollingSince('24h', now);
+  const d7 = rollingSince('7d', now);
+  const staff = listedStaffWhere(o, viewer.isSuperAdmin);
   const [active, off, never, signed, failed, failedBy, err24, err7, latest, roles, perms, denied, mailboxes, mailProblems, jobs, schema, enyo] = await Promise.all([
-    prisma.user.count({ where: { organisationId: o, isActive: true } }),
-    prisma.user.count({ where: { organisationId: o, isActive: false } }),
-    prisma.user.count({ where: { organisationId: o, isActive: true, lastLoginAt: null } }),
-    prisma.auditLog.count({ where: { organisationId: o, action: 'user.signed_in', createdAt: { gte: d1 } } }),
-    prisma.auditLog.count({ where: { organisationId: o, action: 'user.sign_in_failed', createdAt: { gte: d1 } } }),
-    prisma.auditLog.groupBy({ by: ['entityId'], where: { organisationId: o, action: 'user.sign_in_failed', createdAt: { gte: d1 } }, _count: { _all: true } }),
+    prisma.user.count({ where: { ...staff, ...staffStatusWhere('active') } }),
+    prisma.user.count({ where: { ...staff, ...staffStatusWhere('off') } }),
+    prisma.user.count({ where: { ...staff, ...staffStatusWhere('never') } }),
+    prisma.auditLog.count({ where: { organisationId: o, action: AUDIT_EVENTS.signed_in.action, createdAt: { gte: d1 } } }),
+    prisma.auditLog.count({ where: { organisationId: o, action: AUDIT_EVENTS.sign_in_failed.action, createdAt: { gte: d1 } } }),
+    prisma.auditLog.groupBy({ by: ['entityId'], where: { organisationId: o, action: AUDIT_EVENTS.sign_in_failed.action, createdAt: { gte: d1 } }, _count: { _all: true } }),
     prisma.errorEvent.count({ where: { organisationId: o, createdAt: { gte: d1 } } }),
     prisma.errorEvent.count({ where: { organisationId: o, createdAt: { gte: d7 } } }),
     prisma.errorEvent.findMany({ where: { organisationId: o }, orderBy: { createdAt: 'desc' }, take: 5, select: { ref: true, createdAt: true, message: true, path: true } }),
     prisma.auditLog.count({ where: { organisationId: o, action: { in: ['user.role_assigned', 'user.role_removed'] }, createdAt: { gte: d7 } } }),
     prisma.auditLog.count({ where: { organisationId: o, action: { in: ['role.permission_granted', 'role.permission_revoked'] }, createdAt: { gte: d7 } } }),
-    prisma.auditLog.count({ where: { organisationId: o, action: 'access.denied', createdAt: { gte: d1 } } }),
+    prisma.auditLog.count({ where: { organisationId: o, action: AUDIT_EVENTS.access_denied.action, createdAt: { gte: d1 } } }),
     prisma.supportMailbox.count({ where: { organisationId: o } }).catch(() => 0),
     prisma.supportMailbox.count({ where: { organisationId: o, status: { notIn: ['ACTIVE', 'PAUSED'] } } }).catch(() => 0),
     jobStatuses().catch(() => ({ jobs: [] as Awaited<ReturnType<typeof jobStatuses>>['jobs'] })),
@@ -177,8 +187,8 @@ export async function getItPulse(): Promise<ItPulse> {
 export async function overviewsFor(): Promise<{ leadership: boolean; it: boolean }> {
   const p = await getPrincipal();
   // Headquarters only: a branch manager keeps the branch dashboard (no branch-comparison panels).
-  const orgWide = (k: 'analytics.business.view' | 'audit.view') => p.isSuperAdmin || scopeFor(p, k) === 'ALL';
-  const [audit, users] = await Promise.all([allows('audit.view'), allows('admin.users.manage')]);
+  const orgWide = (k: 'analytics.business.view' | 'it.control_room.view') => p.isSuperAdmin || scopeFor(p, k) === 'ALL';
+  const [audit, users] = await Promise.all([allows('it.control_room.view'), allows('admin.users.manage')]);
   // Revenue, collections and profit are switched off with Money in this edition (lib/edition.ts).
-  return { leadership: !isOffPermission('analytics.business.view') && orgWide('analytics.business.view'), it: audit && users && orgWide('audit.view') };
+  return { leadership: !isOffPermission('analytics.business.view') && orgWide('analytics.business.view'), it: audit && users && orgWide('it.control_room.view') };
 }

@@ -1,9 +1,11 @@
 import { redirect } from 'next/navigation';
+import { EDITION } from '@ejo/utils/edition';
 import { after } from 'next/server';
 import { ensureDemoPulse } from '@/lib/demo/pulse';
 import { prisma } from '@ejo/database';
-import { allows, getBranchView, getPrincipal } from '@/lib/authz/server';
+import { allows, getBranchView, getPrincipal, guardRoute } from '@/lib/authz/server';
 import { hrefInView } from '@/lib/authz/navigation';
+import { routeAllowed } from '@/lib/authz/routes';
 import { OrgTrail } from '@/components/OrgTrail';
 import { getWorkshopDashboardCounts, requireUser } from '@/lib/actions/workshop';
 import { getDashboardTrend, getDashboardNotifications, getPlatformGlance } from '@/lib/actions/dashboard';
@@ -57,7 +59,7 @@ const QUICK: { key: PermissionKey; label: string; href: string; icon: IconName }
 /** The "at a glance" tiles: an icon per destination; colour only when it means something. */
 const GLANCE_ICON: Record<string, IconName> = {
   '/crm/callbacks': 'phone', '/crm/complaints': 'alert',
-  '/workshop/custody': 'clipboard', '/workshop/parts-requests': 'package', '/inventory/goods-receipts': 'receipt', '/notifications?tab=broadcasts': 'megaphone',
+  '/workshop/custody': 'clipboard', '/workshop/job-cards?stage=open': 'clipboard', '/workshop/job-cards?stage=ready': 'car', '/workshop/parts-requests': 'package', '/inventory/goods-receipts': 'receipt', '/notifications?tab=broadcasts': 'megaphone',
 };
 const GLANCE_TONE: Record<string, Tone> = { warning: 'warning', error: 'error', muted: 'neutral' };
 const TONE_CHIP: Record<string, string> = {
@@ -75,6 +77,9 @@ function greeting(): string {
  * and announcement composer are for Platform Administrator and the Owner only.
  */
 export default async function DashboardPage() {
+  await guardRoute('/dashboard');
+  // The platform support account works in the IT control room and the system settings only.
+  if (EDITION.platformSupportLimited && (await getPrincipal()).isSuperAdmin) redirect('/it');
   // What this person works with — the dashboard shows only their areas.
   // A session that just ended (account switched off) goes to sign-in quietly,
   // like the layout does, instead of a render error.
@@ -94,7 +99,7 @@ export default async function DashboardPage() {
   const doesSupport = principal.isSuperAdmin || principal.roleSlugs.includes('front-desk');
   // Tiles and shortcuts only into areas the branch in view has.
   const view = await getBranchView().catch(() => ({}));
-  const inView = (href: string) => hrefInView(principal, href, view);
+  const inView = (href: string) => hrefInView(principal, href, view) && routeAllowed(principal, href);
   const overviews = await overviewsFor();
   const [counts, trend, notifications, myBroadcasts, broadcaster, glance, person, myNumbers, myJobs, waiting] = await Promise.all([
     getWorkshopDashboardCounts(),
@@ -120,7 +125,7 @@ export default async function DashboardPage() {
 
   const canCrm = await allows('crm.view');
   const stats: { label: string; value: number; href: string; icon: IconName }[] = [
-    { label: 'Active Job Cards', value: counts.activeJobCards, href: '/workshop/custody', icon: 'clipboard' },
+    { label: 'Job Cards in the workshop', value: counts.activeJobCards, href: '/workshop/job-cards?stage=open', icon: 'clipboard' },
     { label: 'Job Cards in custody', value: counts.inWorkshop, href: '/workshop/custody', icon: 'garage' },
     { label: 'Total Customers', value: counts.totalCustomers, href: canCrm ? '/crm' : '/workshop/customers', icon: 'users' },
     { label: 'Vehicles registered', value: counts.totalVehicles, href: '/workshop/vehicles', icon: 'car' },

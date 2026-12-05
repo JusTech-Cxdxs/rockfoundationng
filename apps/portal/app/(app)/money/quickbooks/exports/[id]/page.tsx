@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { BackLink, PageHeader, SectionCard, StatTile } from '@/components/ui';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { getQuickBooksExport } from '@/lib/actions/quickbooks';
@@ -15,6 +15,7 @@ const size = (b: number) => (b < 1024 ? `${b} bytes` : `${(b / 1024).toFixed(1)}
 
 /** One QuickBooks export: what it carried, its totals, and its files to download again. */
 export default async function QuickBooksExportPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ status?: string }> }) {
+  await guardRoute('/money/quickbooks/exports/[id]');
   await guardPage('money.quickbooks.export', '/money/quickbooks');
   const { id } = await params;
   const sp = await searchParams;

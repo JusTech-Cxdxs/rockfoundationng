@@ -13,7 +13,7 @@ import { renderCustomerSupportReplyEmail } from '@/lib/email-templates/customer-
 import { renderSupportReply } from '@/lib/email-templates/support-centre';
 import { resolveMailRefs, type ResolvedRef } from '@/lib/mail/refs';
 import {
-  cleanReply, filterWhere, isSupportStatus, REPLY_MAX, SUPPORT_STATUS_FOR_CUSTOMER, SUPPORT_STATUS_LABEL, supportFilter, ticketReachWhere, waitLabel,
+  cleanReply, filterWhere, isSupportStatus, openedWithinWhere, REPLY_MAX, SUPPORT_STATUS_FOR_CUSTOMER, SUPPORT_STATUS_LABEL, supportFilter, supportPeriod, ticketReachWhere, waitLabel,
   type SupportFilter, type SupportStatus,
 } from '@/lib/support-rules';
 import {
@@ -60,6 +60,8 @@ export type SupportInboxRow = {
 export type SupportInbox = {
   filter: SupportFilter;
   queueId: string | null;
+  /** ?opened=<days>: only requests opened in the last that many days (from the Support numbers page). */
+  openedDays: number | null;
   rows: SupportInboxRow[];
   counts: Record<'open' | 'unassigned' | 'mine' | 'late' | 'waiting' | 'on_hold' | 'resolved', number>;
   queues: { id: string; name: string; open: number }[];
@@ -67,7 +69,7 @@ export type SupportInbox = {
   canManage: boolean;
 };
 
-export async function getSupportInbox(input: { filter?: string; q?: string; queue?: string; priority?: string } = {}): Promise<SupportInbox> {
+export async function getSupportInbox(input: { filter?: string; q?: string; queue?: string; priority?: string; opened?: string } = {}): Promise<SupportInbox> {
   await authorize(PERM, undefined, 'getSupportInbox');
   const me = await requireUser();
   const reach = (await fenceStaffHelp(ticketReachWhere(await reachWhere(PERM), await myOrganisationId()))) as Where;
@@ -79,15 +81,17 @@ export async function getSupportInbox(input: { filter?: string; q?: string; queu
   const search: Where = q
     ? { OR: [{ number: { contains: q, mode: 'insensitive' } }, { contactName: { contains: q, mode: 'insensitive' } }, { subject: { contains: q, mode: 'insensitive' } }, { contactPhone: { contains: q } }, { contactEmail: { contains: q, mode: 'insensitive' } }, { tags: { has: q.toLowerCase() } }] }
     : {};
-  const narrow: Where = { ...(queueId ? { queueId } : {}), ...(priority ? { priority } : {}) };
+  const openedDays = supportPeriod(input.opened);
   const now = new Date();
+  const narrow: Where = { ...(queueId ? { queueId } : {}), ...(priority ? { priority } : {}), ...(openedDays ? (openedWithinWhere(openedDays, now) as Where) : {}) };
   const countOf = (f: SupportFilter) => prisma.supportTicket.count({ where: { AND: [reach, narrow, filterWhere(f, me.id, now) as Where] } });
   const [rows, open, unassigned, mine, late, waiting, onHold, resolved, canCrm, canManage, queues, perQueue] = await Promise.all([
     prisma.supportTicket.findMany({
       where: { AND: [reach, narrow, filterWhere(filter, me.id, now) as Where, search] },
       // Late and urgent first, then the oldest waiting.
       orderBy: filter === 'resolved' ? [{ updatedAt: 'desc' }] : [{ dueFirstResponseAt: { sort: 'asc', nulls: 'last' } }, { createdAt: 'asc' }],
-      take: 150,
+      // A period from the Support numbers page lists every request in it, so the list matches the figure.
+      take: openedDays ? 5000 : 150,
       select: {
         id: true, number: true, status: true, channel: true, contactName: true, customerId: true, subject: true, createdAt: true, updatedAt: true,
         assignedToId: true, branchId: true, firstResponseAt: true, dueFirstResponseAt: true, priority: true, queueId: true, topic: true, aiOutcome: true, sentiment: true,
@@ -113,7 +117,7 @@ export async function getSupportInbox(input: { filter?: string; q?: string; queu
   const qname = new Map(queues.map((x) => [x.id, x.name]));
   const qopen = new Map(perQueue.map((x) => [x.queueId, x._count._all]));
   return {
-    filter, queueId, canCrm, canManage,
+    filter, queueId, openedDays, canCrm, canManage,
     counts: { open, unassigned, mine, late, waiting, on_hold: onHold, resolved },
     queues: queues.map((x) => ({ ...x, open: qopen.get(x.id) ?? 0 })),
     rows: rows.map((r) => {

@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { BackLink, PageHeader, SectionCard, StatTile, EmptyState, ResponsiveTable, Icon } from '@/components/ui';
 import { getCustomerStatement } from '@/lib/actions/statements';
 import { AGEING_LABEL, AGEING_ORDER, naira } from '@/lib/money/rules';
@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 /** One customer's statement of account: each invoice with a balance, its age, and the PDF to send. */
 export default async function CustomerStatementPage({ params }: { params: Promise<{ customerId: string }> }) {
+  await guardRoute('/money/statements/[customerId]');
   await guardPage('money.statement.view', '/money/statements');
   const { customerId } = await params;
   const s = await getCustomerStatement(customerId);

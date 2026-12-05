@@ -1,5 +1,5 @@
 import { formatTime, formatWeekdayDate } from '@/lib/utils/format-date';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { canSeeAuditLogs, getAuditLogPage, listAuditUsers } from '@/lib/actions/audit-logs';
 import { searchStaffOptions, loadStaffOptions } from '@/lib/actions/security';
@@ -11,6 +11,7 @@ import { LiveSearchInput } from '@/components/LiveSearchInput';
 import { PageHeader, PageTitle } from '@/components/ui';
 import { Icon } from '@/components/ui/Icon';
 import { ExportAction } from '@/components/ExportAction';
+import { AUDIT_EVENTS, ROLLING_WINDOWS } from '@/lib/audit-filters';
 
 const KINDS: [string, string][] = [['all', 'Everything'], ['business', 'Business events'], ['data', 'Data changes'], ['api', 'API requests'], ['system', 'Scheduled jobs']];
 const AREA_DOT: Record<string, string> = { Workshop: 'bg-[var(--ejo-primary)]', Store: 'bg-[var(--ejo-info)]', Warranty: 'bg-[var(--ejo-warning)]', Security: 'bg-[var(--ejo-error)]', Scheduling: 'bg-teal-500', System: 'bg-[var(--ejo-text-muted)]' };
@@ -30,7 +31,8 @@ function groupByDay<T extends { at: Date }>(rows: T[]): [string, T[]][] {
 }
 const KIND_CHIP: Record<string, string> = { Business: 'bg-[var(--ejo-primary)]/15 text-[var(--ejo-primary)]', 'Data change': 'bg-[var(--ejo-info)]/15 text-[var(--ejo-info)]', API: 'bg-[var(--ejo-text-muted)]/10 text-[var(--ejo-text-muted)]', 'System job': 'bg-[var(--ejo-success)]/15 text-[var(--ejo-success)]' };
 
-export default async function AuditLogsPage({ searchParams }: { searchParams: Promise<{ kind?: string; q?: string; userId?: string; from?: string; to?: string; cursor?: string }> }) {
+export default async function AuditLogsPage({ searchParams }: { searchParams: Promise<{ kind?: string; q?: string; userId?: string; from?: string; to?: string; cursor?: string; event?: string; within?: string }> }) {
+  await guardRoute('/audit-logs');
   await guardPage('audit.view', '/audit-logs');
   const sp = await searchParams;
   // Refused on the server — typing the address directly does not get round it.
@@ -45,11 +47,11 @@ export default async function AuditLogsPage({ searchParams }: { searchParams: Pr
       </div>
     );
   }
-  const [{ kind, rows, nextCursor, refLinks }, users] = await Promise.all([getAuditLogPage(sp), listAuditUsers()]);
+  const [{ kind, event, within, rows, nextCursor, refLinks }, users] = await Promise.all([getAuditLogPage(sp), listAuditUsers()]);
   const whoLabel = users.find((u) => u.id === sp.userId)?.fullName;
   const keep = (extra: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    for (const [k, v] of Object.entries({ kind: kind === 'all' ? undefined : kind, q: sp.q, userId: sp.userId, from: sp.from, to: sp.to, ...extra })) if (v) p.set(k, v);
+    for (const [k, v] of Object.entries({ kind: kind === 'all' ? undefined : kind, q: sp.q, userId: sp.userId, from: sp.from, to: sp.to, event: event ?? undefined, within: within ?? undefined, ...extra })) if (v) p.set(k, v);
     const s = p.toString();
     return `/audit-logs${s ? `?${s}` : ''}`;
   };
@@ -67,6 +69,8 @@ export default async function AuditLogsPage({ searchParams }: { searchParams: Pr
       </div>
       <form className="mb-4 flex flex-wrap items-end gap-2">
         {kind !== 'all' ? <input type="hidden" name="kind" value={kind} /> : null}
+        {event ? <input type="hidden" name="event" value={event} /> : null}
+        {within ? <input type="hidden" name="within" value={within} /> : null}
         <div className="relative z-30 w-full sm:w-72"><label className="mb-1 block text-xs text-[var(--ejo-text-muted)]">Who — everyone, or type a name or employee ID</label>
           <SearchableSelect name="userId" search={searchStaffOptions} loadDefaultOptions={loadStaffOptions} defaultOptionsLabel="Staff" placeholder="Everyone" emptyMessage="No staff match." minQueryLength={1} defaultValue={sp.userId} defaultLabel={whoLabel} /></div>
         <div><label htmlFor="app-audit-logs-from" className="mb-1 block text-xs text-[var(--ejo-text-muted)]">From</label><input id="app-audit-logs-from" type="date" name="from" defaultValue={sp.from ?? ''} className={input} /></div>
@@ -75,6 +79,12 @@ export default async function AuditLogsPage({ searchParams }: { searchParams: Pr
         <button type="submit" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-1.5 text-sm font-medium text-white">Filter</button>
         <LoadingLink href="/audit-logs" className="px-2 py-1.5 text-sm text-[var(--ejo-text-muted)] hover:underline">Clear</LoadingLink>
       </form>
+      {event || within ? (
+        <p className="mb-3 flex flex-wrap items-center gap-2 text-sm" data-testid="audit-event-filter">
+          <span className="rounded-full bg-[var(--ejo-primary)]/10 px-3 py-1 font-medium text-[var(--ejo-primary)]">{event ? AUDIT_EVENTS[event].label : 'Everything'}{within ? ` in ${ROLLING_WINDOWS[within].label}` : ''}</span>
+          <LoadingLink href={keep({ event: undefined, within: undefined, cursor: undefined })} className="text-[var(--ejo-primary)] hover:underline">Clear</LoadingLink>
+        </p>
+      ) : null}
       <p className="mb-2 text-xs text-[var(--ejo-text-muted)]">{pluralize(rows.length, 'entry', 'entries')} on this page{sp.cursor ? ' (older)' : ''}</p>
       {rows.length === 0 ? <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6 text-sm text-[var(--ejo-text-muted)]">Nothing matches.</div> : (
         <div className="space-y-5">

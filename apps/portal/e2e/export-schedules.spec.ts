@@ -19,8 +19,8 @@ const STAMP = String(Date.now()).slice(-8);
 const today = new Date(Date.now() + 3_600_000).toISOString().slice(0, 10);
 const yesterday = new Date(Date.now() + 3_600_000 - 86_400_000).toISOString().slice(0, 10);
 const ids = { owner: '', org: '', exportId: '', schedule: '', orphan: '' };
-/** Whose export is repeated, and of which list: the Store Keeper's suppliers, or (store switched off) Front Desk's imports. */
-const OWNER = STORE_ON ? 'store-keeper' : 'front-desk';
+/** Whose export is repeated, and of which list: the Store Keeper's suppliers, or (store switched off) the Owner's imports (Front Desk has no exports). */
+const OWNER = STORE_ON ? 'store-keeper' : 'owner';
 const KIND = STORE_ON ? { key: 'suppliers', label: 'Suppliers' } : { key: 'imports', label: 'Imports' };
 const params = { q: `Nothing is called ${STAMP}` };
 

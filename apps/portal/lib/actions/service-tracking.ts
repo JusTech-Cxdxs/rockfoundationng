@@ -244,14 +244,59 @@ export async function attendToOverdueVehicle(serviceId: string): Promise<void> {
   await writeAuditLog({ userId: user.id, action: 'vehicle_service.attended_to', entityType: 'JobCard', entityId: jc.id, metadata: { serviceNumber: jc.jobNumber } });
 }
 
+/**
+ * Service reminders sent in the last 30 days for vehicles serviced at this
+ * branch. One where-clause for the tracker's count and the list it opens,
+ * so the two always agree.
+ */
+function recentRemindersWhere(branchId: string) {
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+  return { sentAt: { gte: since }, vehicle: { jobCards: { some: { branchId, isService: true } } } };
+}
+
+export type RecentServiceReminder = {
+  id: string;
+  sentAt: Date;
+  stage: number;
+  deliveryStatus: string;
+  vehicleDescription: string;
+  plateNumber: string | null;
+  customerId: string;
+  customerName: string;
+};
+
+/** The reminders behind the Service Tracker's "Reminders sent (30 days)" figure, newest first. */
+export async function listRecentServiceReminders(branchId: string): Promise<RecentServiceReminder[]> {
+  await requireUser();
+  branchId = await branchWithinReach('workshop.job_card.view', branchId);
+  const rows = await prisma.serviceReminderLog.findMany({
+    where: recentRemindersWhere(branchId),
+    orderBy: { sentAt: 'desc' },
+    take: 2000,
+    select: {
+      id: true, sentAt: true, reminderNumber: true, deliveryStatus: true,
+      vehicle: { select: { make: true, model: true, year: true, plateNumber: true, customer: { select: { id: true, fullName: true } } } },
+    },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    sentAt: r.sentAt,
+    stage: r.reminderNumber,
+    deliveryStatus: r.deliveryStatus,
+    vehicleDescription: [r.vehicle.year, r.vehicle.make, r.vehicle.model].filter(Boolean).join(' ') || 'Vehicle',
+    plateNumber: r.vehicle.plateNumber,
+    customerId: r.vehicle.customer.id,
+    customerName: r.vehicle.customer.fullName,
+  }));
+}
+
 /** Every vehicle's current next-service prediction at this branch. */
 export async function getServiceTracker(branchId: string) {
   const user = await requireUser();
   branchId = await branchWithinReach('workshop.job_card.view', branchId);
-  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const [vehicles, remindersLast30Days, isMasterAdmin, managers] = await Promise.all([
     loadServiceTracking({ branchId }),
-    prisma.serviceReminderLog.count({ where: { sentAt: { gte: since }, vehicle: { jobCards: { some: { branchId, isService: true } } } } }),
+    prisma.serviceReminderLog.count({ where: recentRemindersWhere(branchId) }),
     currentUserIsMasterAdmin(),
     listEligibleManagersForBranch(branchId),
   ]);

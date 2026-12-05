@@ -12,7 +12,7 @@ import { billingOf, jobCardTotals, ESTIMATE_TOTALS_SELECT, JOB_CARD_BILLING_SELE
 import { prepareCustomerAccessWhatsApp, sendCustomerAccessEmail, withdrawCustomerSetPasswordLinks, type CustomerWhatsAppResult } from '@/lib/customer-access';
 import { withoutMoney } from '@/lib/money-off';
 import {
-  applyCrmFilters, cleanEmail, cleanName, cleanOptional, cleanPhone, cleanPrimaryAddress, customerMoney, diffChanges, isOpenJob, lagosMonthStart,
+  applyCrmFilters, hasPortalAccess, joinedThisMonth, visitedWithin90Days, cleanEmail, cleanName, cleanOptional, cleanPhone, cleanPrimaryAddress, customerMoney, diffChanges, isOpenJob,
   lagosYearStart, monthlySpend, normaliseTags, paginate, profileGaps, sortCrmRows, type CrmJob, type CrmRow,
 } from '@/lib/crm';
 
@@ -114,7 +114,7 @@ function hubStatsSql(organisationId: string | null, branchId: string | null, yea
     LEFT JOIN acc ON acc.cid = cust.id`;
 }
 
-export type CrmHubParams = { q?: string; type?: string; tag?: string; status?: string; open?: string; portal?: string; gaps?: string; sort?: string; page?: string; history?: string } & Partial<Record<(typeof SOURCE_PARAMS)[number], string>>;
+export type CrmHubParams = { q?: string; type?: string; tag?: string; status?: string; open?: string; portal?: string; gaps?: string; visited?: string; joined?: string; sort?: string; page?: string; history?: string } & Partial<Record<(typeof SOURCE_PARAMS)[number], string>>;
 
 /** The hub: KPIs, and the filtered list a page at a time (`opts.all`: every matching row, for an export). */
 export async function getCrmHub(params: CrmHubParams = {}, opts: { all?: boolean } = {}) {
@@ -165,14 +165,12 @@ export async function getCrmHub(params: CrmHubParams = {}, opts: { all?: boolean
   });
 
   // KPIs — always over every customer (filters never change them).
-  const d90 = +now - 90 * 86400000;
-  const monthStart = lagosMonthStart(now);
   const kpis = {
     total: all.length,
-    active90: all.filter((r) => r.lastVisit && +r.lastVisit >= d90).length,
+    active90: all.filter((r) => visitedWithin90Days(r, now)).length,
     // New to the business, not new to the system: an imported customer counts from the date the old system gives.
-    newThisMonth: all.filter((r) => +(r.customerSince ?? r.createdAt) >= +monthStart).length,
-    withPortal: all.filter((r) => r.isActive && r.hasPortalAccount).length,
+    newThisMonth: all.filter((r) => joinedThisMonth(r, now)).length,
+    withPortal: all.filter(hasPortalAccess).length,
     signedIn: all.filter((r) => r.lastSignIn).length,
     neverSignedIn: all.filter((r) => r.isActive && !r.lastSignIn).length,
     portalOff: all.filter((r) => !r.isActive).length,
@@ -189,7 +187,7 @@ export async function getCrmHub(params: CrmHubParams = {}, opts: { all?: boolean
   const ids = isFiltered(sf) ? await importIdsFor(fence.organisationId ?? (await myOrganisationId()), sf) : { bySource: null, byNumber: null };
   const sets = { bySource: ids.bySource ? new Set(ids.bySource) : null, byNumber: ids.byNumber ? new Set(ids.byNumber) : null };
   const bySource = (rows: Row[]) => (isFiltered(sf) ? rows.filter((r) => matchesSource({ importJobId: r.importJobId, createdAt: r.createdAt, original: r.customerSince }, sf, sets)) : rows);
-  const filtered = sortCrmRows(bySource(applyCrmFilters(matched ? all.filter((r) => matched.has(r.id)) : all, params)), params.sort);
+  const filtered = sortCrmRows(bySource(applyCrmFilters(matched ? all.filter((r) => matched.has(r.id)) : all, params, now)), params.sort);
   const page = paginate(filtered, params.page);
 
   const [canManage, canRegister] = await Promise.all([allows('crm.manage'), allows('workshop.customer.manage')]);

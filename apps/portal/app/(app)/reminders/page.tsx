@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { listMyReminders, listReminderDelegates } from '@/lib/actions/reminders';
 import { grantDelegateFormAction, withdrawDelegateFormAction } from '@/lib/actions/reminders-form-handlers';
 import { searchStaffOptions, loadStaffOptions } from '@/lib/actions/security';
-import { myOrganisationId } from '@/lib/authz/server';
+import { myOrganisationId, guardRoute } from '@/lib/authz/server';
 import { PageHeader, HeaderAction, SectionCard, EmptyState, RevealPanel } from '@/components/ui';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { FormPendingOverlay } from '@/components/FormPendingOverlay';
@@ -28,6 +28,7 @@ const DONE: Record<string, string> = {
 };
 
 export default async function RemindersPage({ searchParams }: { searchParams: Promise<{ status?: string; error?: string; focus?: string }> }) {
+  await guardRoute('/reminders');
   const { status, error, focus } = await searchParams;
   if (!(await myOrganisationId())) {
     return (

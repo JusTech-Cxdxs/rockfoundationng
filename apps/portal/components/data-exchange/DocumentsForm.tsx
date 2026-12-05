@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { findDocuments, type DocumentsFound } from '@/lib/actions/documents';
 import { DOCUMENT_KIND, DOCUMENT_KINDS, DOCUMENTS_PER_ZIP, MAX_DAYS } from '@/lib/exports/documents';
+import { EDITION } from '@ejo/utils/edition';
 
 const field = 'mt-1 block w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]';
 const label = 'block text-xs font-medium text-[var(--ejo-text)]';
@@ -39,9 +40,10 @@ export function DocumentsForm({ branches, today, monthStart }: { branches: { id:
           </div>
         </fieldset>
         <div className="grid gap-4 sm:grid-cols-3">
-          <label className={label}>Workshop
+          {/* One workshop (EDITION.multiBranch off): no workshop to choose. */}
+          {EDITION.multiBranch || branches.length > 1 ? <label className={label}>Workshop
             <select value={branchId} onChange={(e) => changed(setBranchId)(e.target.value)} className={field}>{branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-          </label>
+          </label> : null}
           <label className={label}>From
             <input type="date" value={from} max={today} onChange={(e) => changed(setFrom)(e.target.value)} className={field} required />
           </label>

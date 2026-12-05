@@ -153,9 +153,8 @@ async function main() {
 
   // --- Roles (system roles, cannot be deleted) -----------------------------
   // The same slugs and names as apps/portal/lib/authz/catalogue.ts
-  // (ROLE_GRANTS, ROLE_LABELS): the Owner, the Chairman, the Administrator
-  // and Front Desk always available; the other five optional, switched on in
-  // Settings → Roles.
+  // (ROLE_GRANTS, ROLE_LABELS): the Owner, the Administrator and Front Desk
+  // always available; the others optional, switched on in Settings → Roles.
   const roles: [string, string][] = [
     ['owner', 'Owner / GMD'],
     ['chairman', 'Chairman'],
@@ -166,6 +165,8 @@ async function main() {
     ['store-keeper', 'Store Keeper'],
     ['accounts', 'Accounts'],
     ['security', 'Security'],
+    // Given by the Owner / GMD to whoever should see Workshop analytics.
+    ['analytics-access', 'Analytics access'],
   ];
   for (const [slug, name] of roles) {
     await prisma.role.upsert({

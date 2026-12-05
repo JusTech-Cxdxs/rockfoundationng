@@ -51,7 +51,11 @@ export async function signIn(page: Page, email: string, password: string) {
  * page's own heading has rendered.
  */
 export async function gotoSettled(page: Page, url: string) {
-  const res = await page.goto(url);
+  // A late client-side redirect of the page before can abort this navigation: try once more.
+  const res = await page.goto(url).catch(async (e: Error) => {
+    if (!/ERR_ABORTED|interrupted by another navigation/.test(e.message)) throw e;
+    return page.goto(url);
+  });
   // Rendered (its own h1 — the loading shell has none) or refused (access denied).
   await Promise.race([
     page.waitForURL(/\/access-denied|\/login/, { timeout: 25_000 }),

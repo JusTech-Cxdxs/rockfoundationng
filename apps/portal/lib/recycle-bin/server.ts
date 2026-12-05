@@ -18,6 +18,7 @@ import { highestSequence } from '@/lib/recycle-bin/numbers';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { StaleStateError, isUniqueClashOn, numberClashPause } from '@/lib/integrity-core';
 import { lagosYear } from '@/lib/utils/format-date';
+import { DESK_APPROVAL_NOTE } from '@/lib/job-flow';
 import {
   BIN_KIND, binLabel, customerEligibility, isKeptAccount, jobCardEligibility, KEPT_ACCOUNT, orderedSnapshot, parseSnapshot, partEligibility, plainRow, supplierEligibility,
   purgeAfterFrom, restoredReference, retentionDays, vehicleEligibility, staffAccountEligibility,
@@ -84,6 +85,7 @@ async function jobCardFacts(db: Db, id: string) {
       status: true,
       approvalStatus: true,
       approvedById: true,
+      approvalNotes: true,
       assignedTechnicianId: true,
       estimate: { select: { status: true, lineItems: { select: { id: true } } } },
       gateExit: { select: { id: true } },
@@ -102,7 +104,8 @@ async function jobCardFacts(db: Db, id: string) {
     estimateLinesInUse: slipLines,
     gateExit: Boolean(j.gateExit),
     closeRequests: j._count.closeRequests,
-    approvalDecided: j.approvalStatus !== 'PENDING' || Boolean(j.approvedById),
+    // The approval check-in records by itself (operations only) is no supervisor's decision.
+    approvalDecided: j.approvalNotes !== DESK_APPROVAL_NOTE && (j.approvalStatus !== 'PENDING' || Boolean(j.approvedById)),
     technicianAssigned: Boolean(j.assignedTechnicianId),
   });
 }
@@ -647,14 +650,29 @@ function tombstone(it: { entityType: string; reference: string }): { label: stri
   return { label: it.reference, reference: it.reference };
 }
 
+/** Staff accounts kept in the bin (see KEPT_ACCOUNT) among these items. They
+ * leave the bin only by "Delete permanently" (lib/actions/users-admin.ts),
+ * which erases the person's details; a plain purge would hide the entry and
+ * leave the details on the account. */
+export async function keptAccountItemIds(items: { id: string; entityType: string }[], db: Db = prisma): Promise<Set<string>> {
+  const ids = items.filter((i) => i.entityType === 'User').map((i) => i.id);
+  if (!ids.length) return new Set();
+  const rows = await db.recycleBinItem.findMany({ where: { id: { in: ids } }, select: { id: true, snapshot: true } });
+  return new Set(rows.filter((r) => isKeptAccount(r.snapshot)).map((r) => r.id));
+}
+
 /** Permanently removes the saved copies. Only items still in the bin; the
- * short tombstone (reference, who, when, why) stays for the audit trail. */
+ * short tombstone (reference, who, when, why) stays for the audit trail.
+ * Kept staff accounts are skipped: they need "Delete permanently". */
 export async function purgeItems(where: { ids?: string[]; expiredBy?: Date }, actorId: string | null, now: Date = new Date()): Promise<{ id: string; organisationId: string; entityType: string; entityId: string; reference: string; purgeAfter: Date }[]> {
-  const items = await prisma.recycleBinItem.findMany({
+  const found = await prisma.recycleBinItem.findMany({
     where: { restoredAt: null, purgedAt: null, ...(where.ids ? { id: { in: where.ids } } : {}), ...(where.expiredBy ? { purgeAfter: { lte: where.expiredBy } } : {}) },
     select: { id: true, organisationId: true, entityType: true, entityId: true, reference: true, purgeAfter: true },
+    orderBy: { purgeAfter: 'asc' },
     take: 500,
   });
+  const kept = await keptAccountItemIds(found);
+  const items = found.filter((it) => !kept.has(it.id));
   const done: typeof items = [];
   for (const it of items) {
     const res = await prisma.recycleBinItem.updateMany({

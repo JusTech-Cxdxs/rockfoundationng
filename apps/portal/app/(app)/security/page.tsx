@@ -1,4 +1,4 @@
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getSecurityDashboard } from '@/lib/actions/security';
 import { LoadingLink } from '@/components/LoadingLink';
 import { SecurityNav } from '@/components/SecurityNav';
@@ -11,6 +11,7 @@ const car = (v: { make: string | null; model: string | null; plateNumber: string
 
 /** The gate desk: what is in the compound, what may leave, what has left. */
 export default async function SecurityDashboardPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  await guardRoute('/security');
   await guardAnyPage(['security.view'], '/security');
   const { error } = await searchParams;
   const d = await getSecurityDashboard();
@@ -34,7 +35,7 @@ export default async function SecurityDashboardPage({ searchParams }: { searchPa
         <StatTile icon="garage" label="Vehicles inside" value={d.compound.vehiclesInside} hint="In the workshop or waiting to leave" href="/security/vehicles-inside" tone="brand" />
         <StatTile icon="wrench" label="In the workshop" value={d.compound.workshopVehicles} hint="Job Cards not yet released" href="/security/vehicles-inside?type=workshop" tone="brand" />
         <StatTile icon="check-circle" label="Cleared to leave" value={d.compound.awaitingExit} hint="Released, waiting at the gate" href="/security/vehicles" tone={d.compound.awaitingExit > 0 ? 'warning' : 'brand'} emphasis={d.compound.awaitingExit > 0} />
-        <StatTile icon="history" label="Left today" value={d.compound.exitsToday} hint="Gate passes issued today" href="/security/vehicles/exits" tone="brand" />
+        <StatTile icon="history" label="Left today" value={d.compound.exitsToday} hint="Gate passes issued today" href={`/security/vehicles/exits?day=${d.compound.today}`} tone="brand" />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

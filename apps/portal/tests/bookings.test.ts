@@ -83,10 +83,10 @@ test('phones and messages', () => {
   assert.doesNotMatch(m, /!/);
 });
 
-test('who handles bookings: front desk manages, the supervisor sees, the technician and Store Keeper do not', () => {
+test('who handles bookings: front desk manages; the supervisor, technician and Store Keeper do not (their own jobs only)', () => {
   assert.ok('workshop.appointment.manage' in ROLE_GRANTS['front-desk']!);
-  assert.ok('workshop.appointment.view' in ROLE_GRANTS['workshop-supervisor']!);
   assert.ok(!('workshop.appointment.manage' in ROLE_GRANTS['workshop-supervisor']!));
+  assert.ok(!('workshop.appointment.view' in ROLE_GRANTS['workshop-supervisor']!));
   for (const r of ['technician', 'store-keeper', 'security']) assert.ok(!('workshop.appointment.view' in (ROLE_GRANTS[r] ?? {})), r);
 });
 

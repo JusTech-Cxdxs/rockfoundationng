@@ -1,4 +1,4 @@
-import { allows, guardAnyPage } from '@/lib/authz/server';
+import { allows, guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { listStockCounts } from '@/lib/actions/stock-counts';
 import { formatDateTimeCompact } from '@/lib/utils/format-date';
 import { LoadingLink } from '@/components/LoadingLink';
@@ -10,6 +10,7 @@ export const dynamic = 'force-dynamic';
 
 /** Stock counts: when the shelf was counted, by whom, and what the Owner decided about the differences. */
 export default async function StockCountsPage() {
+  await guardRoute('/inventory/stock-counts');
   await guardAnyPage(['store.stock.count', 'store.stock.approve'], '/inventory/stock-counts');
   const [counts, canCount] = await Promise.all([listStockCounts(), allows('store.stock.count')]);
   return (

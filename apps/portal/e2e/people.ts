@@ -23,6 +23,8 @@ export const PEOPLE: readonly Person[] = [
   { email: 'store@e2e.test', name: 'Store Keeper Test', role: 'store-keeper', dept: 'store' },
   { email: 'accounts@e2e.test', name: 'Accounts Test', role: 'accounts' },
   { email: 'security@e2e.test', name: 'Security Test', role: 'security' },
+  // The Administrator: staff records, customers and vehicles, broadcasts; no analytics, IT or settings.
+  { email: 'admin@e2e.test', name: 'Administrator Test', role: 'administrator', dept: 'workshop' },
   // Holds BOTH Workshop Supervisor and Owner: for the segregation-of-duties
   // checks (approves as supervisor, so may not also give the Owner's final approval).
   { email: 'supervisorowner@e2e.test', name: 'Supervisor Owner Test', role: 'workshop-supervisor', dept: 'mechanical', extraRoles: ['owner'] },

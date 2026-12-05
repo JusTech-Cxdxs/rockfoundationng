@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getAppointmentDay, listWaitingAppointments, upcomingCounts, type AppointmentRow } from '@/lib/actions/appointments';
 import { bookForCustomerForm, cancelAppointmentForm, confirmAppointmentForm, rescheduleAppointmentForm } from '@/lib/actions/appointment-form-handlers';
 import { addDays, BOOKABLE_JOB_TYPES, JOB_TYPE_WORDS } from '@ejo/utils/appointments';
@@ -22,6 +22,12 @@ const STATUS: Record<string, { label: string; cls: string }> = {
   NO_SHOW: { label: 'Did not come', cls: 'bg-[var(--ejo-error)]/10 text-[var(--ejo-error)]' },
 };
 const SOURCE: Record<string, string> = { WEBSITE: 'Booked on the website', PORTAL: 'Booked in the customer portal', STAFF: 'Booked by front desk' };
+/** `?show=` narrows the day's list to what one tile counts. (`status` is already taken by the flash notices.) */
+const SHOW: Record<string, { title: string; keep: (a: AppointmentRow) => boolean }> = {
+  booked: { title: 'booked (not cancelled)', keep: (a) => a.status !== 'CANCELLED' },
+  arrived: { title: 'arrived', keep: (a) => a.status === 'ARRIVED' },
+  no_show: { title: 'did not come', keep: (a) => a.status === 'NO_SHOW' },
+};
 const NOTICE: Record<string, string> = { confirmed: 'Booking confirmed. The customer has been told.', moved: 'Booking moved. The customer has been told.', cancelled: 'Booking cancelled. The customer has been told.' };
 
 function Booking({ a, returnTo, canManage }: { a: AppointmentRow; returnTo: string; canManage: boolean }) {
@@ -72,13 +78,17 @@ function Booking({ a, returnTo, canManage }: { a: AppointmentRow; returnTo: stri
 }
 
 /** Workshop bookings: the day's list by time, what is waiting to be confirmed, booking for a caller, and the next days at a glance. */
-export default async function AppointmentsPage({ searchParams }: { searchParams: Promise<{ day?: string; status?: string; error?: string }> }) {
+export default async function AppointmentsPage({ searchParams }: { searchParams: Promise<{ day?: string; status?: string; error?: string; show?: string }> }) {
+  await guardRoute('/workshop/bookings');
   await guardPage('workshop.appointment.view', '/workshop/bookings');
   const sp = await searchParams;
   const [d, waiting, week] = await Promise.all([getAppointmentDay(sp.day), listWaitingAppointments(), upcomingCounts(7)]);
   const returnTo = `/workshop/bookings?day=${d.day}`;
   const booked = sp.status?.startsWith('booked:') ? sp.status.slice(7) : null;
   const live = d.rows.filter((a) => a.status !== 'CANCELLED');
+  const show = sp.show && SHOW[sp.show] ? sp.show : null;
+  const rows = show ? d.rows.filter(SHOW[show]!.keep) : d.rows;
+  const dayHref = (s: string) => `/workshop/bookings?day=${d.day}&show=${s}#day-list`;
   return (
     <div className="w-full max-w-6xl p-4 sm:p-8">
       <PageHeader icon="calendar" title="Bookings" description="Customers book a day and a time on the website or by phone. Confirm each booking, and open the Job Card from it when the vehicle arrives." />
@@ -87,10 +97,10 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
       {sp.error ? <p role="alert" className="mb-4 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)]/30 bg-[var(--ejo-error)]/10 px-4 py-3 text-sm">{sp.error}</p> : null}
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatTile icon="calendar" label={d.day === week[0]?.day ? 'Booked today' : 'Booked this day'} value={live.length} />
-        <StatTile icon="alert" label="To confirm" value={d.waiting} tone={d.waiting ? 'warning' : 'neutral'} />
-        <StatTile icon="check" label="Arrived" value={d.rows.filter((a) => a.status === 'ARRIVED').length} />
-        <StatTile icon="clock" label="Did not come" value={d.rows.filter((a) => a.status === 'NO_SHOW').length} tone={d.rows.some((a) => a.status === 'NO_SHOW') ? 'error' : 'neutral'} />
+        <StatTile icon="calendar" label={d.day === week[0]?.day ? 'Booked today' : 'Booked this day'} value={live.length} href={dayHref('booked')} />
+        <StatTile icon="alert" label="To confirm" value={d.waiting} tone={d.waiting ? 'warning' : 'neutral'} href={`/workshop/bookings?day=${d.day}#to-confirm`} />
+        <StatTile icon="check" label="Arrived" value={d.rows.filter(SHOW.arrived!.keep).length} href={dayHref('arrived')} />
+        <StatTile icon="clock" label="Did not come" value={d.rows.filter(SHOW.no_show!.keep).length} tone={d.rows.some(SHOW.no_show!.keep) ? 'error' : 'neutral'} href={dayHref('no_show')} />
       </div>
 
       <nav aria-label="Days" className="mb-6 flex flex-wrap gap-2" data-testid="booking-days">
@@ -127,13 +137,14 @@ export default async function AppointmentsPage({ searchParams }: { searchParams:
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <SectionCard icon="calendar" title={d.when}>
-          {d.rows.length ? (
-            <ul className="space-y-3">{d.rows.map((a) => <Booking key={a.id} a={a} returnTo={returnTo} canManage={d.canManage} />)}</ul>
-          ) : <EmptyState icon="calendar" title="No bookings for this day" compact />}
+        <SectionCard id="day-list" icon="calendar" title={show ? `${d.when}: ${SHOW[show]!.title} (${rows.length})` : d.when}
+          actions={show ? <Link href={`/workshop/bookings?day=${d.day}#day-list`} className="text-sm font-medium text-[var(--ejo-primary)] hover:underline">Show all</Link> : undefined}>
+          {rows.length ? (
+            <ul className="space-y-3">{rows.map((a) => <Booking key={a.id} a={a} returnTo={returnTo} canManage={d.canManage} />)}</ul>
+          ) : <EmptyState icon="calendar" title={show ? 'No bookings like this for this day' : 'No bookings for this day'} compact />}
         </SectionCard>
         <div className="space-y-6">
-          <SectionCard icon="alert" title={`To confirm (${waiting.length})`}>
+          <SectionCard id="to-confirm" icon="alert" title={`To confirm (${waiting.length})`}>
             {waiting.length ? (
               <ul className="divide-y divide-[var(--ejo-border)]">
                 {waiting.map((a) => (

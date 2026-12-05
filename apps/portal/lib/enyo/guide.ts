@@ -13,6 +13,7 @@
  */
 import { decide, type PermissionKey, type Principal } from '../authz/catalogue';
 import { moduleIsOn } from '../modules';
+import { routeAllowed, ruleFor } from '../authz/routes';
 
 export type GuideEntry = {
   id: string;
@@ -178,7 +179,7 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'quickbooks-numbers', withoutModule: 'money', title: 'Put the QuickBooks estimate and invoice numbers on a Job Card', page: '/workshop/ready-to-invoice', needs: WORKSHOP, does: ['workshop.quickbooks_ref.manage'], who: 'Accounts (or the Owner)',
+    id: 'quickbooks-numbers', withoutModule: 'money', title: 'Put the QuickBooks estimate and invoice numbers on a Job Card', page: '/workshop/ready-to-invoice', needs: ['workshop.quickbooks_ref.manage'], does: ['workshop.quickbooks_ref.manage'], who: 'Accounts (or the Owner)',
     keywords: ['quickbooks', 'qb', 'estimate number', 'invoice number', 'memo', 'ready to invoice', 'invoice', 'estimate', 'accounts'],
     steps: [
       'Write the estimate in QuickBooks from the Job Card\'s "Parts needed" list, and type the Job Card number (for example JC-2026-000412) in its Memo field.',
@@ -406,7 +407,7 @@ export const GUIDE: GuideEntry[] = [
     steps: ['Go to Departments.', 'Add the department (for example Mechanical, Electrical, Spraying or Car wash) and place staff in it from their page under Staff.'],
   },
   {
-    id: 'business-analytics', module: 'money', title: 'Read business analytics (revenue, profit, cash)', page: '/analytics', needs: ['analytics.business.view'], who: 'The Owner / GMD',
+    id: 'business-analytics', module: 'money', title: 'Read business analytics (revenue, profit, cash)', page: '/analytics', needs: ['analytics.business.view', 'analytics.operations.view'], who: 'The Owner / GMD',
     keywords: ['analytics', 'sales', 'revenue', 'profit', 'takings', 'collections', 'business', 'report', 'outstanding'],
     steps: ['Go to Business Analytics and choose the period.', 'See revenue, gross profit, collections, work in progress, money owed and what to do now.'],
   },
@@ -612,8 +613,10 @@ export function guideScore(e: GuideEntry, q: string): number {
   return s;
 }
 
-/** Whether this person may open the entry's page (the same rule the page enforces). */
+/** Whether this person may open the entry's page: the very rule the page enforces (lib/authz/routes.ts). */
 export function canOpenGuide(e: GuideEntry, p: Principal): boolean {
+  const path = e.page.split(/[?#]/)[0]!;
+  if (ruleFor(path)) return routeAllowed(p, path);
   return e.needs.length === 0 || e.needs.some((k) => decide(p, k).allowed);
 }
 

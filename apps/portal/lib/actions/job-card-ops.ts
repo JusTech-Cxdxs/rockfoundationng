@@ -109,6 +109,43 @@ export async function listReadyToInvoice(): Promise<ReadyToInvoiceRow[]> {
   }));
 }
 
+export type PartsNeededRow = {
+  id: string; jobNumber: string; customer: string; vehicle: string; status: string; quickbooksEstimateNo: string | null;
+  inspection: { status: string } | null;
+  parts: { id: string; name: string; quantity: number; note: string | null; addedAt: Date }[];
+};
+
+/**
+ * The parts-needed lists, one per Job Card still in the workshop (Accounts
+ * and the Owner): what to put on the QuickBooks estimate and buy.
+ * Oldest first, within the person's reach. Names and quantities only.
+ */
+export async function listPartsNeeded(): Promise<PartsNeededRow[]> {
+  await authorize('workshop.quickbooks_ref.manage', undefined, 'workshop.listPartsNeeded');
+  const reach = await reachWhere('workshop.quickbooks_ref.manage');
+  const rows = await prisma.jobCard.findMany({
+    where: { ...reach, status: { notIn: [...PARTS_LOCKED] }, partsNeeded: { some: {} } },
+    orderBy: [{ createdAt: 'asc' }],
+    take: 300,
+    select: {
+      id: true, jobNumber: true, status: true, quickbooksEstimateNo: true, inspection: { select: { status: true } },
+      customer: { select: { fullName: true } },
+      vehicle: { select: { plateNumber: true, make: true, model: true, year: true } },
+      partsNeeded: { orderBy: { createdAt: 'asc' }, take: PART_NEED_LIMIT, select: { id: true, name: true, quantity: true, note: true, createdAt: true } },
+    },
+  });
+  return rows.map((r) => ({
+    id: r.id,
+    jobNumber: r.jobNumber,
+    customer: r.customer.fullName,
+    vehicle: [r.vehicle.plateNumber, [r.vehicle.year, r.vehicle.make, r.vehicle.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ') || 'Vehicle',
+    status: r.status,
+    quickbooksEstimateNo: r.quickbooksEstimateNo,
+    inspection: r.inspection ? { status: r.inspection.status } : null,
+    parts: r.partsNeeded.map((p) => ({ id: p.id, name: p.name, quantity: Number(p.quantity), note: p.note, addedAt: p.createdAt })),
+  }));
+}
+
 // ── Form handlers ──────────────────────────────────────────────────────────
 
 export async function setQuickbooksNumbersFormAction(formData: FormData): Promise<void> {

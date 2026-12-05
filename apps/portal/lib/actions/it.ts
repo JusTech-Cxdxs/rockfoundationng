@@ -8,6 +8,7 @@ import { KIND_LABEL, isErrorKind } from '@/lib/error-events-core';
 import { jobIsLate, jobStatuses } from '@/lib/job-runs';
 import { lagosYmd } from '@/lib/nigeria-calendar';
 import { getItPulse, type ItPulse } from './leadership';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * The IT control room (audit.view): everything IT looks after, for the whole
@@ -37,10 +38,10 @@ const ACTION_LABEL: Record<string, string> = {
 };
 
 export async function getItControlRoom(): Promise<ItControlRoom> {
-  await authorize('audit.view', undefined, 'getItControlRoom', 'The IT control room is for IT and administrators.');
+  await authorize('it.control_room.view', undefined, 'getItControlRoom', 'The IT control room is for the Owner / GMD.');
   const me = await getPrincipal();
-  // Organisation-wide IT only (a branch-level audit grant does not open it).
-  if (!me.isSuperAdmin && scopeFor(me, 'audit.view') !== 'ALL') await refuse('audit.view', 'getItControlRoom', 'The IT control room is for organisation-wide IT and administrators.');
+  // Organisation-wide only (a branch-level grant does not open it).
+  if (!me.isSuperAdmin && scopeFor(me, 'it.control_room.view') !== 'ALL') await refuse('it.control_room.view', 'getItControlRoom', 'The IT control room is for the Owner / GMD.');
   const [org, p, people, pulse] = await Promise.all([myOrganisationId(), getPrincipal(), lensPeopleWhere(), getItPulse()]);
   const o = org ?? '__none__';
   const now = Date.now();
@@ -110,8 +111,9 @@ export async function getItControlRoom(): Promise<ItControlRoom> {
     lensBranch: p.lensBranchId ? branchRows.find((b) => b.id === p.lensBranchId)?.name ?? null : null,
     signIns: { days: days.map((d) => ({ label: label(d), ok: okBy.get(d) ?? 0, failed: failBy.get(d) ?? 0 })), sessionsActive: sessions, lastSeen },
     // Each branch, then the people of the whole business who belong to none (the GMD, the Chairman, the Administrator).
-    branches: [...branchRows, ...(p.lensBranchId ? [] : [{ id: '', name: 'Head office (no branch)' }])].map((b) => {
-      const mine = staff.filter((u) => (u.branchId ?? '') === b.id);
+    // One workshop (EDITION.multiBranch off): one row, everyone on the staff, whatever branch their record names.
+    branches: (EDITION.multiBranch ? [...branchRows, ...(p.lensBranchId ? [] : [{ id: '', name: 'Head office (no branch)' }])] : [{ id: '*', name: 'All staff' }]).map((b) => {
+      const mine = b.id === '*' ? staff : staff.filter((u) => (u.branchId ?? '') === b.id);
       return { id: b.id || 'head-office', name: b.name, people: mine.length, active7d: mine.filter((u) => u.lastLoginAt && u.lastLoginAt >= d7).length, neverSignedIn: mine.filter((u) => !u.lastLoginAt).length };
     }).filter((b) => b.people > 0 || b.id !== 'head-office'),
     roles: roleRows.map((r) => ({ name: ROLE_LABELS[r.slug] ?? r.name, people: r._count.users })).sort((a, b) => b.people - a.people || a.name.localeCompare(b.name)),

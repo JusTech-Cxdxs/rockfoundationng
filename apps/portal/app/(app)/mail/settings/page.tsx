@@ -8,6 +8,7 @@ import { FormPendingOverlay } from '@/components/FormPendingOverlay';
 import { SubmitButton } from '@/components/SubmitButton';
 import { ConsentChoice } from '@/components/mail/ConsentChoice';
 import { formatLagos, relativeTime } from '@/lib/reminders-rules';
+import { guardRoute } from '@/lib/authz/server';
 
 export const metadata: Metadata = { title: 'Mail settings' };
 
@@ -20,6 +21,7 @@ const STATUS: Record<string, string> = {
 const SECURITY = { tls: 'SSL/TLS', starttls: 'STARTTLS', none: 'None (test server)' } as const;
 
 export default async function MailSettingsPage({ searchParams }: { searchParams: Promise<{ status?: string; error?: string }> }) {
+  await guardRoute('/mail/settings');
   const sp = await searchParams;
   const box = await getMyMailbox();
   const a = box.account;

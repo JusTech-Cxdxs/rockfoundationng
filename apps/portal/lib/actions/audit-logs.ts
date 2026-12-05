@@ -9,6 +9,8 @@ import { JOBS } from '@/lib/job-runs';
 import { securityActionLabel, securityActionDetail } from '@/lib/security-labels';
 import { recordUrl, describeApiEntry, areaOf, AREA_LABEL } from '@/lib/notification-rules';
 import { resolveRecords, resolveReferenceNumbers, REFERENCE_PATTERN } from '@/lib/record-resolver';
+import { EDITION } from '@ejo/utils/edition';
+import { AUDIT_EVENTS, auditEvent, rollingSince, rollingWindow } from '@/lib/audit-filters';
 
 /** The full audit trail — catalogue permission audit.view (Administrators;
  * Platform Administrator always; plus any grant added on the Roles page). */
@@ -27,13 +29,17 @@ const words = (model: string) => model.replace(/([a-z])([A-Z])/g, '$1 $2').repla
 
 /** One page (50) of the audit trail, newest first, cursor-paged so it stays
  * fast however large the trail grows. Append-only: nothing here changes it. */
-export async function getAuditLogPage(f: { kind?: string; q?: string; userId?: string; from?: string; to?: string; cursor?: string }) {
+export async function getAuditLogPage(f: { kind?: string; q?: string; userId?: string; from?: string; to?: string; cursor?: string; event?: string; within?: string }) {
   if (!(await canSeeAuditLogs())) throw new Error('The audit trail is for the Platform Administrator and Administrators.');
   const kind = (['business', 'data', 'api', 'system'].includes(f.kind ?? '') ? f.kind : 'all') as AuditKind;
   const q = f.q?.trim();
+  // ?event= and ?within= come from the IT figures (lib/audit-filters), which count with the same values.
+  const event = auditEvent(f.event);
+  const within = rollingWindow(f.within);
   const createdAt: { gte?: Date; lt?: Date } = {};
   if (f.from && /^\d{4}-\d{2}-\d{2}$/.test(f.from)) createdAt.gte = new Date(`${f.from}T00:00:00+01:00`);
   if (f.to && /^\d{4}-\d{2}-\d{2}$/.test(f.to)) createdAt.lt = new Date(new Date(`${f.to}T00:00:00+01:00`).getTime() + 86400000);
+  if (within) { const since = rollingSince(within); if (!createdAt.gte || createdAt.gte < since) createdAt.gte = since; }
   // A reference number (JC-2026-000013, VX-…, GRN-…) finds that record's
   // whole history: resolve the number to the record, then search its id.
   let refId: string | null = null;
@@ -62,6 +68,7 @@ export async function getAuditLogPage(f: { kind?: string; q?: string; userId?: s
         // Personal screen state (read markers, mute) is not business history.
         { entityType: { notIn: ['db:NotificationRead', 'db:NotificationPreference', 'db:CustomerNotificationRead'] } },
         integrityFence,
+        event ? { action: AUDIT_EVENTS[event].action } : {},
       ],
       ...(f.userId ? { userId: f.userId } : await lensPeopleWhere()),
       ...(createdAt.gte || createdAt.lt ? { createdAt } : {}),
@@ -107,7 +114,7 @@ export async function getAuditLogPage(f: { kind?: string; q?: string; userId?: s
     }
     if (r.action === 'system.job_run') {
       const job = JOBS.find((j) => j.key === r.entityId);
-      const LABEL: Record<string, string> = { remindersSent: 'reminders', broadcastEmailsSent: 'broadcast emails', digestsSent: 'digests', branchesWithOpenAlerts: 'branches with open alerts', emailsSent: 'emails sent', emailsFailed: 'emails failed', rolesChanged: 'roles changed', errorReferencesRemoved: 'old error references removed' };
+      const LABEL: Record<string, string> = { remindersSent: 'reminders', broadcastEmailsSent: 'broadcast emails', digestsSent: 'digests', branchesWithOpenAlerts: EDITION.multiBranch ? 'branches with open alerts' : 'price alert groups', emailsSent: 'emails sent', emailsFailed: 'emails failed', rolesChanged: 'roles changed', errorReferencesRemoved: 'old error references removed' };
       return { id: r.id, at: r.createdAt, who: 'Scheduler', kind: 'System job', title: `Scheduled job ran — ${job?.name ?? r.entityId ?? 'job'}`, detail: Object.entries(meta).map(([k, v]) => `${String(v)} ${LABEL[k] ?? k}`).join(' · ') || null, area: 'System', records: [{ label: 'Scheduled jobs', url: '/settings' }], changes: [], ip: null };
     }
     return { id: r.id, at: r.createdAt, who, kind: 'Business', title: securityActionLabel(r.action), detail: securityActionDetail(r.action, meta), area: AREA_LABEL[areaOf(r.entityType)] ?? 'System', records: rec(r.entityType, r.entityId), changes: [], ip: r.ipAddress };
@@ -154,7 +161,7 @@ export async function getAuditLogPage(f: { kind?: string; q?: string; userId?: s
   for (const r of out) r.changes = (r.changes as Raw[]).map((c) => ({ field: c.field.replace(/ id$/i, ''), before: c.key ? readable(c.rawBefore, c.key) : c.before, after: c.key ? readable(c.rawAfter, c.key) : c.after }));
   for (const r of out) if (r.detail?.startsWith('Changed: ')) r.detail = r.detail.replace(/ id(,|$)/g, '$1');
   const refLinks = await resolveReferenceNumbers(out.flatMap((r) => [r.title, r.detail]));
-  return { kind, rows: out, refLinks, nextCursor: rows.length > PAGE ? page[page.length - 1]!.id : null };
+  return { kind, event, within, rows: out, refLinks, nextCursor: rows.length > PAGE ? page[page.length - 1]!.id : null };
 }
 
 export async function listAuditUsers() {

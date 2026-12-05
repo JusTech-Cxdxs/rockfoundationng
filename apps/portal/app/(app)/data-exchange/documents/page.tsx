@@ -1,4 +1,4 @@
-import { guardModule, guardPage } from '@/lib/authz/server';
+import { guardModule, guardPage, guardRoute } from '@/lib/authz/server';
 import { getDocumentBranches } from '@/lib/actions/documents';
 import { EmptyState, PageHeader, SectionCard } from '@/components/ui';
 import { DocumentsForm } from '@/components/data-exchange/DocumentsForm';
@@ -7,6 +7,7 @@ export const dynamic = 'force-dynamic';
 
 /** A4c2 — customer documents in bulk: estimates sent and inspection reports, as zips of PDFs, for a workshop and a period. */
 export default async function DocumentsPage() {
+  await guardRoute('/data-exchange/documents');
   await guardModule('money', '/data-exchange/documents');
   await guardPage('dataexchange.export.sensitive', '/data-exchange/documents');
   const { branches, today } = await getDocumentBranches();

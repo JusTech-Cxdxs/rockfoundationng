@@ -1,4 +1,4 @@
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { listCountableParts } from '@/lib/actions/stock-counts';
 import { StockCountForm } from '@/components/StockCountForm';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic';
 
 /** The count sheet for the Store Keeper (or Front Desk while that role is off). */
 export default async function NewStockCountPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  await guardRoute('/inventory/stock-counts/new');
   await guardAnyPage(['store.stock.count'], '/inventory/stock-counts/new');
   const { error } = await searchParams;
   const parts = await listCountableParts();

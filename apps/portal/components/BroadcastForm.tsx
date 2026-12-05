@@ -6,19 +6,21 @@ import { FormPendingOverlay } from '@/components/FormPendingOverlay';
 import { BROADCAST_CATEGORY, DURATIONS, isCustomerAudience } from '@/lib/notification-rules';
 import { CustomerMultiPicker } from '@/components/crm/CustomerMultiPicker';
 import { RefineTextButton } from '@/components/enyo/RefineTextButton';
+import { EDITION } from '@ejo/utils/edition';
 
 const input = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2.5 text-sm text-[var(--ejo-text)]';
 const label = 'mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]';
 
 type Options = { branches: { id: string; name: string }[]; departments: { id: string; name: string }[]; roles: { slug: string; name: string }[] };
 
-/** Create a broadcast — step by step, nothing pre-filled, with a live preview. */
-export function BroadcastForm({ options, action, initialAudience, initialCustomers }: { options: Options; action: (f: FormData) => Promise<void>; initialAudience?: string; initialCustomers?: { id: string; fullName: string }[] }) {
-  const [category, setCategory] = useState('');
+/** Create a broadcast — step by step, with a live preview. "Message all staff"
+ * (or a department) starts as an announcement, sent now and by email. */
+export function BroadcastForm({ options, action, initialAudience, initialCustomers, staffMessage = false }: { options: Options; action: (f: FormData) => Promise<void>; initialAudience?: string; initialCustomers?: { id: string; fullName: string }[]; staffMessage?: boolean }) {
+  const [category, setCategory] = useState(staffMessage ? 'ANNOUNCEMENT' : '');
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [audience, setAudience] = useState(initialAudience ?? '');
-  const [when, setWhen] = useState('');
+  const [when, setWhen] = useState(staffMessage ? 'NOW' : '');
   const meta = category ? BROADCAST_CATEGORY[category] : null;
   const choices = audience === 'BRANCH' ? options.branches.map((b) => ({ v: b.id, l: b.name })) : audience === 'DEPARTMENT' ? options.departments.map((d) => ({ v: d.id, l: d.name })) : audience === 'ROLE' ? options.roles.map((r) => ({ v: r.slug, l: r.name })) : [];
   return (
@@ -46,7 +48,8 @@ export function BroadcastForm({ options, action, initialAudience, initialCustome
               <select id="broadcast-form-audience" name="audience" required value={audience} onChange={(e) => setAudience(e.target.value)} className={input}>
                 <option value="" disabled>Choose…</option>
                 <option value="ALL">Everyone in the organisation</option>
-                <option value="BRANCH">Particular branches</option>
+                {/* One workshop (EDITION.multiBranch off): no branch audience (one already chosen stays readable). */}
+                {EDITION.multiBranch || initialAudience === 'BRANCH' ? <option value="BRANCH">Particular branches</option> : null}
                 <option value="DEPARTMENT">Particular departments</option>
                 <option value="ROLE">Particular roles</option>
                 <optgroup label="Customers (their portal dashboard)">
@@ -83,9 +86,9 @@ export function BroadcastForm({ options, action, initialAudience, initialCustome
               </div>
               <div>
                 <label htmlFor="broadcast-form-sendEmail" className={label}>Email it too?</label>
-                <select id="broadcast-form-sendEmail" name="sendEmail" required defaultValue="" className={input}>
+                <select id="broadcast-form-sendEmail" name="sendEmail" required defaultValue={staffMessage ? 'yes' : ''} className={input}>
                   <option value="" disabled>Choose…</option>
-                  <option value="yes">{isCustomerAudience(audience) ? 'Yes — email the customers who chose email updates' : 'Yes — email everyone it is for'}</option>
+                  <option value="yes">{isCustomerAudience(audience) ? 'Yes — email the customers who chose email updates' : 'Yes — email everyone it is for who has a login'}</option>
                   <option value="no">No — dashboard and notifications only</option>
                 </select>
               </div>

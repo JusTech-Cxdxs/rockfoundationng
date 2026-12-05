@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { financeOn } from '@/lib/modules';
 import { BackLink, PageHeader, SectionCard } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -21,6 +21,7 @@ const SAVED: Record<string, string> = { approval: 'Estimate approval saved.', wa
  * workshop's work per job type.
  */
 export default async function MoneySettingsPage({ searchParams }: { searchParams: Promise<{ status?: string; error?: string }> }) {
+  await guardRoute('/settings/money');
   await guardPage('admin.organisation.manage', '/settings/money');
   const sp = await searchParams;
   const s = await getMoneySettings();

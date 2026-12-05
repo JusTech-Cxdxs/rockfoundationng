@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { who } from './people';
 import { as, open, expectNoUrlError, latestMail, waitOutcome } from './helpers';
 import { freshVehicle } from './db';
-import { addLine, assignTechnician, card, jcForm, jobNumber, openJobCard, submitEstimate, supervisorApprovesEstimate } from './workflows';
+import { addLine, assignTechnician, card, jcForm, jobNumber, openJobCard, statusPanel, submitEstimate, supervisorApprovesEstimate } from './workflows';
 import { FINANCE_ON, FINANCE_OFF } from './edition';
 
 /**
@@ -29,13 +29,15 @@ test('a supervisor rejects the Job Card; the front desk routes it to another sup
     await page.getByRole('option', { name: /Ada Customer/ }).first().click();
     const vehicle = form.locator('select[name="vehicleId"]');
     await vehicle.selectOption((await vehicle.locator('option', { hasText: S.plate }).first().getAttribute('value'))!);
-    await form.locator('select[name="supervisorId"]').selectOption({ label: who('workshop-supervisor').name });
+    if (FINANCE_ON) await form.locator('select[name="supervisorId"]').selectOption({ label: who('workshop-supervisor').name });
     await form.locator('input[name="complaints"]').first().fill('Duplicate attempt');
     await form.getByRole('button', { name: 'Open Job Card' }).click();
     await page.waitForURL(/\/workshop\/job-cards\?error=/);
     await expect(page.getByText(/already has an open Job Card/)).toBeVisible();
   });
 
+  // Operations-only edition: no approval step (and nothing for a technician to accept): see operations-only.spec.ts.
+  if (!FINANCE_ON) return;
   await as(page, 'workshop-supervisor');
   await open(page, S.url);
   const review = page.locator('#review-approval');
@@ -60,6 +62,7 @@ test('a supervisor rejects the Job Card; the front desk routes it to another sup
 });
 
 test('a technician turns the assignment down; it is reassigned and accepted', async ({ page }) => {
+  test.skip(!FINANCE_ON, 'No assignment to accept or turn down in the operations-only edition (the desk writes the technician on the Job Card)');
   await as(page, 'workshop-supervisor');
   await open(page, S.url);
   await assignTechnician(page);
@@ -141,7 +144,7 @@ test('a cancellation request can be declined; the Job Card carries on', async ({
   await box.getByRole('button', { name: 'Decline' }).click();
   await expect(card(page, 'Cancellation history')).toContainText('Declined');
   await expect(card(page, 'Cancellation history')).toContainText('Customer confirmed by phone — go ahead');
-  await expect(page.locator('#status-panel')).not.toContainText('Cancelled');
+  await expect(statusPanel(page)).not.toContainText('Cancelled');
 
   // The front desk can ask again later (the declined request is history).
   await as(page, 'front-desk');

@@ -42,7 +42,7 @@ test('every money and stock permission is refused while off, the Owner included'
 });
 
 test('the role descriptions on the Roles and Permissions pages speak of QuickBooks, not of money in EJO', () => {
-  assert.match(ROLE_DESCRIPTIONS.accounts!, /QuickBooks numbers/);
+  assert.match(ROLE_DESCRIPTIONS.accounts!, /QuickBooks estimate and invoice numbers/);
   assert.match(ROLE_DESCRIPTIONS.accounts!, /Ready to invoice/);
   for (const [role, text] of Object.entries(ROLE_DESCRIPTIONS)) {
     assert.doesNotMatch(text, /records payments|payments and receipts|cost prices|statements and ageing|counter sales/i, role);

@@ -8,6 +8,7 @@ import { after } from 'next/server';
 import { AREA_BRANCH_TYPES } from '@/lib/branch-types';
 import { prisma, currentAuditActor, type Prisma } from '@ejo/database';
 import { announceChange } from '@/lib/realtime-ping';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * Server-only Workshop core: the audit writer and the organisation, branch,
@@ -176,7 +177,9 @@ async function getWorkshopBranchIdUncached(): Promise<string> {
   const department = await departmentBranchShared('workshop', me.branchId, me.organisationId);
   if (!department) {
     throw new WorkshopActionError(
-      'No branch has a Workshop department yet — run the seed script, or create one under Branches.',
+      EDITION.multiBranch
+        ? 'No branch has a Workshop department yet — run the seed script, or create one under Branches.'
+        : 'The workshop is not set up yet — run the seed script, or add the Workshop department under Departments.',
     );
   }
   return department.branchId;

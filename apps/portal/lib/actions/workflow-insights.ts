@@ -15,11 +15,13 @@ import { moduleIsOn } from '@/lib/modules';
 export type WorkflowInsights = { days: number; steps: StepPicture[]; total: number };
 
 export async function getWorkflowInsights(input: { days?: number } = {}): Promise<WorkflowInsights> {
-  await authorize('analytics.business.view', undefined, 'getWorkflowInsights');
+  // No amounts here: in the operations-only edition Workshop Analytics opens it.
+  const key = moduleIsOn('money') ? 'analytics.business.view' as const : 'analytics.operations.view' as const;
+  await authorize(key, undefined, 'getWorkflowInsights');
   const organisationId = await myOrganisationId();
   const days = [30, 90, 180, 365].includes(Number(input.days)) ? Number(input.days) : 90;
   if (!organisationId) return { days, steps: [], total: 0 };
-  const reach = await reachWhere('analytics.business.view');
+  const reach = await reachWhere(key);
   const branchIds = reach.branchId === undefined ? null : typeof reach.branchId === 'string' ? [reach.branchId] : reach.branchId.in;
   // Parts-request steps only while the Store is on (lib/modules.ts).
   const off = (step: string) => step.startsWith('prs_') && !moduleIsOn('inventory');

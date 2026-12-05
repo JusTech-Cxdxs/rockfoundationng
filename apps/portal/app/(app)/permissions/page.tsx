@@ -1,16 +1,18 @@
 import { PERMISSIONS, ROLE_GRANTS, ROLE_LABELS, PLATFORM_ONLY, scopeFor, type PermissionKey } from '@/lib/authz/catalogue';
-import { getPrincipal, guardPage } from '@/lib/authz/server';
+import { getPrincipal, guardPage, guardRoute } from '@/lib/authz/server';
 import { PermissionsMatrix, type MatrixRow } from '@/components/PermissionsMatrix';
 import { PageHeader } from '@/components/ui';
 import { pluralize } from '@/lib/utils/pluralize';
 import { moduleIsOn } from '@/lib/modules';
 import { permissionShown, roleShown } from '@/lib/edition';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * The Authorization Catalogue — generated from the same code the server
  * enforces, so it can never disagree with what actually happens.
  */
 export default async function PermissionsPage() {
+  await guardRoute('/permissions');
   await guardPage('admin.roles.manage', '/permissions');
   const me = await getPrincipal();
   // The roles and permissions in use (a switched-off module's are left out; lib/edition.ts).
@@ -29,7 +31,7 @@ export default async function PermissionsPage() {
         title="Permissions"
         description={<>Who can do what, and on which records. Each department sees only what its work needs: Front Desk opens jobs, supervisors and
         technicians do the work, the Owner approves and closes, Accounts handles money{moduleIsOn('inventory') ? ', the Store handles stock' : ''} and Security runs the gate. The server
-        checks every rule on every page, action, list and search. Someone with several roles gets what those roles allow together. Headquarters can add a
+        checks every rule on every page, action, list and search. Someone with several roles gets what those roles allow together. {EDITION.multiBranch ? 'Headquarters' : 'The Owner'} can add a
         permission to a role on the Roles page.</>}
       />
       <PermissionsMatrix roles={slugs.map((s) => ROLE_LABELS[s] ?? s)} rows={rows} />

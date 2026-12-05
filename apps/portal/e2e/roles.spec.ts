@@ -10,7 +10,8 @@ import { FINANCE_ON, STORE_ON, STORE_OFF } from './edition';
  */
 const CASES: { role: string; sees: string[]; hidden: string[]; refused: string[] }[] = [
   { role: 'owner', sees: ['Dashboard', 'Workshop', 'Customers', 'Parts store', 'Gate', 'Business Analytics', 'Staff', 'Roles', 'Permissions', 'Business details', 'Departments', 'Settings', 'Audit Logs', 'Recycle bin'], hidden: [], refused: [] },
-  { role: 'front-desk', sees: ['Dashboard', 'Workshop', 'Customers', 'Parts store'], hidden: ['Staff', 'Roles', 'Settings', 'Business Analytics', 'Gate'], refused: ['/users', '/permissions', '/analytics', '/security', '/settings'] },
+  { role: 'administrator', sees: ['Dashboard', 'Workshop', 'Customers', 'Staff', 'Recycle bin'], hidden: ['Roles', 'Permissions', 'Settings', 'Audit Logs', 'Gate'], refused: ['/settings', '/it', '/analytics', '/roles', '/audit-logs'] },
+  { role: 'front-desk', sees: ['Dashboard', 'Workshop', 'Customers', 'Parts store'], hidden: ['Staff', 'Roles', 'Settings', 'Business Analytics', 'Gate'], refused: ['/users', '/permissions', '/analytics', '/security', '/settings', '/it'] },
   { role: 'workshop-supervisor', sees: ['Workshop', 'Customers', 'Parts store'], hidden: ['Staff', 'Roles', 'Gate', 'Business Analytics'], refused: ['/users', '/security', '/analytics'] },
   { role: 'technician', sees: ['Dashboard', 'Workshop', 'Parts store'], hidden: ['Customers', 'Staff', 'Roles', 'Business Analytics', 'Settings', 'Gate'], refused: ['/users', '/roles', '/analytics', '/settings', '/crm'] },
   { role: 'store-keeper', sees: ['Parts store', 'Workshop'], hidden: ['Customers', 'Staff', 'Roles', 'Gate'], refused: ['/users', '/crm', '/security'] },
@@ -24,7 +25,10 @@ for (const c of CASES) {
   c.sees = c.sees.filter((x) => !OFF_LINKS.includes(x));
   c.hidden = [...new Set([...c.hidden, ...OFF_LINKS])];
   // Operations-only Accounts: the Job Cards and Ready to invoice, not the customers.
-  if (!FINANCE_ON && c.role === 'accounts') { c.sees = c.sees.filter((x) => x !== 'Customers'); c.hidden.push('Customers'); }
+  // Operations-only Accounts and Supervisor: the Job Cards (their own work), not the customers.
+  if (!FINANCE_ON && (c.role === 'accounts' || c.role === 'workshop-supervisor')) { c.sees = c.sees.filter((x) => x !== 'Customers'); c.hidden.push('Customers'); }
+  // Operations-only Accounts: Ready to invoice and Parts needed (and the Job Cards they open from there), nothing else.
+  if (!FINANCE_ON && c.role === 'accounts') { c.sees = ['Ready to invoice', 'Parts needed']; c.hidden.push('Workshop'); }
 }
 
 const nav = (page: Page) => page.getByRole('navigation', { name: 'Main' });
@@ -52,9 +56,12 @@ test('only the Owner sees cost prices: the Store Keeper is refused the pricing p
   await expect(page).not.toHaveURL(/\/access-denied/);
 });
 
-test('the Master Administrator signs in and sees the platform', async ({ page }) => {
+test('the platform account (JusTech) signs in and sees the IT control room and settings only', async ({ page }) => {
   await signIn(page, MASTER.email, MASTER.password);
-  await expect(nav(page).getByRole('link', { name: 'Staff', exact: true })).toBeVisible();
+  await expect(nav(page).getByRole('link', { name: 'IT control room', exact: true })).toBeVisible();
+  for (const h of ['Staff', 'Workshop', 'Customers', 'Recycle bin']) await expect(nav(page).getByRole('link', { name: h, exact: true }), h).toHaveCount(0);
+  await page.goto('/users');
+  await expect(page).toHaveURL(/access-denied/);
 });
 
 test.describe('optional roles', () => {

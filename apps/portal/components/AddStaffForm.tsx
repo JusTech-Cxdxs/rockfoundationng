@@ -33,47 +33,51 @@ function Step({ n, icon, title, hint, children }: { n: number; icon: IconName; t
 }
 
 /**
- * Add a staff member, in three steps: who they are, where they work, what
- * they may do. Every choice is picked from a list (typed to search, never
+ * Add a staff member: who they are, where they work, what they do, and —
+ * only if they need one — a login. Every staff member has a staff record
+ * (name, role, department, phone, employee ID) with or without a login. Every choice is picked from a list (typed to search, never
  * pre-filled); the department list follows the branch; the role shows what it
  * allows before you give it. If something is wrong, what was typed stays and
  * the reason shows above the button.
  */
-export function AddStaffForm({ branches, departments, roles, branchLocked, lockedBranchName }: { branches: FilterOption[]; departments: DepartmentOption[]; roles: RoleOption[]; branchLocked: string | null; lockedBranchName?: string }) {
+export function AddStaffForm({ branches, departments, roles, branchLocked, lockedBranchName, oneWorkshop = false }: { branches: FilterOption[]; departments: DepartmentOption[]; roles: RoleOption[]; branchLocked: string | null; lockedBranchName?: string; /** One workshop (EDITION.multiBranch off): no branch field; the server places them in the one branch. */ oneWorkshop?: boolean }) {
   const [state, action] = useActionState<AddStaffState, FormData>(addStaffMemberAction, { error: null, values: {} });
-  const [branchId, setBranchId] = useState<string>(branchLocked ?? state.values.branchId ?? '');
+  // One workshop: the one branch is used without asking.
+  const oneBranch = oneWorkshop ? (branchLocked ?? branches[0]?.value ?? null) : null;
+  const [branchId, setBranchId] = useState<string>(branchLocked ?? oneBranch ?? state.values.branchId ?? '');
   const [roleId, setRoleId] = useState<string>(state.values.roleId ?? '');
+  // A login is optional and separate: without one the person is on the staff list (and can be named on job cards) but never signs in.
+  const [giveLogin, setGiveLogin] = useState<boolean>(state.values.giveLogin === 'yes');
   const deptOptions = useMemo(() => departments.filter((d) => d.branchId === branchId).map(({ value, label }) => ({ value, label })), [departments, branchId]);
   const role = roles.find((r) => r.value === roleId);
 
   return (
     <form action={action} autoComplete="off" className="space-y-5">
-      <Step n={1} icon="user" title="Who they are" hint="Their name as it should appear on records, and the work email they sign in with.">
+      <Step n={1} icon="user" title="Who they are" hint="Their name as it should appear on job cards and records. The employee ID is issued for you.">
         <div><label className={labelCls} htmlFor="fullName">Full name{req}</label><input id="fullName" name="fullName" required minLength={2} maxLength={120} autoComplete="off" placeholder="First and last name" defaultValue={state.values.fullName ?? ''} key={`n-${state.values.fullName ?? ''}`} className={field} /></div>
-        <div><label className={labelCls} htmlFor="email">Work email{req}</label><input id="email" name="email" type="email" required maxLength={200} autoComplete="off" placeholder="name@company.com" defaultValue={state.values.email ?? ''} key={`e-${state.values.email ?? ''}`} className={field} /><p className={hintCls}>The welcome email and every access change go here.</p></div>
-        <div><label className={labelCls} htmlFor="companyEmail">Company email</label><input id="companyEmail" name="companyEmail" type="email" maxLength={254} autoComplete="off" placeholder="Optional" defaultValue={state.values.companyEmail ?? ''} key={`c-${state.values.companyEmail ?? ''}`} className={field} /><p className={hintCls}>Their company mailbox, if it is not the one above. Shown on Staff; they still sign in with the work email.</p></div>
         <div><label className={labelCls} htmlFor="phone">Phone</label><input id="phone" name="phone" type="tel" maxLength={40} autoComplete="off" placeholder="Optional" defaultValue={state.values.phone ?? ''} key={`p-${state.values.phone ?? ''}`} className={field} /></div>
+        <div><label className={labelCls} htmlFor="companyEmail">Company email</label><input id="companyEmail" name="companyEmail" type="email" maxLength={254} autoComplete="off" placeholder="Optional" defaultValue={state.values.companyEmail ?? ''} key={`c-${state.values.companyEmail ?? ''}`} className={field} /><p className={hintCls}>Their company mailbox, shown on Staff. It is not a login.</p></div>
       </Step>
 
-      <Step n={2} icon="branch" title="Where they work" hint="The branch decides which records they see; the department groups the workshop team.">
-        <div>
+      <Step n={2} icon={oneWorkshop ? 'users' : 'branch'} title="Where they work" hint={oneWorkshop ? 'The department groups the team.' : 'The branch decides which records they see; the department groups the workshop team.'}>
+        {oneWorkshop ? (oneBranch ? <input type="hidden" name="branchId" value={oneBranch} /> : null) : <div>
           <span className={labelCls}>Branch{req}</span>
           {branchLocked ? (
             <><input type="hidden" name="branchId" value={branchLocked} /><p className={`${field} flex items-center bg-[var(--ejo-bg)]`}>{lockedBranchName ?? 'Your branch'}</p><p className={hintCls}>You add people to your own branch.</p></>
           ) : (
             <FilterSelect key={`b-${state.values.branchId ?? ''}`} name="branchId" required ariaLabel="Branch" placeholder="Type to find a branch…" className="w-full" large options={branches} defaultValue={state.values.branchId} onChange={setBranchId} />
           )}
-        </div>
+        </div>}
         <div>
-          <span className={labelCls}>Department</span>
-          <FilterSelect key={`d-${branchId}-${state.values.departmentId ?? ''}`} name="departmentId" ariaLabel="Department" placeholder={branchId ? (deptOptions.length ? 'Type to find a department…' : 'This branch has no departments yet') : 'Choose the branch first'} className="w-full" large options={deptOptions} defaultValue={deptOptions.some((d) => d.value === state.values.departmentId) ? state.values.departmentId : undefined} />
-          <p className={hintCls}>Only the departments of the chosen branch.</p>
+          <span className={labelCls}>Department{deptOptions.length ? req : null}</span>
+          <FilterSelect key={`d-${branchId}-${state.values.departmentId ?? ''}`} name="departmentId" required={deptOptions.length > 0} ariaLabel="Department" placeholder={branchId ? (deptOptions.length ? 'Type to find a department…' : oneWorkshop ? 'No departments yet' : 'This branch has no departments yet') : oneWorkshop ? 'No departments yet' : 'Choose the branch first'} className="w-full" large options={deptOptions} defaultValue={deptOptions.some((d) => d.value === state.values.departmentId) ? state.values.departmentId : undefined} />
+          <p className={hintCls}>Each person is in one department, e.g. Workshop, Front Office or Accounts.</p>
         </div>
       </Step>
 
-      <Step n={3} icon="key" title="What they may do" hint="Start with one role; give more later from their card.">
+      <Step n={3} icon="badge" title="What they do" hint="Their role. With a login, it also decides what they see; give more roles later from their page.">
         <div>
-          <span className={labelCls}>First role</span>
+          <span className={labelCls}>Role</span>
           <FilterSelect key={`r-${state.values.roleId ?? ''}`} name="roleId" ariaLabel="First role" placeholder="Type to find a role…" className="w-full" large options={roles.map(({ value, label }) => ({ value, label }))} defaultValue={state.values.roleId} onChange={setRoleId} />
         </div>
         <div className="rounded-[var(--ejo-radius-md)] border border-dashed border-[var(--ejo-border)] bg-[var(--ejo-bg)] p-3 text-sm" aria-live="polite">
@@ -83,15 +87,28 @@ export function AddStaffForm({ branches, departments, roles, branchLocked, locke
         </div>
       </Step>
 
+      <Step n={4} icon="key" title="Login (optional)" hint="Only for people who will use EJO themselves. You can give a login later from their page.">
+        <div className="sm:col-span-2">
+          <label className="flex min-h-11 items-center gap-3 text-sm font-medium text-[var(--ejo-text)]">
+            <input type="checkbox" name="giveLogin" value="yes" checked={giveLogin} onChange={(e) => setGiveLogin(e.target.checked)} className="h-5 w-5 shrink-0" />
+            Give this person a login
+          </label>
+          <p className={hintCls}>{giveLogin ? 'They get a welcome email with a link to set their own password, and can be emailed notices.' : 'Without a login they are on the staff list and can be named on job cards, but they cannot sign in and are not emailed.'}</p>
+        </div>
+        {giveLogin ? (
+          <div className="sm:col-span-2"><label className={labelCls} htmlFor="email">Work email{req}</label><input id="email" name="email" type="email" required maxLength={200} autoComplete="off" placeholder="name@company.com" defaultValue={state.values.email ?? ''} key={`e-${state.values.email ?? ''}`} className={field} /><p className={hintCls}>They sign in with it; the welcome email and every access change go here.</p></div>
+        ) : null}
+      </Step>
+
       {state.error ? (
         <p role="alert" className="rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)]/40 bg-[var(--ejo-error)]/[0.07] px-4 py-3 text-sm text-[var(--ejo-text)]"><span className="font-semibold text-[var(--ejo-error)]">Not added: </span>{state.error}</p>
       ) : null}
 
       <div className="flex flex-col-reverse gap-3 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
-        <p className="flex items-center gap-2 text-xs text-[var(--ejo-text-muted)]"><Icon name="lock" size={14} />No password is ever emailed or seen by you — they set their own from the link.</p>
+        <p className="flex items-center gap-2 text-xs text-[var(--ejo-text-muted)]"><Icon name="lock" size={14} />{giveLogin ? 'No password is ever emailed or seen by you — they set their own from the link.' : 'A staff record only: no login, no email.'}</p>
         <div className="flex flex-wrap gap-2">
           <Link href="/users" className="inline-flex min-h-11 items-center rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-4 text-sm font-medium text-[var(--ejo-text)] hover:bg-[var(--ejo-bg)]">Cancel</Link>
-          <SubmitButton label="Add and send the welcome email" pendingLabel="Adding…" className="min-h-11 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-5 text-sm font-semibold text-white" />
+          <SubmitButton label={giveLogin ? 'Add and send the welcome email' : 'Add to the staff list'} pendingLabel="Adding…" className="min-h-11 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-5 text-sm font-semibold text-white" />
         </div>
       </div>
     </form>

@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { ensureEmployeeIds, listUsersForAdmin, staffPlacementOptions } from '@/lib/actions/users-admin';
 import { assignRoleFormAction, removeRoleFormAction, setStaffActiveFormAction, signOutEverywhereFormAction, resendWelcomeFormAction, assignMissingEmployeeIdsFormAction, deleteStaffFormAction } from '@/lib/actions/users-admin-form-handlers';
 import { LiveSearchInput } from '@/components/LiveSearchInput';
@@ -9,6 +9,8 @@ import { Avatar } from '@/components/Avatar';
 import { redirect } from 'next/navigation';
 import { PageTitle } from '@/components/ui';
 import { ExportAction } from '@/components/ExportAction';
+import { deleteConfirmValue, hasLogin, NO_LOGIN_LABEL } from '@/lib/staff-rules';
+import { EDITION } from '@ejo/utils/edition';
 
 const chip = 'inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium';
 const field = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]';
@@ -30,16 +32,18 @@ function NoticeBox({ n }: { n: Notice }) {
   );
 }
 
-function Stat({ label, value, tone }: { label: string; value: number; tone?: string }) {
+/** A count that opens the list it counts (the same filter). */
+function Stat({ label, value, tone, href }: { label: string; value: number; tone?: string; href: string }) {
   return (
-    <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] px-4 py-3">
+    <Link href={href} className="ejo-lift block rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] px-4 py-3 hover:border-[var(--ejo-primary)]/40" data-testid="staff-count">
       <p className="text-2xl font-bold" style={{ color: tone ?? 'var(--ejo-text)' }}>{value}</p>
       <p className="text-[11px] font-medium uppercase tracking-wide text-[var(--ejo-text-muted)]">{label}</p>
-    </div>
+    </Link>
   );
 }
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ q?: string; error?: string; status?: string; id?: string; show?: string; branch?: string; role?: string; add?: string }> }) {
+  await guardRoute('/users');
   await guardPage('admin.users.manage', '/users');
   const sp = await searchParams;
   // Adding a person has its own page (old links still work).
@@ -49,7 +53,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const id = sp.id && /^[A-Z0-9-]{3,24}$/.test(sp.id) ? sp.id : undefined;
   // Everyone in reach gets an employee ID before the list is read (idempotent; one count when nothing is missing).
   await ensureEmployeeIds();
-  const [{ users, roles, me, isPlatformTeam, counts }, placement] = await Promise.all([
+  const [{ users, roles, me, isPlatformTeam, canDelete, counts }, placement] = await Promise.all([
     listUsersForAdmin(q, { status: sp.show, branchId: sp.branch, roleId: sp.role }),
     staffPlacementOptions(),
   ]);
@@ -58,7 +62,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   const notice: Notice | null = error ? { kind: 'error', title: 'That didn’t work', text: error }
     : status === 'saved' ? { kind: 'success', title: 'Saved', text: 'The person has been emailed their updated access.' }
-    : status === 'added' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: 'Their welcome email is on its way: employee ID, role, branch, what they can do, the rules, and a link to set their own password (valid 72 hours).' }
+    : status === 'added' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: EDITION.multiBranch ? 'Their welcome email is on its way: employee ID, role, branch, what they can do, the rules, and a link to set their own password (valid 72 hours).' : 'Their welcome email is on its way: employee ID, role, what they can do, the rules, and a link to set their own password (valid 72 hours).' }
+    : status === 'added_no_login' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: 'They are on the staff list without a login: they can be named on job cards but cannot sign in and are not emailed. Give them a login from their page when they need one.' }
     : status === 'added_no_email' ? { kind: 'warning', title: `Staff member added${id ? ` — employee ID ${id}` : ''}, but the welcome email was not sent`, text: 'The mail server refused it — see Settings → Email delivery for the reason. Use “Send the welcome email again” on their card once mail is working.' }
     : status === 'deleted' ? { kind: 'success', title: 'Staff member deleted', text: 'They are in the Recycle bin and cannot sign in. Every record that names them stays as it was; restore them from the Recycle bin if this was a mistake. The deletion is on the audit trail.' }
     : status === 'record_saved' ? { kind: 'success', title: 'Staff record saved', text: 'The change is on the audit trail.' }
@@ -73,7 +78,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <PageTitle icon="users">Staff</PageTitle>
-          <p className="mt-1 max-w-3xl text-sm text-[var(--ejo-text-muted)]">Everyone in your organisation{placement.branchLocked ? ' branch' : ''}, the branch and department they work in, and the roles that decide what they can see and do. People are emailed whenever their access changes; every change is in the audit trail.{isPlatformTeam ? ' As the platform team you can also grant the Platform Administrator role.' : ''}</p>
+          <p className="mt-1 max-w-3xl text-sm text-[var(--ejo-text-muted)]">{EDITION.multiBranch ? <>Everyone in your organisation{placement.branchLocked ? ' branch' : ''}, the branch and department they work in, and the roles</> : 'Everyone on the staff, the department they work in, and the roles'} that decide what they can see and do. People are emailed whenever their access changes; every change is in the audit trail.{isPlatformTeam ? ' As the platform team you can also grant the Platform Administrator role.' : ''}</p>
         </div>
         <span className="flex flex-wrap items-start gap-2">
           <ExportAction kind="users" params={sp} />
@@ -86,10 +91,10 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
       {notice ? <NoticeBox n={notice} /> : null}
 
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="People" value={counts.total} />
-        <Stat label="Active" value={counts.active} tone="var(--ejo-success-text)" />
-        <Stat label="Switched off" value={counts.off} tone={counts.off ? 'var(--ejo-text-muted)' : undefined} />
-        <Stat label="Without employee ID" value={counts.withoutId} tone={counts.withoutId ? 'var(--ejo-warning-text)' : undefined} />
+        <Stat label="People" value={counts.total} href="/users" />
+        <Stat label="Active" value={counts.active} tone="var(--ejo-success-text)" href="/users?show=active" />
+        <Stat label="Switched off" value={counts.off} tone={counts.off ? 'var(--ejo-text-muted)' : undefined} href="/users?show=off" />
+        <Stat label="Without employee ID" value={counts.withoutId} tone={counts.withoutId ? 'var(--ejo-warning-text)' : undefined} href="/users?show=noid" />
       </div>
 
       {/* Find people */}
@@ -100,10 +105,10 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         </div>
         <div><label className={labelCls} htmlFor="show">Status</label>
           <select id="show" name="show" defaultValue={sp.show ?? ''} className={field}>
-            <option value="">Everyone</option><option value="active">Active</option><option value="off">Switched off</option>
+            <option value="">Everyone</option><option value="active">Active</option><option value="off">Switched off</option><option value="noid">Without employee ID</option>
           </select>
         </div>
-        {placement.branchLocked ? null : (
+        {placement.branchLocked || !EDITION.multiBranch ? null : (
           <div><label className={labelCls} htmlFor="branch">Branch</label>
             <select id="branch" name="branch" defaultValue={sp.branch ?? ''} className={field}>
               <option value="">All branches</option>
@@ -144,20 +149,20 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 <Avatar name={u.fullName} size={48} active={u.isActive} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-[var(--ejo-text)]"><a href={`/users/${u.id}`} className="hover:underline">{u.fullName}</a>{u.id === me ? <span className="ml-1 text-[11px] font-normal text-[var(--ejo-text-muted)]">(you)</span> : null}</p>
-                  <p className="truncate text-xs text-[var(--ejo-text-muted)]">{u.email}</p>
+                  {hasLogin(u.email) ? <p className="truncate text-xs text-[var(--ejo-text-muted)]">{u.email}</p> : <p className="text-xs"><span className={`${chip} bg-[var(--ejo-bg)] text-[var(--ejo-text-muted)]`} data-testid="no-login">{NO_LOGIN_LABEL}</span></p>}
                   {u.companyEmail && u.companyEmail !== u.email ? <p className="truncate text-xs text-[var(--ejo-text-muted)]" title="Company email">Company: {u.companyEmail}</p> : null}
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     {u.employeeId ? <span className={`${chip} bg-[var(--ejo-bg)] font-mono text-[var(--ejo-text)]`} title="Employee ID">{u.employeeId}</span> : <span className={`${chip} bg-[var(--ejo-warning)]/15 text-[var(--ejo-warning)]`}>No employee ID</span>}
                     <span className={`${chip} ${u.isActive ? 'bg-[var(--ejo-success)]/15 text-[var(--ejo-success)]' : 'bg-[var(--ejo-text-muted)]/10 text-[var(--ejo-text-muted)]'}`}>{u.isActive ? 'Active' : 'Switched off'}</span>
                   </div>
-                  <p className="mt-1.5 truncate text-xs text-[var(--ejo-text-muted)]">{[u.branch, u.department].filter(Boolean).join(' · ') || 'No branch or department set'}</p>
+                  <p className="mt-1.5 truncate text-xs text-[var(--ejo-text-muted)]">{EDITION.multiBranch ? ([u.branch, u.department].filter(Boolean).join(' · ') || 'No branch or department set') : (u.department ?? 'No department set')}</p>
                 </div>
               </div>
 
               <div className="mt-3 border-t border-[var(--ejo-border)] pt-3">
                 <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wide text-[var(--ejo-text-muted)]">Roles</p>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  {u.roles.length === 0 ? <span className="text-xs text-[var(--ejo-text-muted)]">No role yet: they can sign in, but see nothing of the business.</span> : null}
+                  {u.roles.length === 0 ? <span className="text-xs text-[var(--ejo-text-muted)]">{hasLogin(u.email) ? 'No role yet: they can sign in, but see nothing of the business.' : 'No role yet.'}</span> : null}
                   {u.roles.map((r) => (
                     u.id === me || (r.isPlatform && !isPlatformTeam) ? (
                       <span key={r.id} className={`${chip} ${r.isPlatform ? 'bg-[var(--ejo-primary)] text-white' : 'bg-[var(--ejo-bg)] text-[var(--ejo-text)]'}`}>{r.isPlatform ? `Platform team — ${r.name}` : r.name}</span>
@@ -183,7 +188,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 <details className="mt-auto pt-3">
                   <summary className="cursor-pointer text-[11px] font-medium text-[var(--ejo-text-muted)] hover:text-[var(--ejo-text)]">More actions…</summary>
                   <div className="mt-2 space-y-2">
-                    {u.isActive ? (
+                    {u.isActive && !hasLogin(u.email) ? <a href={`/users/${u.id}#give-login`} className={`${ghost} inline-block`}>Give this person a login</a> : null}
+                    {u.isActive && hasLogin(u.email) ? (
                       <form action={resendWelcomeFormAction}>
                         <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="q" value={q ?? ''} />
                         <SubmitButton label="Send the welcome email again" pendingLabel="Sending…" className={ghost} />
@@ -200,14 +206,14 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                       <input name="reason" required={u.isActive} minLength={u.isActive ? 3 : 0} maxLength={200} aria-label={u.isActive ? 'Reason for switching off' : 'Note'} placeholder={u.isActive ? 'Reason (e.g. left the company)' : 'Note (optional)'} className="min-w-0 flex-1 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs text-[var(--ejo-text)]" />
                       <SubmitButton label={u.isActive ? 'Switch off and sign out' : 'Switch on'} pendingLabel="…" className={`rounded-[var(--ejo-radius-md)] border px-2 py-1 text-xs font-medium ${u.isActive ? 'border-[var(--ejo-error)]/40 text-[var(--ejo-error)]' : 'border-[var(--ejo-success)]/40 text-[var(--ejo-success)]'}`} />
                     </form>
-                    {/* Delete: the platform administrator only — the Owner and the Administrator switch people off instead. */}
-                    {isPlatformTeam && !u.isActive && !u.roles.some((r) => r.isPlatform) ? (
+                    {/* Delete (to the Recycle bin): the Owner / GMD and the Administrator, once the person is switched off. */}
+                    {canDelete && !u.isActive && !u.roles.some((r) => r.isPlatform) ? (
                       <form action={deleteStaffFormAction} className="mt-1 space-y-1.5 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)]/30 p-2">
                         <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="q" value={q ?? ''} />
-                        <p className="text-[11px] text-[var(--ejo-text-muted)]">Delete: they go to the Recycle bin and are hidden from Staff. Their records keep their name, and they can be restored from the bin. Type their email to confirm.</p>
+                        <p className="text-[11px] text-[var(--ejo-text-muted)]">Delete: they go to the Recycle bin and are hidden from Staff. Their records keep their name, and they can be restored from the bin. Type their {deleteConfirmValue(u).what} to confirm.</p>
                         <input name="reason" required minLength={5} maxLength={300} aria-label={`Why ${u.fullName} is being deleted`} placeholder="Reason (e.g. test account, added by mistake)" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs" />
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <input name="confirmEmail" type="email" required autoComplete="off" aria-label={`Type ${u.email} to confirm deleting ${u.fullName}`} placeholder={u.email} className="min-w-0 flex-1 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs" />
+                          <input name="confirmEmail" type="text" required autoComplete="off" spellCheck={false} aria-label={`Type ${deleteConfirmValue(u).value} to confirm deleting ${u.fullName}`} placeholder={deleteConfirmValue(u).value} className="min-w-0 flex-1 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs" />
                           <SubmitButton label="Delete" pendingLabel="Deleting…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-error)] px-2 py-1 text-xs font-semibold text-white" />
                         </div>
                       </form>

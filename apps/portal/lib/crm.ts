@@ -208,13 +208,16 @@ export type InvoiceBefore = { at: Date; amount: number; invoiceNumber?: string |
 /** A job card from before EJO: a visit on its date. Its money is counted through its invoice from before EJO (never twice). */
 export type PastJob = { at: Date; invoiceNumber: string | null };
 
+/** A finished job: completed (or handed back) and not cancelled. The customer page's "Finished jobs" figure and its ?jobs=finished list both use this. */
+export const isFinishedJob = (j: { cancelled: boolean; finishedAt: Date | null }) => !j.cancelled && Boolean(j.finishedAt);
+
 export function customerMoney(jobs: CrmJob[], now: Date = new Date(), before: InvoiceBefore[] = [], pastJobs: PastJob[] = []) {
   const payments = jobs.flatMap((j) => j.payments);
   const refunds = jobs.flatMap((j) => j.refunds);
   const fromBefore = r2(total(before));
   const paidIn = r2(total(payments));
   const refunded = r2(total(refunds));
-  const finished = jobs.filter((j) => !j.cancelled && j.finishedAt);
+  const finished = jobs.filter(isFinishedJob);
   const billed = r2(finished.reduce((s, j) => s + j.customerBilled, 0));
   // Owed per finished job (an over-payment on one job never hides a debt on another).
   const outstanding = r2(finished.reduce((s, j) => s + Math.max(0, j.customerBilled - (total(j.payments) - total(j.refunds))), 0));
@@ -298,10 +301,20 @@ export type CrmRow = {
   vehicles: number; openJobs: number; netPaid: number; lastVisit: Date | null;
 };
 
-export type CrmFilter = { type?: string; tag?: string; status?: string; open?: string; portal?: string; gaps?: string };
+export type CrmFilter = { type?: string; tag?: string; status?: string; open?: string; portal?: string; gaps?: string; visited?: string; joined?: string };
+
+/**
+ * The tests behind the Customers headline figures. The figures and the list
+ * filters they open (?visited=90d, ?joined=this_month, ?portal=has_access)
+ * both use these, so a figure always equals the list it opens.
+ */
+export const visitedWithin90Days = (r: Pick<CrmRow, 'lastVisit'>, now: Date) => Boolean(r.lastVisit && +r.lastVisit >= +now - 90 * 86400000);
+/** New to the business, not new to the system: an imported customer counts from the date the old system gives. */
+export const joinedThisMonth = (r: Pick<CrmRow, 'customerSince' | 'createdAt'>, now: Date) => +(r.customerSince ?? r.createdAt) >= +lagosMonthStart(now);
+export const hasPortalAccess = (r: Pick<CrmRow, 'isActive' | 'hasPortalAccount'>) => r.isActive && r.hasPortalAccount;
 
 /** The list filters (search is applied separately, in the database). */
-export function applyCrmFilters<T extends CrmRow>(rows: T[], f: CrmFilter): T[] {
+export function applyCrmFilters<T extends CrmRow>(rows: T[], f: CrmFilter, now: Date = new Date()): T[] {
   return rows.filter((r) => {
     if (f.type === 'INDIVIDUAL' || f.type === 'ORGANIZATION') { if (r.customerType !== f.type) return false; }
     if (f.tag && !r.tags.some((t) => t.toLowerCase() === f.tag!.toLowerCase())) return false;
@@ -312,6 +325,9 @@ export function applyCrmFilters<T extends CrmRow>(rows: T[], f: CrmFilter): T[] 
     if (f.portal === 'signed_in' && !r.lastLoginAt) return false;
     if (f.portal === 'never' && (r.lastLoginAt || !r.isActive)) return false;
     if (f.portal === 'off' && r.isActive) return false;
+    if (f.portal === 'has_access' && !hasPortalAccess(r)) return false;
+    if (f.visited === '90d' && !visitedWithin90Days(r, now)) return false;
+    if (f.joined === 'this_month' && !joinedThisMonth(r, now)) return false;
     if (f.gaps === 'yes' && profileGaps(r).length === 0) return false;
     return true;
   });

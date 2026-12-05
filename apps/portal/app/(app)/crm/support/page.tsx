@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getSupportInbox } from '@/lib/actions/support';
 import { getMySupportAway } from '@/lib/actions/support-admin';
 import { setMySupportAwayAction } from '@/lib/actions/support-form-handlers';
@@ -8,6 +8,7 @@ import { SubmitButton } from '@/components/SubmitButton';
 import { formatDateTimeCompact, formatRelative } from '@/lib/utils/format-date';
 import { SUPPORT_FILTER_LABEL, type SupportFilter, type SupportStatus } from '@/lib/support-rules';
 import { CHANNEL_LABEL, PRIORITIES, PRIORITY_LABEL, type Priority } from '@/lib/support/core';
+import { EDITION } from '@ejo/utils/edition';
 
 export const metadata = { title: 'Support centre' };
 export const dynamic = 'force-dynamic';
@@ -39,14 +40,15 @@ const EMPTY: Record<SupportFilter, string> = {
  * and requests colleagues open from a call. Late and urgent first. Fenced to
  * the organisation and the person's branch reach.
  */
-export default async function SupportCentrePage({ searchParams }: { searchParams: Promise<{ filter?: string; q?: string; queue?: string; priority?: string; status?: string; error?: string }> }) {
+export default async function SupportCentrePage({ searchParams }: { searchParams: Promise<{ filter?: string; q?: string; queue?: string; priority?: string; opened?: string; status?: string; error?: string }> }) {
+  await guardRoute('/crm/support');
   await guardPage('support.tickets.manage', '/crm/support');
   const sp = await searchParams;
-  const [inbox, away] = await Promise.all([getSupportInbox({ filter: sp.filter, q: sp.q, queue: sp.queue, priority: sp.priority }), getMySupportAway()]);
+  const [inbox, away] = await Promise.all([getSupportInbox({ filter: sp.filter, q: sp.q, queue: sp.queue, priority: sp.priority, opened: sp.opened }), getMySupportAway()]);
   const q = (sp.q ?? '').slice(0, 60);
   const params = (o: Record<string, string | null | undefined>) => {
     const u = new URLSearchParams();
-    const merged = { filter: inbox.filter, q: q || null, queue: inbox.queueId, priority: sp.priority ?? null, ...o };
+    const merged = { filter: inbox.filter, q: q || null, queue: inbox.queueId, priority: sp.priority ?? null, opened: inbox.openedDays ? String(inbox.openedDays) : null, ...o };
     for (const [k, v] of Object.entries(merged)) if (v) u.set(k, v);
     return `/crm/support?${u.toString()}`;
   };
@@ -124,9 +126,16 @@ export default async function SupportCentrePage({ searchParams }: { searchParams
             })}
           </nav>
 
+          {inbox.openedDays ? (
+            <p className="mb-3 flex flex-wrap items-center gap-2 text-sm text-[var(--ejo-text-muted)]" data-testid="support-opened-filter">
+              <span className="rounded-full bg-[var(--ejo-primary)]/10 px-3 py-1 font-medium text-[var(--ejo-primary)]">Opened in the last {inbox.openedDays === 365 ? 'year' : `${inbox.openedDays} days`}</span>
+              <Link href={params({ opened: null })} prefetch={false} className="text-[var(--ejo-primary)] hover:underline">Clear</Link>
+            </p>
+          ) : null}
           <form action="/crm/support" method="get" role="search" className="mb-4 flex flex-wrap gap-2">
             <input type="hidden" name="filter" value={inbox.filter} />
             {inbox.queueId ? <input type="hidden" name="queue" value={inbox.queueId} /> : null}
+            {inbox.openedDays ? <input type="hidden" name="opened" value={inbox.openedDays} /> : null}
             <label htmlFor="support-q" className="sr-only">Search requests</label>
             <input id="support-q" name="q" defaultValue={q} maxLength={60} placeholder="Search by SUP number, name, phone, email or topic" className="min-h-11 min-w-0 flex-1 basis-60 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 text-sm text-[var(--ejo-text)]" />
             <label htmlFor="support-priority" className="sr-only">Priority</label>
@@ -159,7 +168,7 @@ export default async function SupportCentrePage({ searchParams }: { searchParams
                           {CHANNEL_LABEL[r.channel] ?? r.channel}
                           {r.queueName ? ` · ${r.queueName}` : ''}
                           {r.topic ? ` · ${r.topic}` : ''}
-                          {r.branchName ? ` · ${r.branchName}` : ''}
+                          {r.branchName && EDITION.multiBranch ? ` · ${r.branchName}` : ''}
                           {' · '}opened <time dateTime={r.createdAt.toISOString()} title={formatDateTimeCompact(r.createdAt)}>{formatRelative(r.createdAt, now)}</time>
                           {r.firstResponse ? ` · first reply after ${r.firstResponse}` : ''}
                           {' · '}{r.assignedTo ? (r.mine ? 'assigned to you' : `assigned to ${r.assignedTo}`) : 'not assigned'}

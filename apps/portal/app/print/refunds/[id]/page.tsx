@@ -1,5 +1,5 @@
 import { portalBaseUrl } from '@/lib/portal-url';
-import { guardModule } from '@/lib/authz/server';
+import { guardModule, guardRoute } from '@/lib/authz/server';
 import { notFound } from 'next/navigation';
 import { getRefund } from '@/lib/actions/refunds';
 import { getOrganisation } from '@/lib/actions/organisation';
@@ -26,6 +26,7 @@ function Field({ label, value }: { label: string; value: string }) {
  * customer signs "Received By" on handover.
  */
 export default async function PrintRefundPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ variant?: string }> }) {
+  await guardRoute('/print/refunds/[id]');
   await guardModule('money', '/print/refunds');
   const { id } = await params;
   const { variant } = await searchParams;

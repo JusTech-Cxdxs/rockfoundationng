@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { NOT_AVAILABLE } from '@/lib/authz/server';
+import { NOT_AVAILABLE, guardRoute } from '@/lib/authz/server';
 import { getMyHelpRequest } from '@/lib/actions/help';
 import { answerMyHelpRequestAction } from '@/lib/actions/help-form-handlers';
 import { PageHeader, SectionCard, StatusChip, type Tone } from '@/components/ui';
@@ -22,6 +22,7 @@ const NOTICE: Record<string, { kind: 'success' | 'warning'; text: string }> = {
 
 /** One of my own requests for help: the conversation, "did this solve it?", and my reply. */
 export default async function MyHelpRequestPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ status?: string; error?: string; a?: string }> }) {
+  await guardRoute('/support/help/[id]');
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const t = await getMyHelpRequest(id).catch((err: unknown) => {
     if (err instanceof Error && err.message === NOT_AVAILABLE) return null;

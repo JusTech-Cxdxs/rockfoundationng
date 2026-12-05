@@ -1,4 +1,4 @@
-import { guardPage, allows } from '@/lib/authz/server';
+import { guardPage, allows, guardRoute } from '@/lib/authz/server';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { HistoryToggle } from '@/components/HistoryToggle';
 import { canSeeMasterAnalytics, getMasterAnalytics } from '@/lib/actions/master-analytics';
@@ -6,6 +6,8 @@ import { pluralize } from '@/lib/utils/pluralize';
 import { PageHeader, HeaderAction, StatTile, PriorityActions, BarRow, PeriodPills, Icon, CHART, type IconName } from '@/components/ui';
 import { CustomerLink } from '@/components/CustomerLink';
 import { moduleIsOn } from '@/lib/modules';
+import { getWorkshopAnalytics } from '@/lib/actions/workshop-analytics';
+import { WorkshopAnalyticsView } from '@/components/analytics/WorkshopAnalyticsView';
 
 const card = 'min-w-0 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5';
 /** A card's title with its icon. */
@@ -20,8 +22,11 @@ const pct = (n: number | null) => (n === null ? '—' : `${n}%`);
 const PERIODS: [string, string][] = [['today', 'Today'], ['this_month', 'This month'], ['last_month', 'Last month'], ['last_30', 'Last 30 days'], ['this_quarter', 'This quarter'], ['this_year', 'This year']];
 
 export default async function BusinessAnalyticsPage({ searchParams }: { searchParams: Promise<{ period?: string; from?: string; to?: string; history?: string }> }) {
-  await guardPage('analytics.business.view', '/analytics');
+  await guardRoute('/analytics');
   const { period, from, to, history: h } = await searchParams;
+  // Operations-only edition: Workshop Analytics (no money), for the Owner / GMD and whoever they give it to.
+  if (!moduleIsOn('money')) return <WorkshopAnalyticsView a={await getWorkshopAnalytics(period)} />;
+  await guardPage('analytics.business.view', '/analytics');
   const history = h !== 'exclude';
   // Refused on the server — typing the address directly does not get round it.
   if (!(await canSeeMasterAnalytics())) {

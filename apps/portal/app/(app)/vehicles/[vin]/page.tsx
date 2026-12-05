@@ -1,10 +1,11 @@
 import { notFound } from 'next/navigation';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getVehiclePassport, type VehiclePassport } from '@/lib/actions/vehicle-passport';
 import { LoadingLink } from '@/components/LoadingLink';
 import { EmptyState, Icon, PageHeader, SectionCard } from '@/components/ui';
 import { referenceUrl } from '@/lib/search-plan';
 import { formatDateOnly } from '@/lib/utils/format-date';
+import { EDITION } from '@ejo/utils/edition';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +15,7 @@ export const dynamic = 'force-dynamic';
  * those who may see it.
  */
 export default async function VehiclePassportPage({ params }: { params: Promise<{ vin: string }> }) {
+  await guardRoute('/vehicles/[vin]');
   const { vin: raw } = await params;
   await guardAnyPage(['workshop.view', 'security.view', 'crm.view'], `/vehicles/${raw}`);
   const p = await getVehiclePassport(decodeURIComponent(raw));
@@ -64,8 +66,8 @@ function Fact({ label, value, mono }: { label: string; value: string | null; mon
 function AfterSale({ p }: { p: VehiclePassport }) {
   const a = p.after;
   const lists: { title: string; icon: 'clipboard' | 'exit'; rows: { id: string; number: string; href: string; when: Date; text: string }[] | null }[] = [
-    { title: 'Job Cards', icon: 'clipboard', rows: a.jobCards?.map((r) => ({ id: r.id, number: r.number, href: referenceUrl('JC', r.id), when: r.at, text: [r.status, r.branch, r.summary].filter(Boolean).join(' · ') })) ?? null },
-    { title: 'Gate exits', icon: 'exit', rows: a.gateExits?.map((r) => ({ id: r.id, number: r.number, href: referenceUrl('VX', r.id), when: r.at, text: r.branch })) ?? null },
+    { title: 'Job Cards', icon: 'clipboard', rows: a.jobCards?.map((r) => ({ id: r.id, number: r.number, href: referenceUrl('JC', r.id), when: r.at, text: [r.status, EDITION.multiBranch ? r.branch : null, r.summary].filter(Boolean).join(' · ') })) ?? null },
+    { title: 'Gate exits', icon: 'exit', rows: a.gateExits?.map((r) => ({ id: r.id, number: r.number, href: referenceUrl('VX', r.id), when: r.at, text: EDITION.multiBranch ? r.branch : '' })) ?? null },
     // Read-only history from the old system: the number is its job number; it opens the vehicle's workshop page where the whole history sits.
     { title: 'From the old system', icon: 'clipboard', rows: a.beforeEjo?.map((r) => ({ id: r.id, number: r.number, href: p.vehicle ? `/workshop/vehicles/${p.vehicle.id}/edit` : '#', when: r.at, text: [r.kind, r.status === 'Cancelled' ? 'cancelled' : null, r.mileage !== null ? `${r.mileage.toLocaleString('en-NG')} km` : null, r.summary, r.total !== null ? `₦${r.total.toLocaleString('en-NG')}` : null].filter(Boolean).join(' · ') })) ?? null },
   ];

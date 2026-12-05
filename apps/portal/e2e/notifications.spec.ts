@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { who } from './people';
-import { as, open, eventually, bellText, countMail, latestMail, uniq, visitHealthy, waitOutcome } from './helpers';
+import { as, open, eventually, bellText, countMail, gotoSettled, latestMail, uniq, visitHealthy, waitOutcome } from './helpers';
 import { publishBroadcast } from './workflows';
 
 /**
@@ -65,8 +65,9 @@ test('the reads are counted; broadcast analytics open', async ({ page }) => {
 
 test('a broadcast meant for managers stays hidden from a technician everywhere', async ({ page }) => {
   await as(page, 'technician');
-  await page.goto('/notifications/broadcasts?tab=all');
+  // Broadcasts are the Owner's and the Administrator's: the technician is refused the list and the broadcast itself.
+  await gotoSettled(page, '/notifications/broadcasts?tab=all');
   await expect(page.getByText(S.role)).toHaveCount(0);
-  await page.goto(S.roleUrl);
+  await gotoSettled(page, S.roleUrl);
   await expect(page.getByText('Bring the Q3 workshop figures.')).toHaveCount(0);
 });

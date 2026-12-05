@@ -58,8 +58,12 @@ export function jobCardPhase(status: string): Phase {
 /** The progress stepper — the steps every Job Card goes through. */
 export const JOB_CARD_STEPS = ['Checked in', 'Approval', 'Repair', 'Final checks', 'Ready', 'Collected'] as const;
 
-/** The steps when finance is off: there is no estimate to approve in EJO, so no "Approval" step. */
-export const JOB_CARD_STEPS_OPERATIONS = ['Checked in', 'Repair', 'Final checks', 'Ready', 'Collected'] as const;
+/**
+ * The steps when finance is off (the short job flow, as on the paper job
+ * card): there is no estimate to approve in EJO, so no "Approval" step; the
+ * workshop's own steps (parts, invoicing) are not the customer's concern.
+ */
+export const JOB_CARD_STEPS_OPERATIONS = ['Checked in', 'Inspection', 'Work in progress', 'Ready for collection', 'Collected'] as const;
 
 /** The stepper's steps for this edition. */
 export function jobCardSteps(finance: boolean = financeInEdition()): readonly string[] {
@@ -68,9 +72,20 @@ export function jobCardSteps(finance: boolean = financeInEdition()): readonly st
 
 /** The current step for this edition's steps (jobCardSteps). -1 = cancelled. */
 export function jobCardStepFor(status: string, finance: boolean = financeInEdition()): number {
-  const step = jobCardStep(status);
-  // Without the "Approval" step: checked in and waiting both sit on step 0; every later step moves down one.
-  return finance || step <= 0 ? step : step - 1;
+  if (finance) return jobCardStep(status);
+  switch (status) {
+    // Checked in (done); the vehicle is being looked at before the work starts.
+    case 'CHECKED_IN':
+    case 'AWAITING_CUSTOMER_APPROVAL': return 1;
+    case 'IN_PROGRESS':
+    case 'AWAITING_PARTS':
+    case 'QUALITY_CHECK':
+    case 'COMPLETED': return 2;
+    case 'READY_FOR_COLLECTION':
+    case 'CLOSED': return 3;
+    case 'CHECKED_OUT': return JOB_CARD_STEPS_OPERATIONS.length; // every step done
+    default: return -1;
+  }
 }
 
 /** Index of the current step (all earlier steps are done). -1 = cancelled. */

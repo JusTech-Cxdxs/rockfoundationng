@@ -1,7 +1,8 @@
 'use server';
 
 import { prisma } from '@ejo/database';
-import { authorize, getPrincipal, lensPeopleWhere, orgWhere } from '@/lib/authz/server';
+import { allows, authorize, getPrincipal, lensPeopleWhere, orgWhere } from '@/lib/authz/server';
+import { rollingSince, rollingWindow } from '@/lib/audit-filters';
 import { ERROR_KINDS, isErrorKind, KIND_LABEL, KIND_TODO, normaliseRef, type ErrorKind } from '@/lib/error-events-core';
 
 /**
@@ -20,8 +21,9 @@ export type ErrorLogRow = {
 const PAGE = 50;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-export async function getErrorLogPage(f: { ref?: string; app?: string; kind?: string; route?: string; from?: string; to?: string; cursor?: string }) {
-  await authorize('audit.view', undefined, 'error-log');
+export async function getErrorLogPage(f: { ref?: string; app?: string; kind?: string; route?: string; from?: string; to?: string; cursor?: string; within?: string }) {
+  // The audit trail's readers and the IT control room's people (the Owner / GMD, the platform account).
+  if (!(await allows('it.control_room.view'))) await authorize('audit.view', undefined, 'error-log');
   const ref = normaliseRef(f.ref);
   const app = f.app === 'portal' || f.app === 'website' ? f.app : undefined;
   const kind = isErrorKind(f.kind) ? f.kind : undefined;
@@ -30,6 +32,9 @@ export async function getErrorLogPage(f: { ref?: string; app?: string; kind?: st
   // Dates are Lagos days (UTC+1, no daylight saving).
   if (f.from && DAY.test(f.from)) createdAt.gte = new Date(`${f.from}T00:00:00+01:00`);
   if (f.to && DAY.test(f.to)) createdAt.lt = new Date(new Date(`${f.to}T00:00:00+01:00`).getTime() + 86_400_000);
+  // ?within=24h|7d: the rolling window the IT error figures count over (lib/audit-filters).
+  const within = rollingWindow(f.within);
+  if (within) { const since = rollingSince(within); if (!createdAt.gte || createdAt.gte < since) createdAt.gte = since; }
   const rows = await prisma.errorEvent.findMany({
     where: {
       ...(await orgWhere()),

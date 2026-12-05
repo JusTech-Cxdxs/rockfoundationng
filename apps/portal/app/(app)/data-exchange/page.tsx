@@ -1,6 +1,6 @@
 import { moduleIsOn } from '@/lib/modules';
 import Link from 'next/link';
-import { allows, guardAnyPage } from '@/lib/authz/server';
+import { allows, guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { listImportJobs } from '@/lib/actions/data-exchange';
 import { EDITION_ENTITY_KEYS, ENTITIES, type EntityKey } from '@/lib/data-exchange/fields';
 import { bytesText, importStatus } from '@/lib/data-exchange/status';
@@ -34,6 +34,7 @@ const EXPORTS: { kind: string; label: string }[] = [
  * a second person and can be undone.
  */
 export default async function DataExchangePage({ searchParams }: { searchParams: Promise<{ before?: string }> }) {
+  await guardRoute('/data-exchange');
   await guardAnyPage(['dataexchange.import.run', 'dataexchange.import.approve'], '/data-exchange');
   const canExport = await allows('dataexchange.export.run');
   // Estimates in bulk are money documents: not in the operations-only edition.

@@ -1,4 +1,4 @@
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { listVehiclesInside } from '@/lib/actions/security';
 import { LoadingLink } from '@/components/LoadingLink';
 import { SecurityNav } from '@/components/SecurityNav';
@@ -11,6 +11,7 @@ const TABS = [['all', 'All'], ['workshop', 'In the workshop'], ['cleared', 'Clea
 const STAGE: Record<string, string> = { WORKSHOP: 'In the workshop', CLEARED: 'Cleared to leave' };
 
 export default async function VehiclesInsidePage({ searchParams }: { searchParams: Promise<{ type?: string }> }) {
+  await guardRoute('/security/vehicles-inside');
   await guardAnyPage(['security.view'], '/security/vehicles-inside');
   const { type } = await searchParams;
   const all = await listVehiclesInside();

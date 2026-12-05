@@ -179,7 +179,7 @@ function SectionTile({ s }: { s: BriefSection }) {
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {s.overdue ? <span className="rounded-full bg-[var(--ejo-error)]/12 px-1.5 text-[10px] font-semibold text-[var(--ejo-error)]">{s.overdue} overdue</span> : null}
-          <span className="text-sm font-bold text-[var(--ejo-text)]">{s.countLabel ?? s.count}</span>
+          <Link href={s.href} className="text-sm font-bold text-[var(--ejo-text)] hover:text-[var(--ejo-primary)] hover:underline" aria-label={`${s.title}: ${s.countLabel ?? s.count}, open the list`}>{s.countLabel ?? s.count}</Link>
         </span>
       </p>
       <ul className="mt-2 space-y-1.5">

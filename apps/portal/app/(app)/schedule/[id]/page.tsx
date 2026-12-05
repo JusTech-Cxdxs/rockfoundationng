@@ -1,7 +1,7 @@
 import { notFound } from 'next/navigation';
 import { getAppointment, getAppointmentHistory, getSchedulingAccess } from '@/lib/actions/scheduling';
 import { appointmentActionFormAction } from '@/lib/actions/scheduling-form-handlers';
-import { allows } from '@/lib/authz/server';
+import { allows, guardRoute } from '@/lib/authz/server';
 import { LoadingLink } from '@/components/LoadingLink';
 import { ScheduleNav } from '@/components/ScheduleNav';
 import { SecurityHistory } from '@/components/SecurityHistory';
@@ -21,6 +21,7 @@ const DONE: Record<string, string> = {
 const STATUS: Record<string, string> = { SCHEDULED: 'Scheduled', COMPLETED: 'Completed', CANCELLED: 'Cancelled', NO_SHOW: 'No-show' };
 
 export default async function AppointmentPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ status?: string; error?: string }> }) {
+  await guardRoute('/schedule/[id]');
   const { id } = await params;
   const { status, error } = await searchParams;
   const [a, history, access, canCustomer, canVehicle] = await Promise.all([getAppointment(id), getAppointmentHistory(id), getSchedulingAccess(), allows('crm.view'), allows('workshop.view')]);

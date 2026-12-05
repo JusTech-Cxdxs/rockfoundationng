@@ -202,7 +202,8 @@ test('the error log page is guarded and organisation-fenced', () => {
   const src = read('lib/actions/error-log.ts');
   assert.ok(src.includes("authorize('audit.view'"));
   assert.ok((src.match(/orgWhere\(\)/g) ?? []).length >= 2, 'events and customers are both fenced');
-  assert.ok(read('app/(app)/audit-logs/errors/page.tsx').includes("guardPage('audit.view'"));
+  // The Owner (audit.view) and the platform account (IT control room) open it; nobody else.
+  assert.ok(read('app/(app)/audit-logs/errors/page.tsx').includes("guardAnyPage(['audit.view', 'it.control_room.view']"));
   assert.ok(read('app/(app)/audit-logs/page.tsx').includes('/audit-logs/errors'));
   assert.ok(read('app/api/cron/pricing-alerts/route.ts').includes('purgeOldErrorEvents(90)'));
   assert.ok(read('lib/job-runs.ts').includes("key: 'error-log-cleanup'"));

@@ -1,5 +1,5 @@
 import { formatTime, formatWeekdayDate } from '@/lib/utils/format-date';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getSchedulingAccess, listCalendar } from '@/lib/actions/scheduling';
 import { LoadingLink } from '@/components/LoadingLink';
 import { ScheduleNav } from '@/components/ScheduleNav';
@@ -19,6 +19,7 @@ const ymdOf = (d: Date) => new Date(d.getTime() + 3600000).toISOString().slice(0
 const time = (d: Date) => formatTime(new Date(d));
 
 export default async function CalendarPage({ searchParams }: { searchParams: Promise<{ date?: string; view?: string; owner?: string }> }) {
+  await guardRoute('/schedule/calendar');
   // Calendars are for people who keep one (an appointment itself stays open to the people in it).
   await guardAnyPage(['schedule.view', 'schedule.manage'], '/schedule');
   const { date, view, owner } = await searchParams;

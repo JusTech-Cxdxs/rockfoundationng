@@ -27,30 +27,59 @@ const minutes = (a: SAppt) => Math.max(0, Math.round((new Date(a.endsAt).getTime
 const pct = (n: number, d: number) => (d > 0 ? Math.round((n / d) * 1000) / 10 : null);
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 
+type ApptLike = { status: string; startsAt: Date; endsAt: Date };
+
+/**
+ * The tests behind the Scheduling figures. The figures count with these and
+ * the Appointments register filters with the same ones (?show=…), so a
+ * figure always equals the list it opens.
+ */
+export function appointmentTests(now: Date) {
+  const today = lagosYmd(now);
+  const dayOf = (a: ApptLike) => lagosYmd(new Date(a.startsAt));
+  const weekStart = (() => { const d = new Date(`${today}T12:00:00+01:00`); const dow = (d.getUTCDay() + 6) % 7; return new Date(d.getTime() - dow * DAY); })();
+  const weekDays = new Set(Array.from({ length: 7 }, (_, i) => lagosYmd(new Date(weekStart.getTime() + i * DAY))));
+  const live = (a: ApptLike) => a.status !== 'CANCELLED';
+  const upcoming = (a: ApptLike) => a.status === 'SCHEDULED' && +a.endsAt > +now;
+  return {
+    live,
+    today: (a: ApptLike) => live(a) && dayOf(a) === today,
+    thisWeek: (a: ApptLike) => live(a) && weekDays.has(dayOf(a)),
+    upcoming,
+    next7: (a: ApptLike) => upcoming(a) && +a.startsAt <= +now + 7 * DAY,
+    inProgress: (a: ApptLike) => a.status === 'SCHEDULED' && +a.startsAt <= +now && +a.endsAt > +now,
+    awaiting: (a: ApptLike) => a.status === 'SCHEDULED' && +a.endsAt <= +now,
+  };
+}
+
+/** The "Last 90 days" figures: appointments that started in the 90 days up to now (the register's ?period=90d). */
+export const STATS_PERIOD = '90d';
+export function statsWindow(now: Date): { from: Date; to: Date } {
+  return { from: new Date(+now - 90 * DAY), to: now };
+}
+
 export function computeSchedulingAnalytics(input: { appts: SAppt[]; rooms: SRoom[]; now?: Date; gridDate?: string }) {
   const now = input.now ?? new Date();
   const today = lagosYmd(now);
   const live = input.appts.filter((a) => a.status !== 'CANCELLED');
-  const dayOf = (a: SAppt) => lagosYmd(a.startsAt);
+  const test = appointmentTests(now);
 
   // ── At a glance
-  const todayAppts = live.filter((a) => dayOf(a) === today).sort((x, y) => +x.startsAt - +y.startsAt);
-  const weekStart = (() => { const d = new Date(`${today}T12:00:00+01:00`); const dow = (d.getUTCDay() + 6) % 7; return new Date(d.getTime() - dow * DAY); })();
-  const weekDays = new Set(Array.from({ length: 7 }, (_, i) => lagosYmd(new Date(weekStart.getTime() + i * DAY))));
-  const upcoming = live.filter((a) => a.status === 'SCHEDULED' && +a.endsAt > +now).sort((x, y) => +x.startsAt - +y.startsAt);
-  const next7 = upcoming.filter((a) => +a.startsAt <= +now + 7 * DAY);
+  const todayAppts = live.filter(test.today).sort((x, y) => +x.startsAt - +y.startsAt);
+  const upcoming = live.filter(test.upcoming).sort((x, y) => +x.startsAt - +y.startsAt);
+  const next7 = upcoming.filter(test.next7);
   const glance = {
     today: todayAppts.length,
-    thisWeek: live.filter((a) => weekDays.has(dayOf(a))).length,
+    thisWeek: live.filter(test.thisWeek).length,
     next7Days: next7.length,
     withCustomersToday: todayAppts.filter((a) => a.withCustomer).length,
     next: upcoming.slice(0, 8),
-    inProgress: live.filter((a) => a.status === 'SCHEDULED' && +a.startsAt <= +now && +a.endsAt > +now),
+    inProgress: live.filter(test.inProgress),
   };
 
   // ── Last 90 days (closed + scheduled within the window, by start)
-  const since = +now - 90 * DAY;
-  const win = input.appts.filter((a) => +a.startsAt >= since && +a.startsAt <= +now);
+  const period = statsWindow(now);
+  const win = input.appts.filter((a) => +a.startsAt >= +period.from && +a.startsAt <= +period.to);
   const by = (s: SAppt['status']) => win.filter((a) => a.status === s).length;
   const closed = by('COMPLETED') + by('NO_SHOW');
   const heldMinutes = win.filter((a) => a.status === 'COMPLETED').map(minutes);
@@ -69,7 +98,7 @@ export function computeSchedulingAnalytics(input: { appts: SAppt[]; rooms: SRoom
     completed: by('COMPLETED'),
     noShow: by('NO_SHOW'),
     cancelled: by('CANCELLED'),
-    awaitingOutcome: win.filter((a) => a.status === 'SCHEDULED' && +a.endsAt <= +now).length,
+    awaitingOutcome: win.filter(test.awaiting).length,
     completionRate: pct(by('COMPLETED'), closed),
     noShowRate: pct(by('NO_SHOW'), closed),
     cancellationRate: pct(by('CANCELLED'), win.length),

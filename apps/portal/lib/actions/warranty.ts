@@ -9,6 +9,7 @@ import { highestSequence } from '@/lib/recycle-bin/numbers';
 import { lagosYear } from '@/lib/utils/format-date';
 import { checkClaim, checkRecovered, claimNext, comebackCandidates, comebackRate, guaranteeText, type ClaimStatus } from '@/lib/money/warranty';
 import { jobTypeLabel } from '@/lib/workshop/job-types';
+import { lagosDayStart, lagosYmdOf } from '@/lib/job-flow';
 
 /**
  * The workshop's warranty (Phase 5): comebacks offered when a vehicle returns
@@ -117,6 +118,8 @@ export async function listSupplierClaims(show: 'open' | 'all' = 'open', only?: s
 
 export type WarrantyReport = {
   from: Date; to: Date;
+  /** The period as Lagos days (YYYY-MM-DD), for the Job Cards list links (?date=…&from=…&to=…). */
+  fromDay: string; toDay: string;
   finished: number; comebacks: number; rate: number | null;
   byJobType: { label: string; finished: number; comebacks: number; rate: number | null }[];
   byTechnician: { name: string; finished: number; comebacks: number; rate: number | null }[];
@@ -129,8 +132,13 @@ export type WarrantyReport = {
 export async function getWarrantyReport(days = 90): Promise<WarrantyReport> {
   await requireUser();
   await authorize('workshop.warranty.report', undefined, 'getWarrantyReport');
+  // Whole Lagos days, today included, so the figures equal the Job Cards list they open
+  // (?date=collected / ?date=checked_in with the same from and to days, lib/job-flow).
   const to = new Date();
-  const from = new Date(+to - Math.min(Math.max(days, 7), 730) * 86_400_000);
+  const span = Math.min(Math.max(days, 7), 730);
+  const toDay = lagosYmdOf(to);
+  const fromDay = lagosYmdOf(new Date(+to - (span - 1) * 86_400_000));
+  const from = lagosDayStart(fromDay)!;
   const reach = (await reachWhere('workshop.warranty.report', { lens: false })) as Prisma.JobCardWhereInput;
   const org = await orgWhere();
   const fence: Prisma.JobCardWhereInput = { AND: [reach, { customer: org }] };
@@ -149,7 +157,7 @@ export async function getWarrantyReport(days = 90): Promise<WarrantyReport> {
   const sum = (xs: { amount: unknown }[]) => Math.round(xs.reduce((s, x) => s + Number(x.amount ?? 0), 0) * 100) / 100;
   const openClaims = claims.filter((c) => c.status === 'OPEN' || c.status === 'SUBMITTED');
   return {
-    from, to,
+    from, to, fromDay, toDay,
     finished: finishedJobs.length, comebacks: comebackJobs.length, rate: comebackRate(comebackJobs.length, finishedJobs.length),
     byJobType: group((x) => x.jobType).map((g) => ({ label: jobTypeLabel(g.key), finished: g.finished, comebacks: g.comebacks, rate: g.rate })),
     byTechnician: group((x) => x.technician ?? 'Not assigned').map((g) => ({ name: g.key, finished: g.finished, comebacks: g.comebacks, rate: g.rate })),

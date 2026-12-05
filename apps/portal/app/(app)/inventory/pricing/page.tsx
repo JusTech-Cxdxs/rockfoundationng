@@ -1,4 +1,4 @@
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { STORE_COST_PERMISSIONS } from '@/lib/authz/catalogue';
 import { getStoreBranchId, getPricingAlertSummary, listPricingAlerts } from '@/lib/actions/store';
 import { syncPartPriceToTargetMarginFormAction, dismissPricingAlertFormAction } from '@/lib/actions/store-form-handlers';
@@ -32,6 +32,7 @@ export default async function PricingCommandCenterPage({
 }: {
   searchParams: Promise<{ branchId?: string; severity?: string; status?: string; error?: string; status_msg?: string }>;
 }) {
+  await guardRoute('/inventory/pricing');
   await guardAnyPage(STORE_COST_PERMISSIONS, '/inventory/pricing');
   const params = await searchParams;
   const defaultBranchId = await getStoreBranchId();

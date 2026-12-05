@@ -122,13 +122,13 @@ test('a long list comes in parts: each a complete file, carrying on exactly wher
 });
 
 test('contact details need their own permission; no permission, no file; a day later, no link', async ({ page }) => {
-  // Front Desk exports lists, but not customers' contact details.
+  // Front Desk (operations only) exports nothing: no Export button on its lists.
   await as(page, 'front-desk');
   await open(page, '/crm');
   await expect(page.getByRole('heading', { name: 'Customers', level: 1 })).toBeVisible();
   await expect(page.getByRole('button', { name: /^Export/ })).toHaveCount(0);
   await open(page, '/workshop/vehicles');
-  await expect(page.getByRole('button', { name: /^Export/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Export/ })).toHaveCount(0);
   // Someone else's export link: refused for a person who may not export that list.
   const job = await db().exportJob.findFirstOrThrow({ where: { organisationId: orgId, kind: 'customers' }, orderBy: { createdAt: 'desc' } });
   const refused = await page.request.get(`/data-exchange/exports/${job.id}/download`);

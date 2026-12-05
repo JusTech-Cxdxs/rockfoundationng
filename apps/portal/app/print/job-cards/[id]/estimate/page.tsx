@@ -1,6 +1,6 @@
 import { portalBaseUrl } from '@/lib/portal-url';
 import { notFound } from 'next/navigation';
-import { guardModule, jobCardVisible } from '@/lib/authz/server';
+import { guardModule, jobCardVisible, guardRoute } from '@/lib/authz/server';
 import { getJobCard, getJobCardEstimate, getJobCardPayments, getJobCardAuditTrail } from '@/lib/actions/workshop';
 import { getOrganisation } from '@/lib/actions/organisation';
 import { EstimatePrintDocument, isEstimateAuditAction } from '@/components/print/EstimatePrintDocument';
@@ -25,6 +25,7 @@ export default async function PrintJobCardEstimatePage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ variant?: string }>;
 }) {
+  await guardRoute('/print/job-cards/[id]/estimate');
   // Operations-only edition: estimates are written in QuickBooks; this page is refused for everyone.
   await guardModule('money', '/print/job-cards/estimate');
   const { id } = await params;

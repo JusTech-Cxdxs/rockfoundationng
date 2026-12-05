@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { allows } from '@/lib/authz/server';
+import { allows, guardRoute } from '@/lib/authz/server';
 import { requireUser } from '@/lib/actions/workshop';
 import { AREAS } from '@/lib/authz/page-areas';
 import { COMING_SOON, comingSoonModule } from '@/lib/coming-soon';
@@ -21,6 +21,7 @@ async function mayOpen(href: string): Promise<boolean> {
 
 /** A module on the way (HR & People, Payroll): what it will do, in phases, and what it builds on. Signed-in staff only. */
 export default async function ComingSoonPage({ params }: { params: Promise<{ module: string }> }) {
+  await guardRoute('/coming-soon/[module]');
   await requireUser();
   const { module } = await params;
   const m = comingSoonModule(module);

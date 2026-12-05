@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getStockCount } from '@/lib/actions/stock-counts';
 import { decideStockCountFormAction } from '@/lib/actions/stock-counts-form-handlers';
 import { COUNT_STATUS_LABEL } from '@/lib/inventory/stock-count';
@@ -20,6 +20,7 @@ const STATUS_MESSAGE: Record<string, string> = {
 
 /** One stock count: each part's system figure, the shelf, the difference and why; the Owner's decision. */
 export default async function StockCountPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ status?: string; error?: string }> }) {
+  await guardRoute('/inventory/stock-counts/[id]');
   await guardAnyPage(['store.stock.count', 'store.stock.approve'], '/inventory/stock-counts');
   const { id } = await params;
   const { status, error } = await searchParams;

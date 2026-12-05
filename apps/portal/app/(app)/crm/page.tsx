@@ -4,7 +4,7 @@ import { SOURCE_PARAMS } from '@/lib/source-filter';
 import { SourceFilterBar } from '@/components/SourceFilterBar';
 import { BinnedNotice } from '@/components/RecycleBinPanel';
 import { getCrmHub, type CrmHubParams } from '@/lib/actions/crm';
-import { allows, guardPage } from '@/lib/authz/server';
+import { allows, guardPage, guardRoute } from '@/lib/authz/server';
 import { profileGaps, naira, nairaShort } from '@/lib/crm';
 import { formatDateOnly } from '@/lib/utils/format-date';
 import { Avatar } from '@/components/Avatar';
@@ -16,6 +16,7 @@ import { RegisterCustomerForm } from '@/components/crm/RegisterCustomerForm';
 import { ExportAction } from '@/components/ExportAction';
 import { CareTabs } from '@/components/crm/CareTabs';
 import { financeOn } from '@/lib/modules';
+import { EDITION } from '@ejo/utils/edition';
 
 /** Operations-only edition: no spend or amount (finance is in QuickBooks). */
 const FINANCE_ON = financeOn();
@@ -34,19 +35,34 @@ const NOTICES: Record<string, Notice> = {
 };
 
 export default async function CrmHubPage({ searchParams }: { searchParams: Promise<SP> }) {
+  await guardRoute('/crm');
   // Guarded here as well as in the layout: they render together, and the page's own reads must never run for someone refused.
   await guardPage('crm.view', '/crm');
   const sp = await searchParams;
   const [hub, canBroadcast] = await Promise.all([getCrmHub(sp), allows('notifications.broadcast.send')]);
   const k = hub.kpis;
-  const filtered = Boolean(sp.q || sp.type || sp.tag || sp.status || sp.open || sp.portal || sp.gaps || SOURCE_PARAMS.some((k) => sp[k]));
+  const filtered = Boolean(sp.q || sp.type || sp.tag || sp.status || sp.open || sp.portal || sp.gaps || sp.visited || sp.joined || SOURCE_PARAMS.some((k) => sp[k]));
   const notice: Notice | null = sp.error ? { kind: 'error', title: 'That didn’t work', text: sp.error } : sp.status ? NOTICES[sp.status] ?? null : null;
   const qs = (patch: Record<string, string | undefined>) => {
     const p = new URLSearchParams();
-    for (const key of ['q', 'type', 'tag', 'status', 'open', 'portal', 'gaps', 'sort', 'page', 'history', ...SOURCE_PARAMS] as const) { const v = key in patch ? patch[key] : sp[key]; if (v && !(key === 'status' && !['active', 'off'].includes(v))) p.set(key, v); }
+    for (const key of ['q', 'type', 'tag', 'status', 'open', 'portal', 'gaps', 'visited', 'joined', 'sort', 'page', 'history', ...SOURCE_PARAMS] as const) { const v = key in patch ? patch[key] : sp[key]; if (v && !(key === 'status' && !['active', 'off'].includes(v))) p.set(key, v); }
     const s = p.toString();
     return `/crm${s ? `?${s}` : ''}`;
   };
+  // The headline figures count every customer, so each opens the list with
+  // only its own filter (other filters dropped), keeping the history setting.
+  const kpiHref = (only: Record<string, string>) => {
+    const p = new URLSearchParams(only);
+    if (sp.history) p.set('history', sp.history);
+    const s = p.toString();
+    return `/crm${s ? `?${s}` : ''}#customer-list`;
+  };
+  const KPI_FILTER_WORDS: Record<string, Record<string, string>> = {
+    visited: { '90d': 'Visited in the last 90 days' },
+    joined: { this_month: 'New this month' },
+    portal: { has_access: 'Has portal access' },
+  };
+  const kpiFilterWords = (['visited', 'joined', 'portal'] as const).map((key) => (sp[key] ? KPI_FILTER_WORDS[key]?.[sp[key]!] : undefined)).filter(Boolean);
 
   return (
     <div className="w-full max-w-7xl p-4 sm:p-8">
@@ -61,7 +77,7 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
               <h1 className="text-2xl font-bold text-[var(--ejo-text)] sm:text-3xl">Customers</h1>
               <p className="mt-1 max-w-2xl text-sm text-[var(--ejo-text-muted)]">
                 Every customer with their vehicles, visits{FINANCE_ON ? ', spend' : ''}, contacts and change history.
-                {hub.scope.branchOnly ? <> Visits and money show <span className="font-medium text-[var(--ejo-text)]">{hub.scope.branchName}</span> only.</> : null}
+                {hub.scope.branchOnly && EDITION.multiBranch ? <> Visits and money show <span className="font-medium text-[var(--ejo-text)]">{hub.scope.branchName}</span> only.</> : null}
               </p>
             </div>
           </div>
@@ -87,11 +103,11 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
 
       {/* KPIs */}
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <Kpi icon="users" label="Customers" value={k.total} hint={`${k.portalOff} with portal access off`} delay={0} />
-        <Kpi icon="activity" label="Active · 90 days" value={k.active90} hint="Visited in the last 90 days" href={qs({ sort: 'last_visit', page: undefined })} delay={40} />
-        <Kpi icon="spark" label="New this month" value={k.newThisMonth} hint="Registered since the 1st" href={qs({ sort: 'recent', page: undefined })} delay={80} />
-        <Kpi icon="key" label="Portal access" value={k.withPortal} hint={`${k.signedIn} have signed in`} href={qs({ portal: 'signed_in', page: undefined })} delay={120} />
-        <Kpi icon="alert" label="Profile gaps" value={k.profileGaps} tone={k.profileGaps ? 'warning' : undefined} hint="Missing primary address or phone" href={qs({ gaps: 'yes', page: undefined })} delay={160} />
+        <Kpi icon="users" label="Customers" value={k.total} hint={`${k.portalOff} with portal access off`} href={kpiHref({})} delay={0} />
+        <Kpi icon="activity" label="Active · 90 days" value={k.active90} hint="Visited in the last 90 days" href={kpiHref({ visited: '90d', sort: 'last_visit' })} delay={40} />
+        <Kpi icon="spark" label="New this month" value={k.newThisMonth} hint="Registered since the 1st" href={kpiHref({ joined: 'this_month' })} delay={80} />
+        <Kpi icon="key" label="Portal access" value={k.withPortal} hint={`${k.signedIn} have signed in`} href={kpiHref({ portal: 'has_access' })} delay={120} />
+        <Kpi icon="alert" label="Profile gaps" value={k.profileGaps} tone={k.profileGaps ? 'warning' : undefined} hint="Missing primary address or phone" href={kpiHref({ gaps: 'yes' })} delay={160} />
         {FINANCE_ON ? <Kpi icon="wallet" label="Spend this year" value={k.spendThisYear} format="naira" hint="Paid, net of refunds" href={qs({ sort: 'spend', page: undefined })} delay={200} /> : null}
       </div>
 
@@ -129,7 +145,7 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
               <select id="crm-status" name="status" defaultValue={sp.status && ['active', 'off'].includes(sp.status) ? sp.status : ''} className={field}><option value="">On or off</option><option value="active">On (active)</option><option value="off">Switched off</option></select>
             </div>
             <div><label className={labelCls} htmlFor="crm-portal">Signed in</label>
-              <select id="crm-portal" name="portal" defaultValue={sp.portal ?? ''} className={field}><option value="">Anyone</option><option value="signed_in">Has signed in</option><option value="never">Never signed in</option></select>
+              <select id="crm-portal" name="portal" defaultValue={sp.portal ?? ''} className={field}><option value="">Anyone</option><option value="signed_in">Has signed in</option><option value="never">Never signed in</option><option value="has_access">Has portal access</option></select>
             </div>
             <div><label className={labelCls} htmlFor="crm-open">Open job</label>
               <select id="crm-open" name="open" defaultValue={sp.open ?? ''} className={field}><option value="">Any</option><option value="yes">In the workshop now</option><option value="no">Nothing open</option></select>
@@ -142,15 +158,17 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
                 <select id="crm-tag" name="tag" defaultValue={sp.tag ?? ''} className={field}><option value="">Any tag</option>{hub.tags.map((t) => <option key={t} value={t}>{t}</option>)}</select>
               </div>
             ) : null}
+            {sp.visited ? <input type="hidden" name="visited" value={sp.visited} /> : null}
+            {sp.joined ? <input type="hidden" name="joined" value={sp.joined} /> : null}
             <div className="flex items-end gap-2">
               <button type="submit" className="rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-4 py-2 text-sm font-medium text-[var(--ejo-text)] hover:bg-[var(--ejo-bg)]">Apply</button>
               {filtered ? <Link href="/crm" className="px-1 py-2 text-sm text-[var(--ejo-text-muted)] hover:text-[var(--ejo-text)]">Clear</Link> : null}
             </div>
           </form>
-          <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-[var(--ejo-text-muted)]">{FINANCE_ON ? 'Spend, visits and top spenders' : 'Visits'}</span><HistoryToggle path="/crm" params={{ q: sp.q, type: sp.type, tag: sp.tag, open: sp.open, portal: sp.portal, gaps: sp.gaps, sort: sp.sort, ...Object.fromEntries(SOURCE_PARAMS.map((k) => [k, sp[k]])) }} include={sp.history !== 'exclude'} /></div>
-          <SourceFilterBar action="/crm" original="Customer since" values={sp} keep={{ history: sp.history, q: sp.q, type: sp.type, tag: sp.tag, status: sp.status && ['active', 'off'].includes(sp.status) ? sp.status : undefined, open: sp.open, portal: sp.portal, gaps: sp.gaps, sort: sp.sort }} />
+          <div className="flex flex-wrap items-center justify-between gap-2"><span className="text-xs text-[var(--ejo-text-muted)]">{FINANCE_ON ? 'Spend, visits and top spenders' : 'Visits'}</span><HistoryToggle path="/crm" params={{ q: sp.q, type: sp.type, tag: sp.tag, open: sp.open, portal: sp.portal, gaps: sp.gaps, visited: sp.visited, joined: sp.joined, sort: sp.sort, ...Object.fromEntries(SOURCE_PARAMS.map((k) => [k, sp[k]])) }} include={sp.history !== 'exclude'} /></div>
+          <SourceFilterBar action="/crm" original="Customer since" values={sp} keep={{ history: sp.history, q: sp.q, type: sp.type, tag: sp.tag, status: sp.status && ['active', 'off'].includes(sp.status) ? sp.status : undefined, open: sp.open, portal: sp.portal, gaps: sp.gaps, visited: sp.visited, joined: sp.joined, sort: sp.sort }} />
 
-          <p className="text-sm text-[var(--ejo-text-muted)]">{hub.matching} {hub.matching === 1 ? 'customer' : 'customers'}{filtered ? ' match' : ''}{hub.pages > 1 ? ` · page ${hub.page} of ${hub.pages}` : ''}</p>
+          <p id="customer-list" className="scroll-mt-6 text-sm text-[var(--ejo-text-muted)]">{hub.matching} {hub.matching === 1 ? 'customer' : 'customers'}{filtered ? ' match' : ''}{kpiFilterWords.length ? ` · ${kpiFilterWords.join(' · ')}` : ''}{hub.pages > 1 ? ` · page ${hub.page} of ${hub.pages}` : ''}</p>
 
           {hub.rows.length === 0 ? (
             <Empty icon="search" title={filtered ? 'No customer matches those filters.' : 'No customers yet.'} text={filtered ? 'Try a different search, or clear the filters.' : hub.canRegister ? 'Register the first one above.' : 'Front desk registers customers.'} />
@@ -215,11 +233,11 @@ export default async function CrmHubPage({ searchParams }: { searchParams: Promi
           </Section> : null}
           <Section icon="activity" title="At a glance">
             <ul className="space-y-2 text-sm">
-              <li className="flex justify-between gap-2"><Link href={qs({ open: 'yes', page: undefined })} className="text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]">In the workshop now</Link><span className="font-semibold tabular-nums">{k.withOpenJobs}</span></li>
-              <li className="flex justify-between gap-2"><Link href={qs({ portal: 'signed_in', page: undefined })} className="text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]">Using the customer portal</Link><span className="font-semibold tabular-nums">{k.signedIn}</span></li>
-              <li className="flex justify-between gap-2"><Link href={qs({ portal: 'never', page: undefined })} className="text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]">Never signed in</Link><span className="font-semibold tabular-nums">{k.neverSignedIn}</span></li>
-              <li className="flex justify-between gap-2"><Link href={qs({ status: 'off', page: undefined })} className="text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]">Portal access off</Link><span className="font-semibold tabular-nums">{k.portalOff}</span></li>
-              <li className="flex justify-between gap-2"><Link href={qs({ gaps: 'yes', page: undefined })} className="text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]">Profile gaps to fix</Link><span className={`font-semibold tabular-nums ${k.profileGaps ? 'text-[var(--ejo-warning)]' : ''}`}>{k.profileGaps}</span></li>
+              <li className="flex justify-between gap-2"><Link href={kpiHref({ open: 'yes' })} className="text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]">In the workshop now</Link><span className="font-semibold tabular-nums">{k.withOpenJobs}</span></li>
+              <li className="flex justify-between gap-2"><Link href={kpiHref({ portal: 'signed_in' })} className="text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]">Using the customer portal</Link><span className="font-semibold tabular-nums">{k.signedIn}</span></li>
+              <li className="flex justify-between gap-2"><Link href={kpiHref({ portal: 'never' })} className="text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]">Never signed in</Link><span className="font-semibold tabular-nums">{k.neverSignedIn}</span></li>
+              <li className="flex justify-between gap-2"><Link href={kpiHref({ status: 'off' })} className="text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]">Portal access off</Link><span className="font-semibold tabular-nums">{k.portalOff}</span></li>
+              <li className="flex justify-between gap-2"><Link href={kpiHref({ gaps: 'yes' })} className="text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]">Profile gaps to fix</Link><span className={`font-semibold tabular-nums ${k.profileGaps ? 'text-[var(--ejo-warning)]' : ''}`}>{k.profileGaps}</span></li>
             </ul>
           </Section>
         </aside>

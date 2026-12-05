@@ -1,0 +1,147 @@
+/**
+ * The short job flow (operations-only edition), as on the paper job card:
+ *
+ *   Check in → Inspection (optional: done, or skipped with a reason) →
+ *   Parts needed → Work in progress → Ready for collection →
+ *   Ready to invoice (Accounts puts the QuickBooks invoice number) →
+ *   Collected and closed.
+ *
+ * It sits on the Job Card's existing statuses (nothing is renamed or
+ * removed): Check in, Inspection and Parts needed are CHECKED_IN (or
+ * AWAITING_CUSTOMER_APPROVAL, or AWAITING_PARTS while work waits for a part);
+ * Work in progress is IN_PROGRESS, QUALITY_CHECK or COMPLETED; then
+ * READY_FOR_COLLECTION; Collected and closed is CLOSED / CHECKED_OUT.
+ *
+ * Pure: the stepper on the Job Card, the stage filters on the Job Cards
+ * list, the counts on the dashboard and Workshop Analytics all read it, so
+ * a count always equals the list it opens.
+ */
+
+/** Operations only: check-in approves the job itself (no approval step). Not a supervisor's decision. */
+export const DESK_APPROVAL_NOTE = 'Checked in at the desk (no approval step).';
+
+export const FLOW_STEPS = [
+  { key: 'check_in', label: 'Check in' },
+  { key: 'inspection', label: 'Inspection' },
+  { key: 'parts', label: 'Parts needed' },
+  { key: 'work', label: 'Work in progress' },
+  { key: 'ready', label: 'Ready for collection' },
+  { key: 'invoice', label: 'Ready to invoice' },
+  { key: 'closed', label: 'Collected and closed' },
+] as const;
+export type FlowStepKey = (typeof FLOW_STEPS)[number]['key'];
+export type StepState = 'done' | 'skipped' | 'current' | 'todo';
+
+export const BEFORE_WORK = ['CHECKED_IN', 'AWAITING_CUSTOMER_APPROVAL'] as const;
+export const AT_WORK = ['IN_PROGRESS', 'QUALITY_CHECK', 'COMPLETED'] as const;
+export const FINISHED = ['CLOSED', 'CHECKED_OUT'] as const;
+/** Still in the workshop's hands (not collected, not cancelled). */
+export const OPEN_STATUSES = ['CHECKED_IN', 'AWAITING_CUSTOMER_APPROVAL', 'IN_PROGRESS', 'AWAITING_PARTS', 'QUALITY_CHECK', 'COMPLETED', 'READY_FOR_COLLECTION'] as const;
+/** Work finished: ready for Accounts to invoice in QuickBooks (lib/job-card-ops-core.ts READY_TO_INVOICE_STATUSES). */
+export const INVOICE_STATUSES = ['COMPLETED', 'READY_FOR_COLLECTION', 'CLOSED', 'CHECKED_OUT'] as const;
+
+export type FlowJob = {
+  status: string;
+  inspection?: { status: string } | null;
+  quickbooksInvoiceNo?: string | null;
+  completedAt?: Date | string | null;
+};
+
+const has = (list: readonly string[], s: string) => list.includes(s);
+
+/** Inspection finished one way or the other. */
+export function inspectionSettled(j: FlowJob): 'done' | 'skipped' | null {
+  const s = j.inspection?.status;
+  if (s === 'COMPLETED') return 'done';
+  if (s === 'SKIPPED') return 'skipped';
+  return null;
+}
+
+/** The step the job is at now (null: cancelled). */
+export function currentStep(j: FlowJob): FlowStepKey | null {
+  if (j.status === 'CANCELLED') return null;
+  if (has(FINISHED, j.status)) return 'closed';
+  if (j.status === 'READY_FOR_COLLECTION') return j.quickbooksInvoiceNo ? 'closed' : 'invoice';
+  if (has(AT_WORK, j.status)) return 'work';
+  if (j.status === 'AWAITING_PARTS') return 'parts';
+  return inspectionSettled(j) ? 'parts' : 'inspection';
+}
+
+/** Each step's state, for the stepper. */
+export function flowSteps(j: FlowJob): { key: FlowStepKey; label: string; state: StepState }[] {
+  const now = currentStep(j);
+  const order = FLOW_STEPS.map((s) => s.key);
+  const at = now ? order.indexOf(now) : -1;
+  const closed = has(FINISHED, j.status);
+  return FLOW_STEPS.map((s, i) => {
+    let state: StepState = i < at ? 'done' : i === at ? (closed ? 'done' : 'current') : 'todo';
+    if (s.key === 'inspection' && i < at && inspectionSettled(j) !== 'done') state = 'skipped';
+    // Collected before the QuickBooks invoice number was put on: still on Accounts' list.
+    if (s.key === 'invoice' && closed && !j.quickbooksInvoiceNo) state = 'skipped';
+    return { key: s.key, label: s.label, state };
+  });
+}
+
+/** Stage filters for the Job Cards list ("?stage="), with what each shows. */
+export const STAGE_FILTERS = [
+  { key: 'open', label: 'In the workshop' },
+  { key: 'inspection', label: 'Inspection' },
+  { key: 'parts', label: 'Parts needed' },
+  { key: 'work', label: 'Work in progress' },
+  { key: 'ready', label: 'Ready for collection' },
+  { key: 'invoice', label: 'Ready to invoice' },
+  { key: 'closed', label: 'Collected and closed' },
+] as const;
+export type StageFilter = (typeof STAGE_FILTERS)[number]['key'];
+export const isStageFilter = (v: unknown): v is StageFilter => STAGE_FILTERS.some((s) => s.key === v);
+
+const SETTLED = { inspection: { is: { status: { in: ['COMPLETED', 'SKIPPED'] } } } };
+
+/**
+ * The database filter for a stage (a Prisma JobCard where, as plain data).
+ * "invoice" is exactly Accounts' Ready to invoice list (lib/actions/job-card-ops.ts).
+ */
+export function stageWhere(stage: StageFilter): Record<string, unknown> {
+  switch (stage) {
+    case 'open': return { status: { in: [...OPEN_STATUSES] } };
+    case 'inspection': return { status: { in: [...BEFORE_WORK] }, NOT: SETTLED };
+    case 'parts': return { OR: [{ status: 'AWAITING_PARTS' }, { status: { in: [...BEFORE_WORK] }, ...SETTLED }] };
+    case 'work': return { status: { in: [...AT_WORK] } };
+    case 'ready': return { status: 'READY_FOR_COLLECTION' };
+    case 'invoice': return readyToInvoiceWhere();
+    case 'closed': return { status: { in: [...FINISHED] }, completedAt: { not: null } };
+  }
+}
+
+/** Finished work with no QuickBooks invoice number yet (a cancelled job handed back has no completedAt and is never invoiced). */
+export function readyToInvoiceWhere(): Record<string, unknown> {
+  return { status: { in: [...INVOICE_STATUSES] }, completedAt: { not: null }, OR: [{ quickbooksInvoiceNo: null }, { quickbooksInvoiceNo: '' }] };
+}
+
+/** "2026-12-07" → that Lagos day's start; undefined for anything else. */
+export function lagosDayStart(ymd: string | undefined | null): Date | undefined {
+  if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return undefined;
+  const d = new Date(`${ymd}T00:00:00+01:00`);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+}
+
+/** A Lagos calendar date for a link ("2026-12-07"). */
+export function lagosYmdOf(d: Date): string {
+  return d.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+}
+
+/** Which date a "from/to" range on the Job Cards list reads. */
+export const DATE_FIELDS = { checked_in: 'createdAt', collected: 'checkedOutAt', ready: 'readyForCollectionAt', completed: 'completedAt', closed: 'closedAt' } as const;
+/** How each date filter reads on the list. */
+export const DATE_LABELS: Record<keyof typeof DATE_FIELDS, string> = { checked_in: 'Checked in', collected: 'Collected', ready: 'Ready for collection', completed: 'Work completed', closed: 'Closed' };
+export type DateField = keyof typeof DATE_FIELDS;
+export const isDateField = (v: unknown): v is DateField => typeof v === 'string' && v in DATE_FIELDS;
+
+/** The date range filter: [from day, to day] inclusive, Lagos days. */
+export function dateWhere(field: DateField, from?: string, to?: string): Record<string, unknown> {
+  const a = lagosDayStart(from);
+  const bStart = lagosDayStart(to);
+  const b = bStart ? new Date(bStart.getTime() + 86_400_000) : undefined;
+  if (!a && !b) return {};
+  return { [DATE_FIELDS[field]]: { ...(a ? { gte: a } : {}), ...(b ? { lt: b } : {}) } };
+}

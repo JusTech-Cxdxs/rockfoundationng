@@ -1,23 +1,25 @@
 import { test, expect } from '@playwright/test';
-import { who } from './people';
+import { SUPERMANAGER, who } from './people';
 import { as, open, expectNoUrlError, latestMail, uniq, visitHealthy, waitOutcome } from './helpers';
 import { jcForm, pickSearchable, reveal } from './workflows';
 import { db } from './db';
 
 /**
- * Scheduling: the Owner sets up a meeting room and makes the Front Desk an
- * aide → the Front Desk books a meeting in the room on its own calendar with
- * a colleague (who is emailed) → books one on the Owner's calendar as the
- * aide → reschedules and cancels. The calendar, rooms, availability, aides
- * and appointments pages all open, and a technician keeps a calendar too.
+ * Scheduling (the staff calendar is the Owner / GMD's in this edition): the
+ * Owner sets up a meeting room and makes a second manager an aide → the aide
+ * books a meeting in the room on its own calendar with a colleague (who is
+ * emailed) → books one on the Owner's calendar as the aide → reschedules and
+ * cancels. The calendar, rooms, availability, aides and appointments pages
+ * all open; Front Desk and a technician are refused.
  */
+const AIDE = SUPERMANAGER;
 test.describe.configure({ mode: 'serial' });
 
 const tag = uniq();
 const lagosDay = (offsetDays = 0) => new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
 const S = { room: `E2E Boardroom ${tag}`, title: `Supplier review ${tag}`, forOwner: `Owner briefing ${tag}`, url: '' };
 
-test('the Owner adds a meeting room and makes the Front Desk an aide', async ({ page }) => {
+test('the Owner adds a meeting room and makes a second manager an aide', async ({ page }) => {
   await as(page, 'owner');
   await page.goto('/schedule/rooms');
   await reveal(page, 'Add a room');
@@ -30,22 +32,22 @@ test('the Owner adds a meeting room and makes the Front Desk an aide', async ({ 
   await expect(page.getByText(S.room).first()).toBeVisible();
 
   const owner = await db().user.findUniqueOrThrow({ where: { email: who('owner').email }, select: { id: true } });
-  const desk = await db().user.findUniqueOrThrow({ where: { email: who('front-desk').email }, select: { id: true } });
+  const desk = await db().user.findUniqueOrThrow({ where: { email: AIDE.email }, select: { id: true } });
   await db().calendarDelegate.deleteMany({ where: { ownerId: owner.id, delegateId: desk.id } });
   await page.goto('/schedule/aides');
   await reveal(page, 'Add an aide');
   const aide = jcForm(page, 'Add aide');
   const official = aide.locator('select[name="ownerId"]');
   if (await official.count()) await official.selectOption(owner.id);
-  await pickSearchable(aide, page, 'Front', new RegExp(who('front-desk').name), 'Search staff by name…');
+  await pickSearchable(aide, page, 'Supervisor Owner', new RegExp(AIDE.name), 'Search staff by name…');
   await aide.getByRole('button', { name: 'Add aide' }).click();
   await waitOutcome(page, /status=aide_added/);
 });
 
-test('the Front Desk books the room with a colleague, who is emailed', async ({ page, request }) => {
+test('the aide books the room with a colleague, who is emailed', async ({ page, request }) => {
   // An earlier run on the same database that stopped before cancelling left its meeting at the same hour.
-  await db().staffAppointment.updateMany({ where: { title: { startsWith: 'Supplier review ' }, status: 'SCHEDULED', createdBy: { email: who('front-desk').email } }, data: { status: 'CANCELLED' } });
-  await as(page, 'front-desk');
+  await db().staffAppointment.updateMany({ where: { title: { startsWith: 'Supplier review ' }, status: 'SCHEDULED', createdBy: { email: AIDE.email } }, data: { status: 'CANCELLED' } });
+  await as(page, AIDE);
   await page.goto('/schedule/new');
   const form = jcForm(page, 'Book appointment');
   const ownerSelect = form.locator('select[name="ownerId"]');
@@ -97,8 +99,8 @@ test('the same room at the same time is refused with a plain message', async ({ 
   await expect(page.locator('main')).toContainText(/is already booked/);
 });
 
-test('as the Owner\'s aide, the Front Desk books on the Owner\'s calendar', async ({ page }) => {
-  await as(page, 'front-desk');
+test('as the Owner\'s aide, the second manager books on the Owner\'s calendar', async ({ page }) => {
+  await as(page, AIDE);
   await page.goto('/schedule/new');
   const form = jcForm(page, 'Book appointment');
   const owner = await db().user.findUniqueOrThrow({ where: { email: who('owner').email }, select: { id: true } });
@@ -115,7 +117,7 @@ test('as the Owner\'s aide, the Front Desk books on the Owner\'s calendar', asyn
 });
 
 test('the meeting is rescheduled, then cancelled', async ({ page }) => {
-  await as(page, 'front-desk');
+  await as(page, AIDE);
   await open(page, S.url);
   await page.getByRole('link', { name: 'Change', exact: true }).first().click();
   await page.waitForURL(/\/edit/);
@@ -133,12 +135,14 @@ test('the meeting is rescheduled, then cancelled', async ({ page }) => {
   expectNoUrlError(page);
 });
 
-test('calendar, rooms, availability, aides and appointments open; a technician keeps a calendar too', async ({ page }) => {
+test('calendar, rooms, availability, aides and appointments open; Front Desk and a technician are refused', async ({ page }) => {
   await as(page, 'owner');
   for (const url of ['/schedule', '/schedule/calendar', '/schedule/rooms', '/schedule/availability', '/schedule/aides', '/schedule/appointments']) {
     await visitHealthy(page, url);
   }
-  await as(page, 'technician');
-  await visitHealthy(page, '/schedule/calendar');
-  await expect(page.getByRole('link', { name: '+ Book an appointment' })).toBeVisible();
+  for (const role of ['front-desk', 'technician'] as const) {
+    await as(page, role);
+    await page.goto('/schedule/calendar');
+    await expect(page.getByRole('heading', { name: "You don't have access to this page" }), role).toBeVisible();
+  }
 });

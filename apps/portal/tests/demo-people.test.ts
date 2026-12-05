@@ -25,7 +25,8 @@ const read = (p: string) => readFileSync(join(ROOT, p), 'utf8');
 const DEMO_DEPARTMENTS = ['workshop', 'mechanical', 'electrical', 'body-spray', 'car-wash', 'store'];
 
 test('every role has a demo sign-in: the Owner for the whole business, the rest at the Ota Workshop; three technicians', () => {
-  for (const role of Object.keys(ROLE_GRANTS)) assert.ok(DEMO_STAFF.some((s) => s.role === role), `${role} has a demo person`);
+  // Analytics access is not a job: the Owner / GMD gives it to someone on their Staff page.
+  for (const role of Object.keys(ROLE_GRANTS).filter((r) => r !== 'analytics-access')) assert.ok(DEMO_STAFF.some((s) => s.role === role), `${role} has a demo person`);
   assert.deepEqual(DEMO_STAFF.filter((s) => s.branch === 'BIZ').map((s) => s.role), ['owner', 'chairman', 'administrator']);
   for (const s of DEMO_STAFF.filter((x) => !['owner', 'chairman', 'administrator'].includes(x.role))) assert.equal(s.branch, 'OTA', `${s.email} works at the Ota Workshop`);
   assert.deepEqual(DEMO_STAFF.filter((s) => s.role === 'technician').map((s) => s.name), ['Technician 1 (Demo)', 'Technician 2 (Demo)', 'Technician 3 (Demo)']);

@@ -2,6 +2,7 @@ import { test, expect, type Page } from '@playwright/test';
 import { as, uniq, open, signIn, signOut, latestMail, linkIn, countMail } from './helpers';
 import { db } from './db';
 import { who } from './people';
+import { MULTI_BRANCH } from './edition';
 
 /**
  * The organisation's people from the old HR list: each becomes an EJO account in
@@ -33,10 +34,15 @@ async function upload(page: Page, body: string): Promise<string> {
 }
 
 test('the staff file: refusals and the totals; the Owner approves; accounts switched off, roles given, nobody emailed', async ({ page, request }) => {
-  const manager = await db().user.findUniqueOrThrow({ where: { email: who('owner').email }, select: { branch: { select: { id: true, name: true } } } });
+  const manager = await db().user.findUniqueOrThrow({ where: { email: who('owner').email }, select: { organisationId: true, branch: { select: { id: true, name: true } } } });
   const branch = manager.branch!;
+  const taken = await db().user.findFirstOrThrow({ where: { organisationId: manager.organisationId, employeeId: { not: null }, deletedAt: null }, select: { employeeId: true } });
+  // Row 8 is refused: an unknown branch, or (one workshop: the Branch column is not read) someone else's employee ID.
+  const row8 = MULTI_BRANCH
+    ? { cells: [`0001${D}7`, `Nowhere ${T}`, mail(7), '', `Nowhere Branch ${T}`, '', 'Technician'], why: `There is no branch “Nowhere Branch ${T}” in this organisation` }
+    : { cells: [`0001${D}7`, `Nowhere ${T}`, mail(7), taken.employeeId!, branch.name, '', 'Technician'], why: `Employee ID ${taken.employeeId} is already someone else’s` };
   const dept = await db().department.findFirstOrThrow({ where: { branchId: branch.id, slug: 'mechanical' }, select: { id: true, name: true } });
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   importUrl = await upload(page, csv([
     ['Personnel number', 'Full name', 'Work email', 'Employee ID', 'Branch', 'Department', 'Roles'],
     [`0001${D}1`, `Ada Import ${T}`, mail(1), `P7-${D}-1`, branch.name, dept.name, 'Technician'],
@@ -45,7 +51,7 @@ test('the staff file: refusals and the totals; the Owner approves; accounts swit
     [`0001${D}4`, `Ada Again ${T}`, mail(1), '', branch.name, '', 'Technician'],
     [`0001${D}5`, `Existing ${T}`, who('owner').email, '', branch.name, '', 'Technician'],
     [`0001${D}6`, `Owner Try ${T}`, mail(6), '', branch.name, '', 'Owner / GMD'],
-    [`0001${D}7`, `Nowhere ${T}`, mail(7), '', `Nowhere Branch ${T}`, '', 'Technician'],
+    row8.cells,
     [`0001${D}8`, `No Dept ${T}`, mail(8), '', branch.name, 'Canteen', 'Technician'],
     [`0001${D}9`, `No Role ${T}`, mail(9), '', branch.name, '', 'Chief Cook'],
   ]));
@@ -58,11 +64,12 @@ test('the staff file: refusals and the totals; the Owner approves; accounts swit
     const r = await db().importRow.findFirstOrThrow({ where: { jobId, rowNumber: n }, select: { status: true, issues: true } });
     return `${r.status}: ${((r.issues as { message: string }[] | null) ?? []).map((i) => i.message).join(' | ')}`;
   };
-  expect(await rowIssues(8)).toMatch(new RegExp(`^REJECTED: .*There is no branch “Nowhere Branch ${T}” in this organisation`));
-  expect(await rowIssues(9)).toMatch(new RegExp(`^REJECTED: .*${branch.name} has no department “Canteen”`));
+  expect(await rowIssues(8)).toContain(`REJECTED: `);
+  expect(await rowIssues(8)).toContain(row8.why);
+  expect(await rowIssues(9)).toMatch(MULTI_BRANCH ? new RegExp(`^REJECTED: .*${branch.name} has no department “Canteen”`) : /^REJECTED: .*There is no department “Canteen”/);
   expect(await rowIssues(10)).toMatch(/^REJECTED: .*There is no role “Chief Cook” in this organisation/);
   await expect(page.getByText(/There is no role “Chief Cook” in this organisation/)).toBeVisible();
-  await expect(page.getByTestId('staff-import-totals')).toContainText('To bring in: 3 people in 1 branch · 1 with no role yet');
+  await expect(page.getByTestId('staff-import-totals')).toContainText(MULTI_BRANCH ? 'To bring in: 3 people in 1 branch · 1 with no role yet' : 'To bring in: 3 people · 1 with no role yet');
   await page.getByRole('button', { name: /Send for approval/ }).click();
   await as(page, 'owner');
   await open(page, importUrl);
@@ -76,7 +83,7 @@ test('the staff file: refusals and the totals; the Owner approves; accounts swit
   expect(people.every((u) => !u.isActive && !u.invitedAt && u.importJobId && u.branchId === branch.id && u.externalSource === 'LEGACY')).toBe(true);
   expect(people[0]!.employeeId).toBe(`P7-${D}-1`);
   expect(people[0]!.departmentId).toBe(dept.id);
-  expect(people[1]!.employeeId).toMatch(/^[A-Z0-9]+-[A-Z0-9]+-\d{4}$/); // issued by EJO for the branch
+  expect(people[1]!.employeeId).toMatch(/^[A-Z0-9]+(?:-[A-Z0-9]+)?-\d{4}$/); // issued by EJO (RFA-0001 in one workshop)
   expect(people[0]!.roles.map((r) => r.role.slug)).toEqual(['technician']);
   expect(people[1]!.roles.map((r) => r.role.slug).sort()).toEqual(['accounts', 'front-desk']);
   expect(people[2]!.roles).toEqual([]);
@@ -122,7 +129,7 @@ test('the Owner sends the invitations; each person gets the welcome once, sets a
 
 test('undo: everyone invited stays (reported); a second import of one not yet invited goes to the Recycle bin and restores switched off', async ({ page }) => {
   const manager = await db().user.findUniqueOrThrow({ where: { email: who('owner').email }, select: { branch: { select: { name: true } } } });
-  await as(page, 'front-desk');
+  await as(page, 'administrator');
   const second = await upload(page, csv([['Full name', 'Work email', 'Branch', 'Roles'], [`Dayo Import ${T}`, mail(10), manager.branch!.name, 'Technician']]));
   await page.getByRole('button', { name: /Send for approval/ }).click();
   await as(page, 'owner');

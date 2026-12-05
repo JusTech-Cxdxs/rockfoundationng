@@ -73,15 +73,18 @@ test('administrator pages: no sideways scroll; dropdowns open above everything',
   await listsFloatOnTop(page, 'role-edit', 1);
 });
 
-test('adding a person has its own page; the department list follows the branch', async ({ page }) => {
+test('adding a person has its own page: no branch to choose (one workshop), a department, a role, a login only if wanted', async ({ page }) => {
   await as(page, 'owner');
   await open(page, '/users?add=1');
   await expect(page).toHaveURL(/\/users\/new$/);
   const form = page.locator('#add-staff');
   await expect(form.getByRole('heading', { name: 'Who they are' })).toBeVisible();
   await expect(form.getByRole('heading', { name: 'Where they work' })).toBeVisible();
-  await expect(form.getByRole('heading', { name: 'What they may do' })).toBeVisible();
-  await expect(form.getByRole('textbox', { name: 'Department' })).toHaveAttribute('placeholder', 'Choose the branch first');
+  await expect(form.getByRole('heading', { name: 'What they do' })).toBeVisible();
+  await expect(form.getByRole('heading', { name: 'Login (optional)' })).toBeVisible();
+  await expect(form.getByRole('textbox', { name: 'Branch' })).toHaveCount(0);
+  await expect(form.getByRole('textbox', { name: 'Department' })).toHaveAttribute('placeholder', 'Type to find a department…');
+  await expect(form.getByRole('checkbox', { name: 'Give this person a login' })).not.toBeChecked();
   await form.getByRole('textbox', { name: 'First role' }).fill('Technician');
   await page.getByRole('option', { name: 'Technician' }).first().click();
   await expect(form).toContainText('Sees and works only on the jobs assigned to them');

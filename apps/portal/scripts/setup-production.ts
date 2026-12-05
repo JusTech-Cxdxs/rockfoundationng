@@ -40,7 +40,7 @@ import { existsSync } from 'node:fs';
 import { Prisma, PrismaClient, type ModuleStatus } from '@prisma/client';
 import { hashPassword } from 'better-auth/crypto';
 import { DEFAULT_OPTIONAL_ROLES } from '@ejo/utils/edition';
-import { CORE_ROLES, OPTIONAL_ROLES, PLATFORM_SUPPORT_LABEL, ROLE_DESCRIPTIONS, ROLE_LABELS } from '../lib/authz/catalogue';
+import { ANALYTICS_ACCESS_ROLE, CORE_ROLES, OPTIONAL_ROLES, PLATFORM_SUPPORT_LABEL, ROLE_DESCRIPTIONS, ROLE_LABELS } from '../lib/authz/catalogue';
 import { platformModules } from '../lib/modules';
 import { SYSTEM_DEPARTMENTS } from '../lib/structure-rules';
 import { branchCode as derivedBranchCode } from '../lib/employee-id';
@@ -142,7 +142,8 @@ async function setUp(prisma: PrismaClient, plan: SetupPlan, unusableHash: string
 
     // The roles (lib/authz/catalogue.ts): what each may do is defined in code; these rows are what people are given.
     let rolesCreated = 0;
-    for (const slug of [...CORE_ROLES, ...OPTIONAL_ROLES]) {
+    // Analytics access: the Owner / GMD gives it to whoever should see Workshop analytics.
+    for (const slug of [...CORE_ROLES, ...OPTIONAL_ROLES, ANALYTICS_ACCESS_ROLE]) {
       const exists = await tx.role.findUnique({ where: { organisationId_slug: { organisationId: org.id, slug } }, select: { id: true } });
       if (exists) continue;
       await tx.role.create({ data: { organisationId: org.id, slug, name: ROLE_LABELS[slug] ?? slug, description: ROLE_DESCRIPTIONS[slug] ?? null, isSystem: true } });
@@ -340,7 +341,7 @@ async function main(): Promise<void> {
     say(`${SETUP_ORG_NAME} is ${r.organisation.created ? 'set up' : 'complete (only what was missing was added)'}.`);
     say(`  Organisation       ${SETUP_ORG_NAME} (${SETUP_ORG_SLUG})${r.organisation.created ? '' : ', already there'}`);
     say(`  Optional roles on  ${r.organisation.optionalRoles.join(', ') || 'none'} (Owner/GMD, Administrator and Front Desk are always on)`);
-    say(`  Branch             ${r.branch.name}${r.branch.created ? '' : ', already there'} (${r.departments} department${r.departments === 1 ? '' : 's'} added)`);
+    say(`  Workshop           ${r.branch.name}${r.branch.created ? '' : ', already there'} (${r.departments} department${r.departments === 1 ? '' : 's'} added)`);
     say(`  Roles added        ${r.rolesCreated}`);
     say(`  Owner              ${r.owner.name} <${p.ownerEmail}>, employee ID ${r.owner.employeeId ?? 'none'}${r.owner.created ? '' : ', already there'}`);
     if (r.platform) say(`  Platform support   ${r.platform.name} <${r.platform.email}>, shown to the workshop as "${PLATFORM_SUPPORT_LABEL}"${r.platform.created ? '' : ', already there'}`);

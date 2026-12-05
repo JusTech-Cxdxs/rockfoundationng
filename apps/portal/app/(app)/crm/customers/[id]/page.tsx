@@ -2,14 +2,14 @@ import Link from 'next/link';
 import { provenanceOf } from '@/lib/data-exchange/provenance-server';
 import { ProvenanceCard } from '@/components/ProvenanceCard';
 import { notFound } from 'next/navigation';
-import { allows, guardPage } from '@/lib/authz/server';
+import { allows, guardPage, guardRoute } from '@/lib/authz/server';
 import { getCustomer360, getCustomerActivity } from '@/lib/actions/crm';
 import { getRecycleBinOffer } from '@/lib/actions/recycle-bin';
 import { RecycleBinPanel } from '@/components/RecycleBinPanel';
 import {
   setCustomerPortalAccessFormAction, sendCustomerSetPasswordLinkFormAction, customerAddressFormAction, customerContactFormAction, customerNoteFormAction, customerCreditTermsFormAction,
 } from '@/lib/actions/crm-form-handlers';
-import { CUSTOMER_ACTION_LABEL, JOB_STATUS_LABEL, customerActionLabel, describeChanges, jobTone, naira } from '@/lib/crm';
+import { CUSTOMER_ACTION_LABEL, JOB_STATUS_LABEL, customerActionLabel, describeChanges, isFinishedJob, jobTone, naira } from '@/lib/crm';
 import { humanizeAction } from '@/lib/humanize-action';
 import { formatDateOnly, formatDateTime, formatDateTimeCompact } from '@/lib/utils/format-date';
 import { pluralize } from '@/lib/utils/pluralize';
@@ -28,6 +28,7 @@ import { customerCanWhatsApp } from '@/lib/whatsapp-messages';
 import { hasEmail } from '@/lib/customer-email';
 import { CustomerCarePanel } from '@/components/crm/CustomerCarePanel';
 import { financeOn } from '@/lib/modules';
+import { EDITION } from '@ejo/utils/edition';
 
 /** Where records from before EJO came from, in this edition's words. */
 const OLD_SYSTEM = 'the old system';
@@ -79,13 +80,17 @@ const STATUS: Record<string, Notice> = {
 
 const METHOD: Record<string, string> = { BANK_TRANSFER: 'Bank transfer', CASH: 'Cash', POS: 'POS (card)' };
 
-export default async function Customer360Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; edit?: string; status?: string; error?: string }> }) {
+export default async function Customer360Page({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ tab?: string; edit?: string; status?: string; error?: string; jobs?: string }> }) {
+  await guardRoute('/crm/customers/[id]');
   await guardPage('crm.view', '/crm');
   const { id } = await params;
   const sp = await searchParams;
   const data = await getCustomer360(id);
   if (!data) notFound();
   const tab = TABS.some((t) => t.key === sp.tab) ? sp.tab! : 'overview';
+  // ?jobs=finished: only the Job Cards behind the "Finished jobs" figure.
+  const finishedOnly = tab === 'jobs' && sp.jobs === 'finished';
+  const finishedJobs = finishedOnly ? data.jobs.filter(isFinishedJob) : [];
   const { customer: c, portal, money, can } = data;
   // Fleet report (a company with vehicles): front desk, Accounts and the Owner.
   const canFleet = c.customerType === 'ORGANIZATION' && data.vehicles.length > 0 && (await allows('money.fleet_report.view'));
@@ -166,10 +171,10 @@ export default async function Customer360Page({ params, searchParams }: { params
         {FINANCE_ON ? <Kpi icon="refund" label="Refunds" value={money.refunded} format="naira" hint="Money returned to them" href={`${base}?tab=payments`} delay={80} /> : null}
         <Kpi icon="calendar" label="Visits" value={money.visits} hint={money.lastVisit ? `Last: ${formatDateOnly(money.lastVisit)}${money.invoicesBefore ? ` · ${money.invoicesBefore} before EJO` : ''}` : 'No visits yet'} href={`${base}?tab=jobs`} delay={120} />
         <Kpi icon="car" label="Vehicles" value={data.vehicles.length} hint={data.vehicles.length ? data.vehicles.slice(0, 2).map((v) => v.plateNumber || v.make).filter(Boolean).join(', ') : 'None registered'} href={`${base}?tab=vehicles`} delay={160} />
-        {FINANCE_ON ? <Kpi icon="receipt" label="Average job" value={money.averageJob} format="naira" hint={`${pluralize(money.finishedJobs, 'finished job')}`} delay={200} /> : <Kpi icon="receipt" label="Finished jobs" value={money.finishedJobs} hint="Completed and handed back" delay={200} />}
+        {FINANCE_ON ? <Kpi icon="receipt" label="Average job" value={money.averageJob} format="naira" hint={`${pluralize(money.finishedJobs, 'finished job')}`} delay={200} /> : <Kpi icon="receipt" label="Finished jobs" value={money.finishedJobs} hint="Completed and handed back" href={`${base}?tab=jobs&jobs=finished`} delay={200} />}
         <Kpi icon="clock" label="Average turnaround" value={money.averageTurnaroundDays} format="days" hint="Received → completed" delay={240} />
       </div>
-      {data.scope.branchOnly ? <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">Visits{FINANCE_ON ? ', jobs and money' : ' and jobs'} show {data.scope.branchName} only — the branch you work in.</p> : null}
+      {data.scope.branchOnly && EDITION.multiBranch ? <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">Visits{FINANCE_ON ? ', jobs and money' : ' and jobs'} show {data.scope.branchName} only — the branch you work in.</p> : null}
 
       {/* Tabs */}
       <nav aria-label="Customer sections" className="mt-6">
@@ -259,16 +264,17 @@ export default async function Customer360Page({ params, searchParams }: { params
         ) : null}
 
         {tab === 'jobs' ? (
-          <Section icon="wrench" title={`Job Cards (${data.jobs.length})`} subtitle="Job Cards, newest first. Billed = what the customer pays (lines under warranty, goodwill and internal excluded).">
-            <JobList jobs={data.jobs} />
+          <Section icon="wrench" title={finishedOnly ? `Finished Job Cards (${finishedJobs.length})` : `Job Cards (${data.jobs.length})`} subtitle={finishedOnly ? 'Completed and handed back, newest first. Cancelled Job Cards are left out.' : 'Job Cards, newest first. Billed = what the customer pays (lines under warranty, goodwill and internal excluded).'}
+            action={finishedOnly ? <Link href={`${base}?tab=jobs`} scroll={false} className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">Show all Job Cards</Link> : undefined}>
+            <JobList jobs={finishedOnly ? finishedJobs : data.jobs} />
           </Section>
         ) : null}
-        {tab === 'jobs' && data.pastJobs.length ? (
+        {tab === 'jobs' && !finishedOnly && data.pastJobs.length ? (
           <Section icon="wrench" title={`Job cards before EJO (${data.pastJobs.length})`} subtitle={`Brought in from ${OLD_SYSTEM}: read-only history. Each counts as a visit; one whose work was a service also set the vehicle’s next-service clock.`} className="mt-6" action={<ExportAction kind="history-jobs" params={{ customerId: id }} label="Export" />}>
             <PastJobList rows={data.pastJobs} />
           </Section>
         ) : null}
-        {FINANCE_ON && tab === 'jobs' && data.invoicesBefore.length ? (
+        {FINANCE_ON && tab === 'jobs' && !finishedOnly && data.invoicesBefore.length ? (
           <Section icon="receipt" title={`From ${OLD_SYSTEM}, before EJO (${data.invoicesBefore.length})`} subtitle={`Invoices brought in from ${OLD_SYSTEM}: read-only history, already settled there. ${naira(money.fromBefore)} in all — counted in lifetime spend, visits and last visit.`} className="mt-6" action={<ExportAction kind="history-invoices" params={{ customerId: id }} label="Export" />}>
             <InvoicesBeforeList rows={data.invoicesBefore} />
           </Section>
@@ -384,7 +390,7 @@ function JobList({ jobs }: { jobs: Data['jobs'] }) {
                 <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--ejo-primary)]/10 text-[var(--ejo-primary)]"><CrmIcon name={j.kind === 'JC' ? 'wrench' : 'calendar'} size={16} /></span>
                 <div className="min-w-0">
                   <p className="flex flex-wrap items-center gap-2 text-sm font-semibold text-[var(--ejo-text)]">{j.number}<Chip tone={jobTone(j.kind, j.status)}>{JOB_STATUS_LABEL[j.kind][j.status] ?? humanizeAction(j.status)}</Chip></p>
-                  <p className="truncate text-xs text-[var(--ejo-text-muted)]">Job Card · {j.vehicleLabel} · opened {formatDateOnly(j.openedAt)}{j.branchName ? ` · ${j.branchName}` : ''}</p>
+                  <p className="truncate text-xs text-[var(--ejo-text-muted)]">Job Card · {j.vehicleLabel} · opened {formatDateOnly(j.openedAt)}{j.branchName && EDITION.multiBranch ? ` · ${j.branchName}` : ''}</p>
                 </div>
               </div>
               {FINANCE_ON ? (

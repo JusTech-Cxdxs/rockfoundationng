@@ -7,11 +7,13 @@ import { PassSheet, PassLine } from '@/components/print/PassSheet';
 import { formatDateTime } from '@/lib/utils/format-date';
 import { qrSvgPath } from '@/lib/barcode/qr';
 import { portalBaseUrl } from '@/lib/portal-url';
+import { guardRoute } from '@/lib/authz/server';
 
 /** The gate pass for a vehicle released by the Workshop: the workshop keeps
  * one copy, the customer signs the acknowledgement. Its QR code opens the
  * gate pass in the portal, so the gate can check it is genuine. */
 export default async function VehicleExitSlip({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ variant?: string }> }) {
+  await guardRoute('/print/vehicle-exit/[id]');
   const { id } = await params;
   const { variant } = await searchParams;
   const isOrg = variant !== 'client';

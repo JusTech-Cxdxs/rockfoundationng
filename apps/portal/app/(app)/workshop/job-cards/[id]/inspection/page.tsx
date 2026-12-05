@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { jobCardVisible, guardAnyPage, getPrincipal } from '@/lib/authz/server';
+import { jobCardVisible, guardAnyPage, getPrincipal, guardRoute } from '@/lib/authz/server';
 import { getVehicleInspection } from '@/lib/actions/vehicle-inspection';
 import { getJobCard } from '@/lib/actions/workshop';
 import { InspectionWorkspace } from '@/components/InspectionWorkspace';
@@ -15,6 +15,7 @@ export default async function VehicleInspectionPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string; status?: string }>;
 }) {
+  await guardRoute('/workshop/job-cards/[id]/inspection');
   await guardAnyPage(['workshop.view'], '/workshop');
   const { id: jobCardId } = await params;
   // An id the viewer can't see is a 404.

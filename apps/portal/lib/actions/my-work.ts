@@ -1,6 +1,6 @@
 'use server';
 
-import { prisma } from '@ejo/database';
+import { prisma, type Prisma } from '@ejo/database';
 import { allows, getPrincipal, myOrganisationId, reachWhere, jobCardReach } from '@/lib/authz/server';
 import { ticketReachWhere } from '@/lib/support-rules';
 import { requireUser } from './workshop';
@@ -8,6 +8,13 @@ import { lagosYmd } from '@/lib/nigeria-calendar';
 import { fenceStaffHelp } from '@/lib/support/reach';
 import { isOffPermission } from '@/lib/edition';
 import { READY_TO_INVOICE_STATUSES } from '@/lib/job-card-ops-core';
+import { dateWhere, lagosYmdOf, stageWhere } from '@/lib/job-flow';
+import { financeOn } from '@/lib/modules';
+
+/** The Job Cards list, filtered: every count below opens the list that shows exactly those Job Cards. */
+function jobList(params: Record<string, string>): string {
+  return `/workshop/job-cards?${new URLSearchParams(params).toString()}`;
+}
 
 /**
  * The personal side of the dashboard: the jobs this person is working on,
@@ -34,7 +41,8 @@ export async function getMyWorkItems(): Promise<MyWorkItem[]> {
   const user = await requireUser();
   const work = await jobCardReach({ lens: false });
   const [jcs, reminders] = await Promise.all([
-    prisma.jobCard.findMany({ where: { ...work, supervisorId: user.id, approvalStatus: 'APPROVED', assignedTechnicianId: null, status: { in: [...JC_OPEN] } }, take: 20, select: { id: true, jobNumber: true, updatedAt: true } }),
+    // Operations-only edition: the desk writes the technician on the Job Card, so there is nothing to assign here.
+    financeOn() ? prisma.jobCard.findMany({ where: { ...work, supervisorId: user.id, approvalStatus: 'APPROVED', assignedTechnicianId: null, status: { in: [...JC_OPEN] } }, take: 20, select: { id: true, jobNumber: true, updatedAt: true } }) : Promise.resolve([] as { id: string; jobNumber: string; updatedAt: Date }[]),
     // My own reminders that are due: delivered by the 10-minute job, or past due and not yet delivered.
     prisma.reminder.findMany({ where: { ownerId: user.id, OR: [{ status: 'SENT' }, { status: 'PENDING', dueAt: { lte: new Date() } }] }, orderBy: { dueAt: 'asc' }, take: 20, select: { id: true, title: true, recordRef: true, dueAt: true } }),
   ]);
@@ -104,17 +112,18 @@ export async function getMyNumbers(): Promise<MyNumber[]> {
   const out: MyNumber[] = [];
 
   if (canWork) {
-    const done = await prisma.jobCard.findMany({ where: { ...jobs, assignedTechnicianId: user.id, completedAt: { gte: since } }, take: 500, select: { workStartedAt: true, completedAt: true } });
+    const sinceYmd = lagosYmdOf(since);
+    const done = await prisma.jobCard.findMany({ where: { AND: [jobs, { assignedTechnicianId: user.id }, dateWhere('completed', sinceYmd) as Prisma.JobCardWhereInput] }, take: 5000, select: { workStartedAt: true, completedAt: true } });
     const timed = done.filter((d: { workStartedAt: Date | null; completedAt: Date | null }) => d.workStartedAt && d.completedAt && d.completedAt > d.workStartedAt);
     const hours = timed.length ? timed.reduce((s: number, d: { workStartedAt: Date | null; completedAt: Date | null }) => s + (d.completedAt!.getTime() - d.workStartedAt!.getTime()), 0) / timed.length / 3600000 : 0;
-    const open = await n(prisma.jobCard.count({ where: { ...jobs, assignedTechnicianId: user.id, status: { in: [...JC_OPEN] } } }));
-    out.push({ label: 'My jobs in progress', value: open, hint: 'Assigned to you, not yet completed', icon: 'wrench' });
-    out.push({ label: 'Completed this month', value: done.length, hint: 'Jobs you finished', icon: 'check-circle', tone: 'success' });
+    const open = await n(prisma.jobCard.count({ where: { AND: [jobs, { assignedTechnicianId: user.id }, stageWhere('open') as Prisma.JobCardWhereInput] } }));
+    out.push({ label: 'My jobs in the workshop', value: open, hint: 'Assigned to you, not yet collected', href: jobList({ stage: 'open', technician: user.id }), icon: 'wrench' });
+    out.push({ label: 'Completed this month', value: done.length, hint: 'Jobs you finished', href: jobList({ technician: user.id, date: 'completed', from: sinceYmd }), icon: 'check-circle', tone: 'success' });
     out.push({ label: 'Average time per job', value: Math.round(hours * 10) / 10, decimals: 1, suffix: ' h', hint: timed.length ? `From start to completed, ${timed.length === 1 ? '1 job' : `${timed.length} jobs`} this month` : 'No timed jobs yet this month', icon: 'clock' });
   }
   if (canSupervise) {
-    const sup = await n(prisma.jobCard.count({ where: { ...jobs, supervisorId: user.id, status: { in: [...JC_OPEN, 'COMPLETED'] } } }));
-    out.push({ label: 'Jobs I supervise', value: sup, hint: 'Open jobs you are responsible for', icon: 'users' });
+    const sup = await n(prisma.jobCard.count({ where: { AND: [jobs, { supervisorId: user.id }, stageWhere('open') as Prisma.JobCardWhereInput] } }));
+    out.push({ label: 'Jobs I supervise', value: sup, hint: 'Still in the workshop, yours to oversee', href: jobList({ stage: 'open', supervisor: user.id }), icon: 'users' });
   }
   if (canSource) {
     const prs = await n(prisma.partRequestSlip.count({ where: { ...work, requestedById: user.id, status: { in: ['PENDING_HOD_APPROVAL', 'PENDING_STORE_APPROVAL', 'APPROVED'] } } }));
@@ -122,19 +131,19 @@ export async function getMyNumbers(): Promise<MyNumber[]> {
   }
   if (frontDesk) {
     const [ready, opened] = await Promise.all([
-      n(prisma.jobCard.count({ where: { ...jobs, status: 'READY_FOR_COLLECTION' } })),
-      n(prisma.jobCard.count({ where: { ...jobs, createdById: user.id, createdAt: { gte: since } } })),
+      n(prisma.jobCard.count({ where: { AND: [jobs, stageWhere('ready') as Prisma.JobCardWhereInput] } })),
+      n(prisma.jobCard.count({ where: { AND: [jobs, { createdById: user.id }, dateWhere('checked_in', lagosYmdOf(since)) as Prisma.JobCardWhereInput] } })),
     ]);
-    out.push({ label: 'Ready for collection', value: ready, hint: 'Vehicles waiting for their customers', href: '/workshop/custody', icon: 'car', tone: ready ? 'warning' : 'neutral' });
-    out.push({ label: 'Opened by me this month', value: opened, hint: 'Job Cards', icon: 'clipboard' });
+    out.push({ label: 'Ready for collection', value: ready, hint: 'Vehicles waiting for their customers', href: jobList({ stage: 'ready' }), icon: 'car', tone: ready ? 'warning' : 'neutral' });
+    out.push({ label: 'Opened by me this month', value: opened, hint: 'Job Cards', href: jobList({ openedBy: user.id, date: 'checked_in', from: lagosYmdOf(since) }), icon: 'clipboard' });
   }
   if (closes) {
     const [inWork, closed] = await Promise.all([
-      n(prisma.jobCard.count({ where: { ...jobs, status: { in: [...JC_OPEN] } } })),
-      n(prisma.jobCard.count({ where: { ...jobs, closedAt: { gte: since } } })),
+      n(prisma.jobCard.count({ where: { AND: [jobs, stageWhere('open') as Prisma.JobCardWhereInput] } })),
+      n(prisma.jobCard.count({ where: { AND: [jobs, dateWhere('closed', lagosYmdOf(since)) as Prisma.JobCardWhereInput] } })),
     ]);
-    out.push({ label: 'Jobs in the workshop', value: inWork, hint: 'Job Cards being worked on', href: '/workshop/custody', icon: 'garage' });
-    out.push({ label: 'Closed this month', value: closed, hint: 'Job Cards', icon: 'check-circle', tone: 'success' });
+    out.push({ label: 'Jobs in the workshop', value: inWork, hint: 'Checked in, not yet collected', href: jobList({ stage: 'open' }), icon: 'garage' });
+    out.push({ label: 'Closed this month', value: closed, hint: 'Job Cards', href: jobList({ date: 'closed', from: lagosYmdOf(since) }), icon: 'check-circle', tone: 'success' });
   }
   if (release) {
     const [toRelease, low] = await Promise.all([

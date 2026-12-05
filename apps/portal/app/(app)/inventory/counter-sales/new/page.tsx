@@ -1,5 +1,5 @@
 import { prisma } from '@ejo/database';
-import { guardAnyPage, myOrganisationId } from '@/lib/authz/server';
+import { guardAnyPage, myOrganisationId, guardRoute } from '@/lib/authz/server';
 import { CounterSaleForm } from '@/components/CounterSaleForm';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { OrgTrail } from '@/components/OrgTrail';
@@ -9,6 +9,7 @@ export const dynamic = 'force-dynamic';
 
 /** A new counter sale: the buyer, the parts at their selling price, VAT and the payment. */
 export default async function NewCounterSalePage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
+  await guardRoute('/inventory/counter-sales/new');
   await guardAnyPage(['store.counter.sell'], '/inventory/counter-sales/new');
   const { error } = await searchParams;
   const organisationId = await myOrganisationId();

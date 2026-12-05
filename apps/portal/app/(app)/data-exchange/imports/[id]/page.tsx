@@ -1,5 +1,5 @@
 import { notFound } from 'next/navigation';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { getImportJob } from '@/lib/actions/data-exchange';
 import { ENTITIES, sourceWords } from '@/lib/data-exchange/fields';
 import { importStatus } from '@/lib/data-exchange/status';
@@ -10,6 +10,7 @@ import { PageHeader, StatusChip } from '@/components/ui';
 export const dynamic = 'force-dynamic';
 
 export default async function ImportJobPage({ params }: { params: Promise<{ id: string }> }) {
+  await guardRoute('/data-exchange/imports/[id]');
   // Finance too: they confirm the value of opening-stock imports (the action shows them stock imports only).
   await guardAnyPage(['dataexchange.import.run', 'dataexchange.import.approve', 'workshop.payment.record'], '/data-exchange/imports');
   const { id } = await params;

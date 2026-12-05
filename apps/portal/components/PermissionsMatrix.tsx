@@ -1,9 +1,11 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { EDITION } from '@ejo/utils/edition';
 
 export type MatrixRow = { key: string; module: string; label: string; cells: (string | null)[] };
-const SCOPE_LABEL: Record<string, string> = { ALL: 'All branches', BRANCH: 'Their branch', DEPARTMENT: 'Their department', ASSIGNED: 'Jobs assigned to them', OWN: 'Their own' };
+// One workshop (EDITION.multiBranch off): no branches to speak of — wording only, the reach is unchanged.
+const SCOPE_LABEL: Record<string, string> = { ALL: EDITION.multiBranch ? 'All branches' : 'Everywhere', BRANCH: EDITION.multiBranch ? 'Their branch' : 'The workshop', DEPARTMENT: 'Their department', ASSIGNED: 'Jobs assigned to them', OWN: 'Their own' };
 const SCOPE_TONE: Record<string, string> = {
   ALL: 'bg-[var(--ejo-primary)]/15 text-[var(--ejo-primary)]', BRANCH: 'bg-[var(--ejo-info)]/15 text-[var(--ejo-info)]',
   DEPARTMENT: 'bg-teal-500/15 text-teal-600', ASSIGNED: 'bg-[var(--ejo-warning)]/15 text-[var(--ejo-warning)]', OWN: 'bg-[var(--ejo-text-muted)]/10 text-[var(--ejo-text-muted)]',

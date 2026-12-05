@@ -1,5 +1,5 @@
 import { financeOn } from '@/lib/modules';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { prisma } from '@ejo/database';
 import { getOrganisation } from '@/lib/actions/organisation';
 import { updateBillingSettingsFormAction, updateOrganisationFormAction } from '@/lib/actions/organisation-form-handlers';
@@ -10,6 +10,8 @@ import { HotlineListInput } from '@/components/HotlineListInput';
 import { LoadingLink } from '@/components/LoadingLink';
 import { EditIcon, BuildingIcon } from '@/components/icons';
 import { EmptyState, PageTitle } from '@/components/ui';
+import { getWorkshopBranchId } from '@/lib/workshop-core';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * The organisation's printed identity (name, legal name, hotlines, address,
@@ -17,6 +19,7 @@ import { EmptyState, PageTitle } from '@/components/ui';
  * Read-only by default; `?edit=true` shows the form.
  */
 export default async function OrganisationPage({ searchParams }: { searchParams: Promise<{ error?: string; status?: string; edit?: string; editBilling?: string }> }) {
+  await guardRoute('/organisation');
   await guardPage('admin.organisation.manage', '/organisation');
   const { error, status, edit, editBilling } = await searchParams;
   const organisation = await getOrganisation();
@@ -101,7 +104,7 @@ export default async function OrganisationPage({ searchParams }: { searchParams:
             <HotlineListInput initialValues={organisation.hotlines} />
           </div>
           <div>
-            <label htmlFor="app-organisation-hqAddress" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">HQ Address</label>
+            <label htmlFor="app-organisation-hqAddress" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">{EDITION.multiBranch ? 'HQ Address' : 'Address'}</label>
             <input id="app-organisation-hqAddress"
               name="hqAddress"
               defaultValue={organisation.hqAddress ?? ''}
@@ -173,7 +176,7 @@ export default async function OrganisationPage({ searchParams }: { searchParams:
               <dd className="mt-0.5 text-sm text-[var(--ejo-text)]">{organisation.hotlines.length > 0 ? organisation.hotlines.join(', ') : '—'}</dd>
             </div>
             <div className="sm:col-span-2">
-              <dt className="text-xs font-medium text-[var(--ejo-text-muted)]">HQ Address</dt>
+              <dt className="text-xs font-medium text-[var(--ejo-text-muted)]">{EDITION.multiBranch ? 'HQ Address' : 'Address'}</dt>
               <dd className="mt-0.5 text-sm text-[var(--ejo-text)]">{organisation.hqAddress ?? '—'}</dd>
             </div>
             <div>
@@ -298,17 +301,21 @@ function BillingAndTax({ organisation, isEditing }: { organisation: { id: string
  * separately); shown here so it is found where billing is set.
  */
 async function WhereCustomersPay({ organisationId }: { organisationId: string }) {
-  const branches = await prisma.branch.findMany({
+  const all = await prisma.branch.findMany({
     where: { businessUnit: { organisationId }, isActive: true },
     orderBy: { name: 'asc' },
     select: { id: true, name: true, bankName: true, bankAccountName: true, bankAccountNumber: true },
   });
+  // One workshop (EDITION.multiBranch off): the workshop's own account, with no branch named.
+  const workshopId = EDITION.multiBranch ? null : await getWorkshopBranchId().catch(() => null);
+  const one = EDITION.multiBranch ? null : (all.find((b: (typeof all)[number]) => b.id === workshopId) ?? all[0] ?? null);
+  const branches = EDITION.multiBranch ? all : one ? [one] : [];
   if (!branches.length) return null;
   return (
     <section className="mt-8 max-w-3xl" aria-labelledby="where-customers-pay">
       <h2 id="where-customers-pay" className="text-base font-semibold text-[var(--ejo-text)]">Where customers pay</h2>
       <p className="mb-3 mt-1 text-sm text-[var(--ejo-text-muted)]">
-        The bank account printed on estimates, invoices and payment requests, set for each branch.
+        {EDITION.multiBranch ? 'The bank account printed on estimates, invoices and payment requests, set for each branch.' : 'The bank account printed on estimates, invoices and payment requests.'}
       </p>
       <ul className="divide-y divide-[var(--ejo-border)] rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)]">
         {branches.map((b) => {
@@ -316,7 +323,7 @@ async function WhereCustomersPay({ organisationId }: { organisationId: string })
           return (
             <li key={b.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4" data-testid="branch-bank">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-[var(--ejo-text)]">{b.name}</p>
+                <p className="text-sm font-medium text-[var(--ejo-text)]">{EDITION.multiBranch ? b.name : 'Bank account'}</p>
                 <p className="mt-0.5 text-sm text-[var(--ejo-text-muted)]">
                   {set ? `${b.bankName} · ${b.bankAccountName} · ${b.bankAccountNumber}` : 'Not set yet: customers will not see where to pay.'}
                 </p>

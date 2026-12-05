@@ -1,5 +1,5 @@
 import { OrgTrail } from '@/components/OrgTrail';
-import { allows } from '@/lib/authz/server';
+import { allows, guardRoute } from '@/lib/authz/server';
 import { PageHeader, NavCard, type IconName } from '@/components/ui';
 import { moduleIsOn } from '@/lib/modules';
 
@@ -18,6 +18,7 @@ const sections = allSections.filter((s) => s.href !== '/workshop/parts-requests'
 
 /** Workshop landing page: links to each workshop area. */
 export default async function WorkshopPage() {
+  await guardRoute('/workshop');
   // Customers live in the Customers (CRM) hub for anyone who can open it; link there directly.
   const [canCrm, canBookings] = await Promise.all([allows('crm.view'), allows('workshop.appointment.view')]);
   const cards = sections

@@ -93,10 +93,11 @@ test('switching an account off signs the person out at once; switching on lets t
 
 test('every administration page opens cleanly', async ({ page }) => {
   await as(page, 'owner');
-  for (const url of ['/users', '/roles', '/permissions', '/structure', '/branches', '/organisation', '/settings', '/analytics', '/audit-logs', '/profile']) {
+  // One workshop: no Branches list; the workshop's own details open from Structure.
+  for (const url of ['/users', '/roles', '/permissions', '/structure', '/organisation', '/settings', '/analytics', '/audit-logs', '/profile']) {
     await visitHealthy(page, url);
   }
-  await page.goto('/branches');
+  await page.goto('/structure');
   await page.locator('main a[href^="/branches/"]').first().click();
   await page.waitForURL(/\/branches\/[^/]+/);
   await expect(page.locator('main h1').first()).toBeVisible();

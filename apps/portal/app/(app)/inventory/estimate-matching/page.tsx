@@ -1,4 +1,4 @@
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { listUnmatchedStorePartLines, getStoreBranchId } from '@/lib/actions/store';
 import { LoadingLink } from '@/components/LoadingLink';
 import { pluralize } from '@/lib/utils/pluralize';
@@ -29,6 +29,7 @@ type MatchingGroup = {
  * each Job Card's own page.
  */
 export default async function EstimateMatchingPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  await guardRoute('/inventory/estimate-matching');
   await guardAnyPage(['store.view'], '/inventory');
   const { q } = await searchParams;
   const branchId = await getStoreBranchId();

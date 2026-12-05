@@ -1,5 +1,5 @@
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
-import { guardModule } from '@/lib/authz/server';
+import { guardModule, guardRoute } from '@/lib/authz/server';
 import { guardAnyPage, allows } from '@/lib/authz/server';
 import { notFound } from 'next/navigation';
 import { getJobCard } from '@/lib/actions/workshop';
@@ -28,6 +28,7 @@ export default async function RequestPartsPage({
   params: Promise<{ id: string }>;
   searchParams: Promise<{ error?: string }>;
 }) {
+  await guardRoute('/workshop/job-cards/[id]/request-parts');
   await guardModule('inventory', '/workshop/job-cards/request-parts');
   await guardAnyPage(['workshop.view'], '/workshop');
   const { id } = await params;

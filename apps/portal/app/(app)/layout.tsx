@@ -15,6 +15,7 @@ import { NavProgress } from '@/components/NavProgress';
 import { SelectSearch } from '@/components/SelectSearch';
 import { BranchLensBar } from '@/components/BranchLensBar';
 import { getBranchLensOptions } from '@/lib/actions/branch-lens';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * Signed-in shell. The user's name and role come from Prisma (`fullName`),
@@ -51,7 +52,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const principal = principalResult.value;
 
   // Organisation-wide roles: the branch bar (all branches, or one).
-  const lens = await getBranchLensOptions().catch(() => null);
+  // One workshop (EDITION.multiBranch off): no branch switcher.
+  const lens = EDITION.multiBranch ? await getBranchLensOptions().catch(() => null) : null;
   // The kind of branch in view: the menu offers only the areas that branch has (a plant has no Inventory; a workshop has no line).
   const view = await getBranchView().catch(() => ({}));
 
@@ -59,7 +61,8 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
   const roleSlugs = (user.roles ?? []).map((r: { role: { slug: string } }) => r.role.slug);
   const isMaster = (user.roles ?? []).some((r: { role: { isSuperAdmin: boolean } }) => r.role.isSuperAdmin);
   const roleLabel = primaryRoleLabel(roleSlugs, isMaster) ?? user.roles[0]?.role.name ?? 'No role assigned';
-  const where = isMaster || isOwnerRole(roleSlugs) ? null : user.department?.name ?? user.branch?.name ?? null;
+  // One workshop: the department only, never the branch's name.
+  const where = isMaster || isOwnerRole(roleSlugs) ? null : user.department?.name ?? (EDITION.multiBranch ? user.branch?.name : null) ?? null;
   const roleName = where ? `${roleLabel} · ${where}` : roleLabel;
 
   // The menu folded to icons (desktop), remembered on this browser — read here so it never flickers.
@@ -74,7 +77,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         roleName={roleName}
         initialCollapsed={collapsed}
         // The branch bar only where there is a choice: a single workshop needs no "All branches".
-        lensBar={lens && lens.branches.length > 1 ? <BranchLensBar options={lens} /> : null}
+        lensBar={EDITION.multiBranch && lens && lens.branches.length > 1 ? <BranchLensBar options={lens} /> : null}
       >
         {children}
       </AppShell>

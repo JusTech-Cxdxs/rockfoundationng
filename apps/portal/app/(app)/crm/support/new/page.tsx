@@ -1,5 +1,5 @@
 import { prisma } from '@ejo/database';
-import { guardPage, myOrganisationId } from '@/lib/authz/server';
+import { guardPage, myOrganisationId, guardRoute } from '@/lib/authz/server';
 import { PageHeader } from '@/components/ui';
 import { NewSupportForm } from '@/components/support/NewSupportForm';
 
@@ -8,6 +8,7 @@ export const dynamic = 'force-dynamic';
 
 /** A colleague logs a call, a walk-in or a message as a support request. */
 export default async function NewSupportRequestPage() {
+  await guardRoute('/crm/support/new');
   await guardPage('support.tickets.manage', '/crm/support/new');
   const organisationId = await myOrganisationId();
   const queues = organisationId ? await prisma.supportQueue.findMany({ where: { organisationId, active: true }, orderBy: [{ isDefault: 'desc' }, { name: 'asc' }], select: { id: true, name: true } }) : [];

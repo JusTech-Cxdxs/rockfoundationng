@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getSupportSetup } from '@/lib/actions/support-admin';
 import { saveSupportQueueAction } from '@/lib/actions/support-form-handlers';
 import { LoadingLink } from '@/components/LoadingLink';
@@ -12,6 +12,7 @@ export const dynamic = 'force-dynamic';
 
 /** The support teams (queues): one row each, opening its own page; and adding a team. */
 export default async function SupportTeamsPage({ searchParams }: { searchParams: Promise<{ status?: string; error?: string; edit?: string }> }) {
+  await guardRoute('/settings/support/teams');
   await guardPage('support.manage', '/settings/support');
   const sp = await searchParams;
   const s = await getSupportSetup();

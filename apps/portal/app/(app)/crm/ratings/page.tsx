@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getRatings } from '@/lib/actions/customer-care';
 import { CareTabs } from '@/components/crm/CareTabs';
 import { EmptyState, Icon, PageHeader, SectionCard, StatTile } from '@/components/ui';
@@ -16,9 +16,13 @@ function Stars({ score }: { score: number }) {
   );
 }
 
-export default async function RatingsPage() {
+export default async function RatingsPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
+  await guardRoute('/crm/ratings');
   await guardPage('crm.view', '/crm/ratings');
-  const r = await getRatings();
+  const sp = await searchParams;
+  // ?show=answered | asked: the list behind the "Answered" or "Asked" figure.
+  const show = sp.show === 'answered' || sp.show === 'asked' ? sp.show : null;
+  const r = await getRatings({ show: show ?? undefined });
   const max = Math.max(1, ...r.distribution.map((d) => d.count));
   const responseRate = r.sent ? Math.round((r.answered / r.sent) * 100) : null;
   return (
@@ -27,8 +31,8 @@ export default async function RatingsPage() {
       <CareTabs active="/crm/ratings" />
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <StatTile icon="star" label="Average (90 days)" value={r.average ?? '–'} suffix={r.average ? ' / 5' : undefined} decimals={1} tone={r.average === null ? 'neutral' : r.average >= 4 ? 'success' : r.average >= 3 ? 'warning' : 'error'} />
-        <StatTile icon="check-circle" label="Answered" value={r.answered} />
-        <StatTile icon="megaphone" label="Asked" value={r.sent} />
+        <StatTile icon="check-circle" label="Answered" value={r.answered} hint="Last 90 days" href="/crm/ratings?show=answered#ratings-list" />
+        <StatTile icon="megaphone" label="Asked" value={r.sent} hint="Last 90 days" href="/crm/ratings?show=asked#ratings-list" />
         <StatTile icon="percent" label="Answer rate" value={responseRate ?? '–'} suffix={responseRate !== null ? '%' : undefined} />
       </div>
       <div className="grid gap-6 lg:grid-cols-[18rem_1fr]">
@@ -43,7 +47,24 @@ export default async function RatingsPage() {
             ))}
           </ul>
         </SectionCard>
-        <SectionCard icon="chat" title="Latest answers">
+        {r.asked ? (
+        <SectionCard id="ratings-list" icon="megaphone" title={`Asked in the last 90 days (${r.asked.length})`} actions={<Link href="/crm/ratings" className="text-sm font-medium text-[var(--ejo-primary)] hover:underline">Latest answers</Link>}>
+          {r.asked.length ? (
+            <ul className="divide-y divide-[var(--ejo-border)]">
+              {r.asked.map((x) => (
+                <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm" data-testid="rating-asked">
+                  <span>
+                    <Link href={`/crm/customers/${x.customer.id}`} className="font-medium hover:underline">{x.customer.name}</Link> · <Link href={`/workshop/job-cards/${x.job.id}`} className="hover:underline">{x.job.number}</Link>
+                    <span className="block text-xs text-[var(--ejo-text-muted)]">Asked {formatDateTime(x.sentAt)}</span>
+                  </span>
+                  {x.score ? <span className="flex items-center gap-2"><Stars score={x.score} /><span className="text-xs text-[var(--ejo-text-muted)]">{x.label}</span></span> : <span className="text-xs text-[var(--ejo-text-muted)]">Not answered yet</span>}
+                </li>
+              ))}
+            </ul>
+          ) : <EmptyState icon="star" title="Nobody was asked in the last 90 days" compact />}
+        </SectionCard>
+        ) : (
+        <SectionCard id="ratings-list" icon="chat" title={show === 'answered' ? `Answered in the last 90 days (${r.recent.length})` : 'Latest answers'} actions={show === 'answered' ? <Link href="/crm/ratings" className="text-sm font-medium text-[var(--ejo-primary)] hover:underline">Latest only</Link> : undefined}>
           {r.recent.length ? (
             <ul className="divide-y divide-[var(--ejo-border)]">
               {r.recent.map((x) => (
@@ -62,6 +83,7 @@ export default async function RatingsPage() {
             </ul>
           ) : <EmptyState icon="star" title="No ratings yet" compact>Every collected vehicle gets a “How did we do?” link by email, and front desk can send it on WhatsApp from the Job Card.</EmptyState>}
         </SectionCard>
+        )}
       </div>
     </div>
   );

@@ -1,6 +1,7 @@
 import { portalBaseUrl, websiteBaseUrl } from '@/lib/portal-url';
 import { prisma } from '@ejo/database';
 import { sendEmail } from '@/lib/email';
+import { hasLogin } from '@/lib/staff-rules';
 import { renderStaffNoticeEmail } from '@/lib/email-templates/staff-notice';
 import { BROADCAST_CATEGORY, reaches, isCustomerAudience } from '@/lib/notification-rules';
 import { renderCustomerBroadcastEmail } from '@/lib/email-templates/customer-broadcast';
@@ -89,7 +90,8 @@ export async function deliverDueBroadcastEmails(now: Date = new Date()): Promise
       continue;
     }
     const users = await prisma.user.findMany({ where: { organisationId: b.organisationId, isActive: true }, select: { fullName: true, email: true, branchId: true, departmentId: true, roles: { select: { role: { select: { slug: true } } } } } });
-    const audience = users.filter((u: (typeof users)[number]) => u.email && reaches(b, { branchId: u.branchId, departmentId: u.departmentId, roleSlugs: u.roles.map((r: { role: { slug: string } }) => r.role.slug) }));
+    // Staff without a login are not emailed (lib/staff-rules.ts hasLogin).
+    const audience = users.filter((u: (typeof users)[number]) => hasLogin(u.email) && reaches(b, { branchId: u.branchId, departmentId: u.departmentId, roleSlugs: u.roles.map((r: { role: { slug: string } }) => r.role.slug) }));
     const meta = BROADCAST_CATEGORY[b.category] ?? BROADCAST_CATEGORY.ANNOUNCEMENT!;
     const portal = portalBaseUrl();
     const onWhatsApp = await whatsAppToStaff({ to: audience, key: 'staff_announcement', related: { type: 'Broadcast', id: b.id }, values: { title: b.title, message: b.message.slice(0, 400), link: `${portal}/notifications?tab=broadcasts` } });

@@ -1,4 +1,4 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { BackLink, PageHeader, SectionCard } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
@@ -14,6 +14,7 @@ const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'
 
 /** Settings → Bookings (the Owner): days open, time slots, vehicles a day per kind of visit, how far ahead and how much notice. */
 export default async function AppointmentSettingsPage({ searchParams }: { searchParams: Promise<{ status?: string; error?: string }> }) {
+  await guardRoute('/settings/bookings');
   await guardPage('admin.organisation.manage', '/settings/bookings');
   const sp = await searchParams;
   const s = await getAppointmentSettings();

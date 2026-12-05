@@ -1,4 +1,5 @@
-import { guardPage } from '@/lib/authz/server';
+import { getPrincipal, guardPage, guardRoute } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
 import { getItControlRoom } from '@/lib/actions/it';
 import { LoadingLink } from '@/components/LoadingLink';
@@ -8,6 +9,7 @@ import { formatDateTime, formatRelative } from '@/lib/utils/format-date';
 import { pluralize } from '@/lib/utils/pluralize';
 import { PERMISSIONS, type PermissionKey } from '@/lib/authz/catalogue';
 import { permissionShown } from '@/lib/edition';
+import { EDITION } from '@ejo/utils/edition';
 
 export const metadata = { title: 'IT control room' };
 export const dynamic = 'force-dynamic';
@@ -46,8 +48,11 @@ function SignInBars({ days }: { days: { label: string; ok: number; failed: numbe
  * scheduled job. Read-only; each section opens the page where it is managed.
  */
 export default async function ItControlRoomPage() {
-  await guardPage('audit.view', '/it');
-  const it = await getItControlRoom();
+  await guardRoute('/it');
+  await guardPage('it.control_room.view', '/it');
+  const [it, principal] = await Promise.all([getItControlRoom(), getPrincipal()]);
+  // Each figure opens the list it counts (same window, same event), when the viewer may open that page.
+  const open = (href: string) => (routeAllowed(principal, href) ? href : undefined);
   const p = it.pulse;
   const health = [
     { ok: p.schema.state === 'current', label: p.schema.state === 'current' ? `Database up to date (${p.schema.expected})` : p.schema.state === 'behind' ? `Database behind: needs ${p.schema.expected}` : 'Database version not checked', href: '/settings#health' },
@@ -64,23 +69,23 @@ export default async function ItControlRoomPage() {
       <PageHeader
         hero
         icon="shield"
-        eyebrow={it.lensBranch ? `${it.lensBranch}: people, errors, refused attempts and support · the rest organisation-wide` : 'Whole organisation'}
+        eyebrow={it.lensBranch ? `${it.lensBranch}: people, errors, refused attempts and support · the rest organisation-wide` : EDITION.multiBranch ? 'Whole organisation' : 'The whole business'}
         title="IT control room"
         description={`Systems, people, access, errors and support — as of ${formatDateTime(it.asOf)}. Read-only: each section opens the page where it is managed.`}
         actions={<AskEnyoButton variant="solid" send speak icon="speaker" label="Brief me on IT" question={`Give me a spoken IT briefing${it.lensBranch ? ` for ${it.lensBranch}` : ''}: health checks, sign-ins and failed sign-ins, accounts never used, access changes, refused attempts, the latest errors grouped by cause (use explain_error), the Support centre and scheduled jobs. End with the three things IT should do first.`} />}
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        <StatTile icon="activity" label="Health checks passing" value={`${healthy}/${health.length}`} tone={healthy === health.length ? 'brand' : 'warning'} href="/settings#health" />
-        <StatTile icon="users" label="Active accounts" value={p.people.active} hint={`${p.people.switchedOff} switched off`} href="/users" />
+        <StatTile icon="activity" label="Health checks passing" value={`${healthy}/${health.length}`} tone={healthy === health.length ? 'brand' : 'warning'} href="/it#health-checks" />
+        <StatTile icon="users" label="Active accounts" value={p.people.active} hint={`${p.people.switchedOff} switched off`} href={open('/users?show=active')} />
         <StatTile icon="key" label="Signed in now" value={it.signIns.sessionsActive} hint="Sessions not yet expired" />
-        <StatTile icon="lock" label="Failed sign-ins (24 h)" value={p.people.failed24h} tone={p.people.accountsUnderAttack ? 'error' : p.people.failed24h ? 'warning' : 'brand'} href="/audit-logs" />
-        <StatTile icon="alert" label="Errors (7 days)" value={p.errors.last7d} hint={`${p.errors.last24h} today`} tone={p.errors.last24h ? 'warning' : 'brand'} href="/audit-logs/errors" />
-        <StatTile icon="shield" label="Refused access (24 h)" value={p.access.deniedAttempts24h} hint={`${pluralize(p.access.roleChanges7d + p.access.permissionChanges7d, 'access change')} in 7 days`} href="/audit-logs" />
+        <StatTile icon="lock" label="Failed sign-ins (24 h)" value={p.people.failed24h} tone={p.people.accountsUnderAttack ? 'error' : p.people.failed24h ? 'warning' : 'brand'} href={open('/audit-logs?event=sign_in_failed&within=24h')} />
+        <StatTile icon="alert" label="Errors (7 days)" value={p.errors.last7d} hint={`${p.errors.last24h} today`} tone={p.errors.last24h ? 'warning' : 'brand'} href={open('/audit-logs/errors?within=7d')} />
+        <StatTile icon="shield" label="Refused access (24 h)" value={p.access.deniedAttempts24h} hint={`${pluralize(p.access.roleChanges7d + p.access.permissionChanges7d, 'access change')} in 7 days`} href={open('/audit-logs?event=access_denied&within=24h')} />
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
-        <SectionCard icon="activity" title="Health checks">
+        <SectionCard id="health-checks" icon="activity" title="Health checks" className="scroll-mt-6">
           <ul className="space-y-2">
             {health.map((h) => (
               <li key={h.label}><LoadingLink href={h.href} className="flex items-center gap-2.5 text-sm text-[var(--ejo-text)] hover:text-[var(--ejo-primary)]"><span aria-hidden className={`h-2.5 w-2.5 shrink-0 rounded-full ${h.ok ? 'bg-[var(--ejo-success)]' : 'bg-[var(--ejo-warning)]'}`} />{h.label}</LoadingLink></li>
@@ -93,11 +98,18 @@ export default async function ItControlRoomPage() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-3">
-        <SectionCard icon="branch" title="People" flush actions={<span className="flex gap-3"><LoadingLink href="/users/new" className="text-xs font-semibold text-[var(--ejo-primary)] hover:underline">+ Add staff</LoadingLink><LoadingLink href="/users" className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">Staff →</LoadingLink></span>}>
-          <table className="w-full text-left text-sm">
+        <SectionCard icon={EDITION.multiBranch ? 'branch' : 'users'} title="People" flush actions={<span className="flex gap-3"><LoadingLink href="/users/new" className="text-xs font-semibold text-[var(--ejo-primary)] hover:underline">+ Add staff</LoadingLink><LoadingLink href="/users" className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">Staff →</LoadingLink></span>}>
+          {/* One workshop (EDITION.multiBranch off): everyone in one row, no Branch column. */}
+          {!EDITION.multiBranch ? (
+            <dl className="grid grid-cols-3 gap-3 p-4 text-sm">
+              <div><dt className="text-xs text-[var(--ejo-text-muted)]">People</dt><dd className="text-2xl font-semibold tabular-nums text-[var(--ejo-text)]">{it.branches[0]?.people ?? 0}</dd></div>
+              <div><dt className="text-xs text-[var(--ejo-text-muted)]">Active 7 d</dt><dd className="text-2xl font-semibold tabular-nums text-[var(--ejo-text)]">{it.branches[0]?.active7d ?? 0}</dd></div>
+              <div><dt className="text-xs text-[var(--ejo-text-muted)]">Never signed in</dt><dd className={`text-2xl font-semibold tabular-nums ${it.branches[0]?.neverSignedIn ? 'text-[var(--ejo-warning-text)]' : 'text-[var(--ejo-text)]'}`}>{it.branches[0]?.neverSignedIn ?? 0}</dd></div>
+            </dl>
+          ) : <table className="w-full text-left text-sm">
             <thead><tr className="text-[11px] uppercase tracking-wide text-[var(--ejo-text-muted)]"><th className="px-4 py-2 font-semibold">Branch</th><th className="px-3 py-2 text-right font-semibold">People</th><th className="px-3 py-2 text-right font-semibold">Active 7 d</th><th className="px-4 py-2 text-right font-semibold">Never</th></tr></thead>
             <tbody>{it.branches.map((b) => <tr key={b.id} className="border-t border-[var(--ejo-border)]"><td className="px-4 py-2 font-medium">{b.name}</td><td className="px-3 py-2 text-right tabular-nums">{b.people}</td><td className="px-3 py-2 text-right tabular-nums">{b.active7d}</td><td className={`px-4 py-2 text-right tabular-nums ${b.neverSignedIn ? 'text-[var(--ejo-warning-text)]' : ''}`}>{b.neverSignedIn}</td></tr>)}</tbody>
-          </table>
+          </table>}
         </SectionCard>
         <SectionCard icon="shield" title="Roles in use" actions={<LoadingLink href="/roles" className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">Roles →</LoadingLink>}>
           <ul className="space-y-1.5 text-sm">

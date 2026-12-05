@@ -5,15 +5,17 @@ import { isUniqueClashOn, retryOnNumberClash } from '@/lib/integrity-core';
 import { after } from 'next/server';
 import { nextEmployeeId, sendStaffAccessEmail } from '@/lib/staff-onboarding';
 import { revalidatePath } from 'next/cache';
-import { prisma } from '@ejo/database';
-import { writeAuditLog } from '@/lib/workshop-core';
+import { prisma, Prisma } from '@ejo/database';
+import { getWorkshopBranchId, writeAuditLog } from '@/lib/workshop-core';
+import { EDITION } from '@ejo/utils/edition';
 import { backfillEmployeeIds, missingEmployeeIdWhere } from '@/lib/staff-ids';
-import { ADMIN_ROLE_SLUGS, activeChangeRefusal, showsDeleteButton, cleanCompanyEmail, deleteRefusal, lastHolderRefusal, STAFF_GONE, type StaffActor, type StaffTarget } from '@/lib/staff-rules';
+import { listedStaffWhere, staffStatusWhere } from '@/lib/staff-scope';
+import { ADMIN_ROLE_SLUGS, isGmd, activeChangeRefusal, showsDeleteButton, cleanCompanyEmail, deleteRefusal, lastHolderRefusal, STAFF_GONE, confirmEmailMatches, ERASED_PROFILE_FIELDS, ERASED_SUMMARY, ERASED_USER_FIELDS, erasedEmail, isErasedEmail, PERMANENT_DELETE_DENIED, permanentDeleteRefusal, deleteConfirmValue, hasLogin, noLoginEmail, type StaffActor, type StaffTarget } from '@/lib/staff-rules';
 import { cleanEmployeeId } from '@/lib/employee-id';
 import { moveStaffToBinKept, RETENTION_DAYS } from '@/lib/recycle-bin/server';
-import { cleanReason } from '@/lib/recycle-bin/rules';
-import { authorize, getPrincipal, inMyOrganisation } from '@/lib/authz/server';
-import { scopeFor } from '@/lib/authz/catalogue';
+import { binLabel, binState, cleanReason, isKeptAccount } from '@/lib/recycle-bin/rules';
+import { authorize, getPrincipal, inMyOrganisation, refuse } from '@/lib/authz/server';
+import { ANALYTICS_ACCESS_ROLE, ROLE_DESCRIPTIONS, ROLE_LABELS, scopeFor } from '@/lib/authz/catalogue';
 import { roleShown } from '@/lib/edition';
 import { hashPassword } from 'better-auth/crypto';
 import { randomBytes } from 'node:crypto';
@@ -59,14 +61,16 @@ function staffTarget(u: { id: string; email: string; isActive: boolean; deletedA
 export type UserFilters = { status?: string; branchId?: string; roleId?: string; /** Every matching person (an export), not the first 300. */ all?: boolean };
 export type UserCounts = { total: number; active: number; off: number; withoutId: number };
 
-export async function listUsersForAdmin(q?: string, filters: UserFilters = {}): Promise<{ users: AdminUserRow[]; roles: AssignableRole[]; isPlatformTeam: boolean; me: string; counts: UserCounts }> {
+export async function listUsersForAdmin(q?: string, filters: UserFilters = {}): Promise<{ users: AdminUserRow[]; roles: AssignableRole[]; isPlatformTeam: boolean; canDelete: boolean; me: string; counts: UserCounts }> {
   await authorize('admin.users.manage', undefined, 'users.list');
   const { p, organisationId, branchOnly } = await actorOrg();
   const term = q?.trim().slice(0, 80);
   // Everyone this administrator manages (the platform team is invisible to organisations).
   // People in the Recycle bin are not listed (they are restored from the bin).
-  const scope = { deletedAt: null, ...(organisationId ? { organisationId } : {}), ...(branchOnly ? { branchId: branchOnly } : {}), ...(p.isSuperAdmin ? {} : { NOT: { roles: { some: { role: { isSuperAdmin: true } } } } }) };
-  const status = filters.status === 'active' ? { isActive: true } : filters.status === 'off' ? { isActive: false } : {};
+  const scope = { ...listedStaffWhere(organisationId, p.isSuperAdmin), ...(branchOnly ? { branchId: branchOnly } : {}) };
+  // "noid": the people counted under "Without employee ID" (the same rule), so the count opens exactly them.
+  // "never": active accounts never signed in (the IT figure, lib/staff-scope).
+  const status = filters.status === 'noid' ? { AND: [missingEmployeeIdWhere()] } : staffStatusWhere(filters.status) ?? {};
   // A branch asked for, or the branch lens (headquarters looking at one branch).
   const wanted = filters.branchId || p.lensBranchId || '';
   const branch = wanted && !branchOnly ? { branchId: wanted.slice(0, 40) } : {};
@@ -88,6 +92,8 @@ export async function listUsersForAdmin(q?: string, filters: UserFilters = {}): 
   return {
     me: p.userId,
     isPlatformTeam: p.isSuperAdmin,
+    // Delete (to the Recycle bin): the Owner / GMD and the Administrator.
+    canDelete: showsDeleteButton(p),
     counts: { total: active + off, active, off, withoutId },
     users: users.map((u: (typeof users)[number]) => ({ id: u.id, fullName: u.fullName, email: u.email, companyEmail: u.companyEmail, employeeId: u.employeeId, isActive: u.isActive, branch: u.branch?.name ?? null, department: u.department?.name ?? null, roles: u.roles.map((r: { role: { id: string; name: string; isSuperAdmin: boolean } }) => ({ id: r.role.id, name: r.role.name, isPlatform: r.role.isSuperAdmin })) })),
     // Organisation administrators never see the platform role as an option.
@@ -148,6 +154,26 @@ export async function assignRole(userId: string, roleId: string): Promise<void> 
   revalidatePath('/users');
 }
 
+/**
+ * The Owner / GMD gives Workshop Analytics to one person (or takes it back):
+ * the "Analytics access" role, made for the organisation the first time it
+ * is given. Nobody else may, the Administrator included.
+ */
+export async function setAnalyticsAccess(userId: string, on: boolean): Promise<void> {
+  await authorize('admin.users.manage', undefined, 'users.setAnalyticsAccess');
+  const { p, organisationId } = await actorOrg();
+  if (!p.roleSlugs.includes('owner')) return refuse('admin.roles.manage', 'users.setAnalyticsAccess', 'Only the Owner / GMD can give analytics to someone.');
+  if (!organisationId) throw new Error('Your account is not in an organisation.');
+  const role = await prisma.role.upsert({
+    where: { organisationId_slug: { organisationId, slug: ANALYTICS_ACCESS_ROLE } },
+    update: {},
+    create: { organisationId, slug: ANALYTICS_ACCESS_ROLE, name: ROLE_LABELS[ANALYTICS_ACCESS_ROLE] ?? 'Analytics access', description: ROLE_DESCRIPTIONS[ANALYTICS_ACCESS_ROLE] ?? null, isSystem: true },
+    select: { id: true },
+  });
+  if (on) await assignRole(userId, role.id);
+  else await removeRole(userId, role.id);
+}
+
 /** Remove a role from a person. The last platform-team member can never be removed. */
 export async function removeRole(userId: string, roleId: string): Promise<void> {
   await authorize('admin.users.manage', undefined, 'users.removeRole');
@@ -177,7 +203,16 @@ export async function removeRole(userId: string, roleId: string): Promise<void> 
 
 // ── Adding people and switching them off ────────────────────────────────
 
-export type StaffPlacement = { branches: { id: string; name: string }[]; departments: { id: string; name: string; branchId: string }[]; branchLocked: string | null };
+export type StaffPlacement = { branches: { id: string; name: string }[]; departments: { id: string; name: string; branchId: string }[]; branchLocked: string | null; /** One workshop (EDITION.multiBranch off): no branch is chosen; everyone is placed in the workshop's one branch. */ oneWorkshop?: boolean };
+
+/** One workshop (EDITION.multiBranch off): the branch every new record goes to —
+ * the organisation's Workshop branch, else its oldest branch. Null when it has none. */
+async function theOneBranchId(organisationId: string | null): Promise<string | null> {
+  const workshop = await getWorkshopBranchId().catch(() => null);
+  if (workshop) return workshop;
+  const first = await prisma.branch.findFirst({ where: organisationId ? { businessUnit: { organisationId } } : {}, orderBy: { createdAt: 'asc' }, select: { id: true } });
+  return first?.id ?? null;
+}
 
 /** Where a new person can be placed by this administrator: their
  * organisation's branches (a Owner: only their own). */
@@ -194,12 +229,14 @@ export async function staffPlacementOptions(): Promise<StaffPlacement> {
   await authorize('admin.users.manage', undefined, 'users.placement');
   const { p, organisationId, branchOnly } = await actorOrg();
   const inOrg = p.isSuperAdmin && !organisationId ? {} : { businessUnit: { organisationId: organisationId ?? '__none__' } };
-  const branches = await prisma.branch.findMany({ where: { ...inOrg, ...(branchOnly ? { id: branchOnly } : {}) }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
+  // One workshop: the one branch, chosen for them (no branch field on the form).
+  const one = !EDITION.multiBranch && !branchOnly ? await theOneBranchId(organisationId) : null;
+  const branches = await prisma.branch.findMany({ where: { ...inOrg, ...(branchOnly ? { id: branchOnly } : one ? { id: one } : {}) }, orderBy: { name: 'asc' }, select: { id: true, name: true } });
   const departments = await prisma.department.findMany({ where: { branchId: { in: branches.map((b: { id: string }) => b.id) }, isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true, branchId: true } });
-  return { branches, departments, branchLocked: branchOnly };
+  return { branches, departments, branchLocked: branchOnly, ...(EDITION.multiBranch ? {} : { oneWorkshop: true }) };
 }
 
-export type NewStaffInput = { fullName: string; email: string; phone?: string; branchId: string; departmentId?: string; roleId?: string; /** Optional work mailbox, separate from the sign-in email. */ companyEmail?: string };
+export type NewStaffInput = { fullName: string; /** Only with a login. */ email?: string; /** "Give this person a login": a welcome email with a set-password link. Without it, a staff record only. */ giveLogin?: boolean; phone?: string; /** Required with several branches; with one workshop (EDITION.multiBranch off) left out and filled with the one branch. */ branchId?: string; departmentId?: string; roleId?: string; /** Optional work mailbox, separate from the sign-in email. */ companyEmail?: string };
 
 /**
  * An administrator adds a staff member. The employee ID is issued by the
@@ -211,23 +248,30 @@ export type NewStaffInput = { fullName: string; email: string; phone?: string; b
  * Headquarters places people in any branch of the organisation; a Branch
  * Administrator only in their own branch and never with an administrator role.
  */
-export async function createStaffMember(input: NewStaffInput): Promise<{ id: string; employeeId: string; emailSent: boolean }> {
+export async function createStaffMember(input: NewStaffInput): Promise<{ id: string; employeeId: string; emailSent: boolean; login: boolean }> {
   await authorize('admin.users.manage', undefined, 'users.create');
   const { p, organisationId, branchOnly } = await actorOrg();
   const fullName = input.fullName.trim().replace(/\s+/g, ' ');
-  const email = input.email.trim().toLowerCase();
+  const giveLogin = input.giveLogin !== false;
+  // Without a login: a placeholder address on the reserved .invalid domain (lib/staff-rules.ts), never shown, never emailed.
+  const email = giveLogin ? (input.email ?? '').trim().toLowerCase() : noLoginEmail(randomBytes(9).toString('hex'));
   if (fullName.length < 2) throw new Error('Enter the person\'s full name.');
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error('Enter a valid email address.');
+  if (giveLogin && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !hasLogin(email))) throw new Error('Enter a valid work email address for their login.');
   const company = cleanCompanyEmail(input.companyEmail);
   if (!company.ok) throw new Error(company.message);
+  // One workshop: no branch is chosen on the form; the person goes to the one branch.
+  const branchId = input.branchId || (!EDITION.multiBranch ? (branchOnly ?? await theOneBranchId(organisationId)) : null) || '';
   // The branch must be in this organisation (a Owner: their own).
-  const branch = await prisma.branch.findUnique({ where: { id: input.branchId }, select: { id: true, businessUnit: { select: { organisationId: true } } } });
+  const branch = await prisma.branch.findUnique({ where: { id: branchId }, select: { id: true, businessUnit: { select: { organisationId: true } } } });
   const branchOrg = branch?.businessUnit.organisationId ?? null;
-  if (!branch || (!p.isSuperAdmin && branchOrg !== organisationId)) throw new Error('Choose a branch of your organisation.');
+  if (!branch || (!p.isSuperAdmin && branchOrg !== organisationId)) throw new Error(EDITION.multiBranch ? 'Choose a branch of your organisation.' : 'The workshop is not set up yet. Ask the Owner to finish setting up the workshop first.');
   if (branchOnly && branch.id !== branchOnly) throw new Error('You can only add people to your own branch.');
   if (input.departmentId) {
     const dept = await prisma.department.findFirst({ where: { id: input.departmentId, branchId: branch.id, isActive: true }, select: { id: true } });
-    if (!dept) throw new Error('That department is not in the chosen branch.');
+    if (!dept) throw new Error(EDITION.multiBranch ? 'That department is not in the chosen branch.' : 'Choose one of the workshop\'s departments.');
+  } else if (await prisma.department.count({ where: { branchId: branch.id, isActive: true } })) {
+    // Each staff record is in one department.
+    throw new Error('Choose their department.');
   }
   let role: { id: string; name: string; slug: string } | null = null;
   if (input.roleId) {
@@ -252,7 +296,8 @@ export async function createStaffMember(input: NewStaffInput): Promise<{ id: str
         data: { fullName, email, companyEmail: company.value, employeeId, phone, organisationId: branchOrg, branchId: branch.id, departmentId: input.departmentId || null, isActive: true, accountType: 'EMPLOYEE' },
         select: { id: true, employeeId: true },
       });
-      await tx.account.create({ data: { userId: user.id, accountId: user.id, providerId: 'credential', password: unusable } });
+      // A login: a credential with an unusable password until they set their own. Without one, nothing to sign in with.
+      if (giveLogin) await tx.account.create({ data: { userId: user.id, accountId: user.id, providerId: 'credential', password: unusable } });
       if (role) await tx.userRole.create({ data: { userId: user.id, roleId: role.id } });
       return user;
     });
@@ -260,14 +305,49 @@ export async function createStaffMember(input: NewStaffInput): Promise<{ id: str
     if (isUniqueClashOn(err, 'email')) throw new Error('Someone already has that email address.');
     throw err;
   });
-  await writeAuditLog({ userId: p.userId, action: 'user.created', entityType: 'User', entityId: created.id, metadata: { person: fullName, email, employeeId: created.employeeId, branchId: branch.id, role: role?.name } });
+  await writeAuditLog({ userId: p.userId, action: 'user.created', entityType: 'User', entityId: created.id, metadata: { person: fullName, ...(giveLogin ? { email } : { login: false }), employeeId: created.employeeId, branchId: branch.id, role: role?.name } });
   if (role) await writeAuditLog({ userId: p.userId, action: 'user.role_assigned', entityType: 'User', entityId: created.id, metadata: { person: fullName, role: role.name } });
 
   // "Sent" means the mail server accepted it; the page says so and points to
   // "Forgot password" (or "Send the welcome email again") if it does not arrive.
-  const emailSent = await sendStaffAccessEmail(created.id, 'welcome');
+  const emailSent = giveLogin ? await sendStaffAccessEmail(created.id, 'welcome') : false;
   revalidatePath('/users');
-  return { id: created.id, employeeId: created.employeeId ?? '', emailSent };
+  return { id: created.id, employeeId: created.employeeId ?? '', emailSent, login: giveLogin };
+}
+
+/**
+ * "Give this person a login": a staff member without one gets their work
+ * email as their sign-in address, a credential with an unusable password, and
+ * the welcome email with a link to set their own password. Their staff record,
+ * roles and history are unchanged.
+ */
+export async function giveStaffLogin(userId: string, emailRaw: string): Promise<{ emailSent: boolean }> {
+  await authorize('admin.users.manage', undefined, 'users.give_login');
+  const { p, user } = await manageableStaff(userId);
+  if (hasLogin(user.email)) throw new Error('This person already has a login.');
+  if (isErasedEmail(user.email)) throw new Error(STAFF_GONE);
+  if (!user.isActive) throw new Error('Switch the account back on first.');
+  const email = String(emailRaw ?? '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !hasLogin(email)) throw new Error('Enter a valid work email address for their login.');
+  const clash = await prisma.user.findUnique({ where: { email }, select: { id: true, deletedAt: true } });
+  if (clash) throw new Error(clash.deletedAt ? 'That email address belongs to a staff account in the Recycle bin.' : 'Someone already has that email address.');
+  const unusable = await hashPassword(randomBytes(32).toString('hex'));
+  await prisma.$transaction(async (tx) => {
+    // Compare-and-set: only while they still have no login.
+    const done = await tx.user.updateMany({ where: { id: user.id, email: user.email }, data: { email } });
+    if (done.count !== 1) throw new Error('This person was just changed by someone else — refresh the page.');
+    if (!(await tx.account.findFirst({ where: { userId: user.id, providerId: 'credential' }, select: { id: true } }))) {
+      await tx.account.create({ data: { userId: user.id, accountId: user.id, providerId: 'credential', password: unusable } });
+    }
+  }).catch((err) => {
+    if (isUniqueClashOn(err, 'email')) throw new Error('Someone already has that email address.');
+    throw err;
+  });
+  await writeAuditLog({ userId: p.userId, action: 'user.login_given', entityType: 'User', entityId: user.id, metadata: { person: user.fullName, email, employeeId: user.employeeId } });
+  const emailSent = await sendStaffAccessEmail(user.id, 'welcome');
+  revalidatePath('/users');
+  revalidatePath(`/users/${user.id}`);
+  return { emailSent };
 }
 
 /** Target of a staff action: in this administrator's organisation (and branch, for a Owner). */
@@ -286,6 +366,7 @@ export async function resendWelcomeEmail(userId: string): Promise<boolean> {
   await authorize('admin.users.manage', undefined, 'users.resendWelcome');
   const { p, user } = await manageableStaff(userId);
   if (!user.isActive) throw new Error('Switch the account back on first.');
+  if (!hasLogin(user.email)) throw new Error('This person has no login. Give them one first.');
   const sent = await sendStaffAccessEmail(user.id, 'welcome');
   await writeAuditLog({ userId: p.userId, action: 'user.welcome_resent', entityType: 'User', entityId: user.id, metadata: { person: user.fullName, sent } });
   return sent;
@@ -397,7 +478,11 @@ export async function signOutEverywhere(userId: string): Promise<number> {
 
 export type StaffMemberDetail = {
   id: string; fullName: string; email: string; companyEmail: string | null; employeeId: string | null; phone: string | null; isActive: boolean;
-  branch: string | null; department: string | null; roles: { name: string; isPlatform: boolean }[]; lastLoginAt: Date | null; createdAt: Date;
+  branch: string | null; department: string | null; departmentId: string | null; departments: { id: string; name: string }[]; roles: { name: string; isPlatform: boolean }[]; lastLoginAt: Date | null; createdAt: Date;
+  /** Whether they can sign in; without a login the page offers "Give this person a login". */
+  hasLogin: boolean;
+  /** What is typed to confirm Delete: their email, or without a login their employee ID. */
+  confirm: { value: string; what: string };
   isMe: boolean;
   /** The platform administrator sees Delete (to the Recycle bin); the Owner and the Administrator never do. */
   canDelete: boolean;
@@ -405,6 +490,10 @@ export type StaffMemberDetail = {
   deleteBlocked: string | null;
   /** Whether this person may switch the account off (or on). */
   canSwitch: boolean;
+  /** The Owner / GMD sees the Workshop analytics switch (not for themselves or another Owner). */
+  canGiveAnalytics: boolean;
+  /** They hold "Analytics access" now. */
+  hasAnalytics: boolean;
 };
 
 /** One staff member, for their page on Staff (the same fences as every staff action). Null when out of reach or in the Recycle bin. */
@@ -415,18 +504,22 @@ export async function getStaffMember(userId: string): Promise<StaffMemberDetail 
   const { p, user } = found;
   // The tenant fence, checked again on the record itself.
   if (!(await inMyOrganisation(user.organisationId))) return null;
-  const u = await prisma.user.findUnique({ where: { id: user.id }, select: { phone: true, lastLoginAt: true, createdAt: true, branch: { select: { name: true } }, department: { select: { name: true } }, roles: { select: { role: { select: { name: true, isSuperAdmin: true } } } } } });
+  const u = await prisma.user.findUnique({ where: { id: user.id }, select: { phone: true, lastLoginAt: true, createdAt: true, branchId: true, departmentId: true, branch: { select: { name: true } }, department: { select: { name: true } }, roles: { select: { role: { select: { name: true, slug: true, isSuperAdmin: true } } } } } });
   if (!u) return null;
+  const departments = u.branchId ? await prisma.department.findMany({ where: { branchId: u.branchId, isActive: true }, orderBy: { name: 'asc' }, select: { id: true, name: true } }) : [];
   const target = staffTarget(user);
   return {
     id: user.id, fullName: user.fullName, email: user.email, companyEmail: user.companyEmail, employeeId: user.employeeId, phone: u.phone, isActive: user.isActive,
-    branch: u.branch?.name ?? null, department: u.department?.name ?? null, roles: u.roles.map((r) => ({ name: r.role.name, isPlatform: r.role.isSuperAdmin })),
+    branch: u.branch?.name ?? null, department: u.department?.name ?? null, departmentId: u.departmentId, departments, roles: u.roles.map((r) => ({ name: r.role.name, isPlatform: r.role.isSuperAdmin })),
+    hasLogin: hasLogin(user.email), confirm: deleteConfirmValue(user),
     lastLoginAt: u.lastLoginAt, createdAt: u.createdAt, isMe: user.id === p.userId,
-    // The Delete button: the platform administrator only (lib/staff-rules.ts);
+    // The Delete button: the Owner / GMD and the Administrator (lib/staff-rules.ts);
     // while the account is still on, the page says to switch it off first.
     canDelete: showsDeleteButton(p) && deleteRefusal(staffActor(p, null), { ...target, isActive: false }) === null,
     deleteBlocked: deleteRefusal(staffActor(p, null), target),
     canSwitch: activeChangeRefusal(staffActor(p, found.branchOnly), target, !user.isActive) === null,
+    canGiveAnalytics: p.roleSlugs.includes('owner') && user.id !== p.userId && !u.roles.some((r) => r.role.slug === 'owner' || r.role.isSuperAdmin) && hasLogin(user.email) && user.isActive,
+    hasAnalytics: u.roles.some((r) => r.role.slug === ANALYTICS_ACCESS_ROLE),
   };
 }
 
@@ -435,7 +528,7 @@ export async function getStaffMember(userId: string): Promise<StaffMemberDetail 
  * employee ID (unique, never emptied) and their optional company email.
  * Audited with the before and after values.
  */
-export async function updateStaffRecord(userId: string, input: { employeeId: string; companyEmail: string }): Promise<void> {
+export async function updateStaffRecord(userId: string, input: { employeeId: string; companyEmail: string; fullName?: string; phone?: string; departmentId?: string }): Promise<void> {
   await authorize('admin.users.manage', undefined, 'users.updateRecord');
   const { p, user } = await manageableStaff(userId);
   if (!(await inMyOrganisation(user.organisationId))) throw new Error(STAFF_GONE);
@@ -445,16 +538,30 @@ export async function updateStaffRecord(userId: string, input: { employeeId: str
   if (!id.ok) throw new Error(id.message);
   const company = cleanCompanyEmail(input.companyEmail);
   if (!company.ok) throw new Error(company.message);
+  // Name, phone and department: part of every staff record, with or without a login (left as they are when not sent).
+  const current = await prisma.user.findUnique({ where: { id: user.id }, select: { phone: true, departmentId: true, branchId: true } });
+  const fullName = input.fullName === undefined ? user.fullName : input.fullName.trim().replace(/\s+/g, ' ').slice(0, 120);
+  if (fullName.length < 2) throw new Error('Enter the person\'s full name.');
+  const phone = input.phone === undefined ? current?.phone ?? null : input.phone.trim().slice(0, 40) || null;
+  let departmentId = current?.departmentId ?? null;
+  if (input.departmentId !== undefined && input.departmentId !== (current?.departmentId ?? '')) {
+    const dept = input.departmentId ? await prisma.department.findFirst({ where: { id: input.departmentId, isActive: true, ...(current?.branchId ? { branchId: current.branchId } : { branch: { businessUnit: { organisationId: user.organisationId ?? '__none__' } } }) }, select: { id: true } }) : null;
+    if (input.departmentId && !dept) throw new Error('Choose a department of their branch.');
+    departmentId = dept?.id ?? null;
+  }
   const changes: Record<string, { from: string | null; to: string | null }> = {};
   if (id.value !== user.employeeId) changes.employeeId = { from: user.employeeId, to: id.value };
   if (company.value !== user.companyEmail) changes.companyEmail = { from: user.companyEmail, to: company.value };
+  if (fullName !== user.fullName) changes.fullName = { from: user.fullName, to: fullName };
+  if (phone !== (current?.phone ?? null)) changes.phone = { from: current?.phone ? 'set' : null, to: phone ? 'set' : null };
+  if (departmentId !== (current?.departmentId ?? null)) changes.departmentId = { from: current?.departmentId ?? null, to: departmentId };
   if (Object.keys(changes).length === 0) return;
   if (changes.employeeId) {
     const taken = await prisma.user.findFirst({ where: { employeeId: { equals: id.value, mode: 'insensitive' }, NOT: { id: user.id } }, select: { id: true } });
     if (taken) throw new Error(`Employee ID ${id.value} already belongs to someone else.`);
   }
   try {
-    await prisma.user.update({ where: { id: user.id }, data: { employeeId: id.value, companyEmail: company.value } });
+    await prisma.user.update({ where: { id: user.id }, data: { employeeId: id.value, companyEmail: company.value, fullName, phone, departmentId } });
   } catch (err) {
     // Given to someone else at the same moment: the unique column refuses it.
     if (isUniqueClashOn(err, 'employeeId')) throw new Error(`Employee ID ${id.value} already belongs to someone else.`);
@@ -503,10 +610,12 @@ export async function deleteStaffToRecycleBin(userId: string, confirmEmail: stri
   if (!user || !(await inMyOrganisation(user.organisationId)) || (organisationId && user.organisationId !== organisationId)) throw new Error(STAFF_GONE);
   const refused = deleteRefusal(staffActor(p, null), staffTarget(user));
   if (refused) {
-    if (!p.isSuperAdmin) await writeAuditLog({ userId: p.userId, action: 'user.delete_refused', entityType: 'User', entityId: user.id, metadata: { person: user.fullName, reason: refused } });
+    await writeAuditLog({ userId: p.userId, action: 'user.delete_refused', entityType: 'User', entityId: user.id, metadata: { person: user.fullName, reason: refused } });
     throw new Error(refused);
   }
-  if (confirmEmail.trim().toLowerCase() !== user.email.toLowerCase()) throw new Error(`Type the account's email exactly (${user.email}) to confirm.`);
+  // Their email, or for someone without a login their employee ID.
+  const confirm = deleteConfirmValue(user);
+  if (!confirmEmailMatches(confirmEmail, confirm.value)) throw new Error(`Type the ${confirm.what} exactly (${confirm.value}) to confirm.`);
   const reason = cleanReason(reasonRaw);
   if (!reason.ok) throw new Error('Say in a few words why this account is being deleted (at least 5 characters).');
   const moved = await moveStaffToBinKept(user.id, reason.reason, p.userId);
@@ -517,4 +626,67 @@ export async function deleteStaffToRecycleBin(userId: string, confirmEmail: stri
   revalidatePath('/users');
   revalidatePath('/recycle-bin');
   return { email: user.email, days: RETENTION_DAYS() };
+}
+
+/**
+ * The second step after "Delete" on Staff: from the Recycle bin, the Owner /
+ * GMD (only) deletes a staff member permanently. Their sign-in (password,
+ * sessions, sign-in links) and personal details (emails, phone, photo,
+ * emergency contact, signature, documents, connected mailbox, Enyo's notes)
+ * are erased in one transaction. The row stays, with their name and employee
+ * ID only, so past job cards, parts-needed lines, approvals and the audit
+ * trail still name them. It cannot be undone. Everyone else, the
+ * Administrator and the platform support account included, is refused. Touches no QuickBooks
+ * field and works the same with Money and the parts store switched off.
+ */
+export async function deleteStaffPermanently(itemId: string, confirmEmail: string, reasonRaw: string): Promise<{ person: string; employeeId: string | null }> {
+  await authorize('admin.users.manage', undefined, 'users.delete_permanently');
+  const { p, organisationId } = await actorOrg();
+  // Asked first, before anything is looked up: nothing is revealed to anyone else.
+  if (!isGmd(p)) return refuse('admin.users.manage', 'users.delete_permanently', PERMANENT_DELETE_DENIED);
+  const item = itemId ? await prisma.recycleBinItem.findUnique({ where: { id: itemId }, select: { id: true, organisationId: true, entityType: true, entityId: true, snapshot: true, purgeAfter: true, restoredAt: true, purgedAt: true } }) : null;
+  if (!item || item.entityType !== 'User' || !(await inMyOrganisation(item.organisationId)) || (organisationId && item.organisationId !== organisationId)) throw new Error(STAFF_GONE);
+  // Only a person deleted on Staff (kept in the database) can be: an undone staff import left no account behind.
+  if (!isKeptAccount(item.snapshot) && !item.purgedAt) throw new Error('This item is not a deleted staff member. Use "Remove for good" for it instead.');
+  const user = await prisma.user.findUnique({ where: { id: item.entityId }, select: { id: true, fullName: true, email: true, isActive: true, deletedAt: true, organisationId: true, employeeId: true, roles: { select: { role: { select: { slug: true, isSuperAdmin: true, name: true } } } } } });
+  if (!user) throw new Error(STAFF_GONE);
+  const refused = permanentDeleteRefusal(p, { ...staffTarget(user), erased: isErasedEmail(user.email) }, binState(item));
+  if (refused) throw new Error(refused);
+  const confirm = deleteConfirmValue(user);
+  if (!confirmEmailMatches(confirmEmail, confirm.value)) throw new Error(`Type the ${confirm.what} exactly (${confirm.value}) to confirm.`);
+  const reason = cleanReason(reasonRaw);
+  if (!reason.ok) throw new Error('Say in a few words why this person is being deleted permanently (at least 5 characters).');
+
+  const now = new Date();
+  await prisma.$transaction(async (tx) => {
+    // Claim the bin entry first: two clicks (or a restore at the same moment) erase once.
+    const claim = await tx.recycleBinItem.updateMany({
+      where: { id: item.id, restoredAt: null, purgedAt: null },
+      // The bin keeps the name and employee ID (as the job cards do), never the email.
+      data: { snapshot: Prisma.DbNull, purgedAt: now, purgedById: p.userId, label: binLabel([user.fullName, user.employeeId]), reference: user.employeeId ?? 'Staff account' },
+    });
+    if (claim.count !== 1) throw new Error('This person was just restored or deleted by someone else — refresh the page.');
+    const still = await tx.user.updateMany({ where: { id: user.id, deletedAt: { not: null }, isActive: false }, data: { ...ERASED_USER_FIELDS, email: erasedEmail(user.id) } });
+    if (still.count !== 1) throw new Error('This person is no longer in the Recycle bin — refresh the page.');
+    // Sign-in records: every password, session and set-password or verification link.
+    await tx.session.deleteMany({ where: { userId: user.id } });
+    await tx.account.deleteMany({ where: { userId: user.id } });
+    await tx.verification.deleteMany({ where: { OR: [{ value: user.id }, { identifier: user.email }] } });
+    // Employee contact details, signature and documents (the job title and dates stay).
+    await tx.employeeDocument.deleteMany({ where: { employeeProfile: { userId: user.id } } });
+    await tx.employeeProfile.updateMany({ where: { userId: user.id }, data: ERASED_PROFILE_FIELDS });
+    // Their own mailbox connection (and its saved mail), writing samples and Enyo's notes about them.
+    await tx.mailAccount.deleteMany({ where: { userId: user.id } });
+    await tx.mailStyleSample.deleteMany({ where: { userId: user.id } });
+    await tx.enyoMemory.deleteMany({ where: { userId: user.id } });
+  }, { timeout: 20_000 });
+
+  // Who, when (the entry's time) and why. Never the email: the audit trail outlives the person.
+  await writeAuditLog({
+    userId: p.userId, action: 'user.deleted_permanently', entityType: 'User', entityId: user.id, organisationId: user.organisationId,
+    metadata: { person: user.fullName, employeeId: user.employeeId ?? null, roles: user.roles.map((r) => r.role.name), reason: reason.reason, recycleBinItemId: item.id, erased: [...ERASED_SUMMARY] },
+  });
+  revalidatePath('/users');
+  revalidatePath('/recycle-bin');
+  return { person: user.fullName, employeeId: user.employeeId ?? null };
 }

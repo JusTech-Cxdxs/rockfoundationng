@@ -4,7 +4,7 @@ import { lagosTime, lagosWeekdayDate } from '@ejo/utils/dates';
 import { after } from 'next/server';
 import { prisma, Prisma } from '@ejo/database';
 import { requireUser } from './workshop';
-import { allows, myOrganisationId } from '@/lib/authz/server';
+import { allows, authorize, myOrganisationId } from '@/lib/authz/server';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { logFailure } from '@/lib/log';
 import { enyoReady } from '@/lib/enyo/settings';
@@ -24,6 +24,7 @@ import { portalBaseUrl } from '@/lib/portal-url';
 import { PLATFORM } from '@/lib/brand';
 import { asData, complete } from '@ejo/enyo';
 import { tokenise } from '@/lib/enyo/text';
+import { EDITION } from '@ejo/utils/edition';
 
 /**
  * The person's OWN work mailbox. Every action here works only on the
@@ -41,6 +42,8 @@ type Me = { id: string; organisationId: string | null };
 
 async function me(): Promise<Me> {
   const user = await requireUser();
+  // Mail is for the people who write to customers and staff (the Owner / GMD, the Administrator, Front Desk).
+  await authorize('mail.use', undefined, 'mail');
   return { id: user.id, organisationId: await myOrganisationId() };
 }
 
@@ -330,7 +333,7 @@ export async function searchMailRecipients(query: string): Promise<Recipient[]> 
     orderBy: { fullName: 'asc' },
     take: 8,
   });
-  const out: Recipient[] = staff.map((u) => ({ name: u.fullName, email: u.email, detail: [u.department?.name, u.branch?.name].filter(Boolean).join(' · ') || 'Colleague', kind: 'staff' as const }));
+  const out: Recipient[] = staff.map((u) => ({ name: u.fullName, email: u.email, detail: [u.department?.name, EDITION.multiBranch ? u.branch?.name : null].filter(Boolean).join(' · ') || 'Colleague', kind: 'staff' as const }));
   if (out.length < 8 && (await allows('crm.view').catch(() => false))) {
     const customers = await prisma.customer.findMany({
       where: { organisationId: m.organisationId, isActive: true, AND: words.map((w) => ({ OR: [{ fullName: { contains: w, mode: 'insensitive' as const } }, { email: { contains: w, mode: 'insensitive' as const } }] })) },

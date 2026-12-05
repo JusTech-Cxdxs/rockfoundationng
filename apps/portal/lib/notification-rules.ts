@@ -1,6 +1,6 @@
 import { dayKind, lagosYmd } from '@/lib/nigeria-calendar';
 import { moduleIsOn } from '@/lib/modules';
-import { financeInEdition } from '@ejo/utils/edition';
+import { EDITION, financeInEdition } from '@ejo/utils/edition';
 
 /**
  * Notification rules — plain functions shared by the server, the pages and
@@ -179,11 +179,21 @@ export function broadcastState(b: { isActive: boolean; startsAt: Date; endsAt: D
   if (b.endsAt && +new Date(b.endsAt) <= +now) return 'ENDED';
   return 'LIVE';
 }
+/**
+ * Broadcast analytics covers broadcasts created in the last 12 months. Its
+ * figures open the Broadcasts list with ?period=12m, which filters with the
+ * same date, so each figure equals the list it opens.
+ */
+export const BROADCAST_ANALYTICS_PERIOD = '12m';
+export function broadcastAnalyticsSince(now: Date = new Date()): Date {
+  return new Date(now.getTime() - 365 * 86400000);
+}
+
 export const BROADCAST_STATE_LABEL: Record<BroadcastState, string> = { SCHEDULED: 'Scheduled', LIVE: 'Live', ENDED: 'Ended', STOPPED: 'Stopped' };
 
 /** Who a broadcast is for, in words (lists, analytics, detail pages). */
 export const AUDIENCE_LABEL: Record<string, string> = {
-  ALL: 'Everyone', BRANCH: 'Branches', DEPARTMENT: 'Departments', ROLE: 'Roles', CUSTOMERS_ALL: 'All customers', CUSTOMERS_SELECTED: 'Selected customers',
+  ALL: 'Everyone', BRANCH: EDITION.multiBranch ? 'Branches' : 'Everyone at the workshop', DEPARTMENT: 'Departments', ROLE: 'Roles', CUSTOMERS_ALL: 'All customers', CUSTOMERS_SELECTED: 'Selected customers',
 };
 
 /** Customer broadcasts: shown on the customer portal (and emailed to customers) — never to staff. */

@@ -1,4 +1,4 @@
-import { allows, guardAnyPage } from '@/lib/authz/server';
+import { allows, guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { OrgTrail } from '@/components/OrgTrail';
 import { listPartsPage, getStoreBranchId } from '@/lib/actions/store';
 import { recordGoodsReceiptFormAction } from '@/lib/actions/store-form-handlers';
@@ -16,6 +16,7 @@ export default async function NewGoodsReceiptPage({
 }: {
   searchParams: Promise<{ error?: string }>;
 }) {
+  await guardRoute('/inventory/goods-receipts/new');
   await guardAnyPage(['store.grn.record'], '/inventory/goods-receipts/new');
   const { error } = await searchParams;
   const branchId = await getStoreBranchId();

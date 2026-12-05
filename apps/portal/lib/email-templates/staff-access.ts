@@ -1,5 +1,6 @@
 import { renderEmailLayout, html, raw, EMAIL_FONT, greeting, para, details, list, sectionTitle, strong, link, primaryButton, plural } from './layout';
 import type { AccessGroup } from '../authz/describe-access';
+import { EDITION } from '@ejo/utils/edition';
 
 export type StaffAccessEmailOptions = {
   kind: 'welcome' | 'updated';
@@ -60,7 +61,8 @@ export function renderStaffAccessEmail(o: StaffAccessEmailOptions): { subject: s
       ['Employee ID', o.employeeId ?? 'Not issued yet'],
       [o.roles.length > 1 ? 'Roles' : 'Role', roleText],
       ['Organisation', o.companyName],
-      ['Branch', o.branchName ?? 'Organisation-wide'],
+      // One workshop (EDITION.multiBranch off): no branch line.
+      ...(EDITION.multiBranch ? [['Branch', o.branchName ?? 'Organisation-wide'] as [string, string]] : []),
       ['Department', o.departmentName],
       ['Sign-in email', o.email],
     ])}

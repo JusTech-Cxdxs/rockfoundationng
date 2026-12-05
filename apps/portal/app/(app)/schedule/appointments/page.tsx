@@ -1,5 +1,5 @@
 import { formatTime, formatWeekdayDate } from '@/lib/utils/format-date';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { listAppointments } from '@/lib/actions/scheduling';
 import { LoadingLink } from '@/components/LoadingLink';
 import { ScheduleNav } from '@/components/ScheduleNav';
@@ -17,11 +17,16 @@ const STATUS: Record<string, [string, string]> = {
 };
 const when = (a: Date, b: Date) => `${formatWeekdayDate(new Date(a), 'short')}, ${formatTime(new Date(a))} – ${formatTime(new Date(b))}`;
 
-export default async function AppointmentsRegisterPage({ searchParams }: { searchParams: Promise<{ q?: string; show?: string }> }) {
+/** What the Scheduling figures open that is not a tab. */
+const FIGURE_LABEL: Record<string, string> = { in_progress: 'In progress now', this_week: 'This week', next_7_days: 'Next 7 days', with_customer_today: 'With a customer today' };
+
+export default async function AppointmentsRegisterPage({ searchParams }: { searchParams: Promise<{ q?: string; show?: string; period?: string }> }) {
+  await guardRoute('/schedule/appointments');
   // Calendars are for people who keep one (an appointment itself stays open to the people in it).
   await guardAnyPage(['schedule.view', 'schedule.manage'], '/schedule');
-  const { q, show } = await searchParams;
-  const { tab, counts, rows } = await listAppointments(q, show);
+  const { q, show, period: rawPeriod } = await searchParams;
+  const { tab, counts, rows, period } = await listAppointments(q, show, rawPeriod);
+  const href = (k: string, keepPeriod = true) => `/schedule/appointments?show=${k}${q ? `&q=${encodeURIComponent(q)}` : ''}${keepPeriod && period ? `&period=${period}` : ''}`;
   return (
     <div className="p-4 sm:p-8">
       <PageHeader
@@ -32,14 +37,20 @@ export default async function AppointmentsRegisterPage({ searchParams }: { searc
       <ScheduleNav active="/schedule/appointments" />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         {TABS.map(([k, l]) => (
-          <LoadingLink key={k} href={`/schedule/appointments?show=${k}${q ? `&q=${encodeURIComponent(q)}` : ''}`} className={`rounded-full px-3 py-1 text-xs font-medium ${tab === k ? 'bg-[var(--ejo-primary)] text-white' : 'border border-[var(--ejo-border)] text-[var(--ejo-text)]'}`}>{l} ({counts[k as keyof typeof counts]})</LoadingLink>
+          <LoadingLink key={k} href={href(k)} className={`rounded-full px-3 py-1 text-xs font-medium ${tab === k ? 'bg-[var(--ejo-primary)] text-white' : 'border border-[var(--ejo-border)] text-[var(--ejo-text)]'}`}>{l} ({counts[k as keyof typeof counts]})</LoadingLink>
         ))}
         <form className="flex w-full gap-2 sm:ml-auto sm:w-auto">
           <input type="hidden" name="show" value={tab} />
+          {period ? <input type="hidden" name="period" value={period} /> : null}
           <LiveSearchInput name="q" defaultValue={q ?? ''} placeholder="Search MTG, title, host, room, customer, plate…" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-1.5 text-sm text-[var(--ejo-text)] sm:w-72" />
         </form>
       </div>
-      <p className="mb-2 text-xs text-[var(--ejo-text-muted)]">{pluralize(rows.length, 'appointment')}</p>
+      <p className="mb-2 text-xs text-[var(--ejo-text-muted)]">
+        {pluralize(rows.length, 'appointment')}
+        {FIGURE_LABEL[tab] ? ` · ${FIGURE_LABEL[tab]!.toLowerCase()}` : ''}
+        {period ? ' · started in the last 90 days' : ''}
+        {period || FIGURE_LABEL[tab] ? <> · <LoadingLink href={href(FIGURE_LABEL[tab] ? 'upcoming' : tab, false)} className="text-[var(--ejo-primary)] hover:underline">show all</LoadingLink></> : null}
+      </p>
       <SecurityTable headers={['Number', 'When', 'Title', 'Host', 'Where', 'About', 'Status']} widths={['13%', '22%', '20%', '13%', '13%', '10%', '9%']} empty={rows.length ? null : q ? 'Nothing matches.' : 'No appointments here.'}>
         {rows.map((a) => (
           <tr key={a.id}>

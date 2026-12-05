@@ -1,5 +1,5 @@
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
-import { allows, guardAnyPage } from '@/lib/authz/server';
+import { allows, guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { STORE_COST_PERMISSIONS } from '@/lib/authz/catalogue';
 import { OrgTrail } from '@/components/OrgTrail';
 import { listGoodsReceipts, getStoreBranchId } from '@/lib/actions/store';
@@ -16,6 +16,7 @@ export default async function GoodsReceiptsPage({
 }: {
   searchParams: Promise<{ status?: string; error?: string }>;
 }) {
+  await guardRoute('/inventory/goods-receipts');
   await guardAnyPage(['store.grn.record', ...STORE_COST_PERMISSIONS], '/inventory/goods-receipts');
   const { status, error } = await searchParams;
   const branchId = await getStoreBranchId();

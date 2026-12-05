@@ -16,6 +16,7 @@ import { IMPORT_STEPS, bytesText, importStatus } from '@/lib/data-exchange/statu
 
 import { Icon, SectionCard, StatusChip } from '@/components/ui';
 import { financeOn } from '@/lib/modules';
+import { EDITION } from '@ejo/utils/edition';
 
 const nf = (n: number) => n.toLocaleString('en-NG');
 // Operations-only edition: no amount is shown (finance is in QuickBooks).
@@ -263,8 +264,8 @@ export function ImportJobView({ job }: { job: ImportJobDetail }) {
           ) : null}
           {job.entity === 'staff' && job.totals?.check ? (
             <div className="mt-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-primary)]/30 bg-[var(--ejo-primary)]/5 p-3 text-sm text-[var(--ejo-text)]" data-testid="staff-import-totals">
-              <p className="font-medium">To bring in: {nf(job.totals.check.lines)} {job.totals.check.lines === 1 ? 'person' : 'people'} in {nf(job.totals.check.branches ?? 0)} {(job.totals.check.branches ?? 0) === 1 ? 'branch' : 'branches'}{job.totals.check.noRole ? ` · ${nf(job.totals.check.noRole)} with no role yet` : ''}</p>
-              <p className="mt-0.5 text-xs text-[var(--ejo-text-muted)]">Each becomes an EJO account in their branch and department, with their roles — switched off, and nobody is emailed. After loading, an administrator of the whole organisation (the Organisation or IT Administrator) sends the invitations: each person gets their welcome and a one-time link to set their own password. Administrators are never brought in by a file.</p>
+              <p className="font-medium">To bring in: {nf(job.totals.check.lines)} {job.totals.check.lines === 1 ? 'person' : 'people'}{EDITION.multiBranch ? <> in {nf(job.totals.check.branches ?? 0)} {(job.totals.check.branches ?? 0) === 1 ? 'branch' : 'branches'}</> : null}{job.totals.check.noRole ? ` · ${nf(job.totals.check.noRole)} with no role yet` : ''}</p>
+              <p className="mt-0.5 text-xs text-[var(--ejo-text-muted)]">Each becomes an EJO account in their {EDITION.multiBranch ? 'branch and department' : 'department'}, with their roles — switched off, and nobody is emailed. After loading, an administrator of the whole organisation (the Organisation or IT Administrator) sends the invitations: each person gets their welcome and a one-time link to set their own password. Administrators are never brought in by a file.</p>
             </div>
           ) : null}
           {job.matchMode === 'UPDATE' ? <RoundTripChanges jobId={job.id} noun={def.noun} plural={def.plural} loaded={['COMPLETED', 'UNDOING', 'UNDONE'].includes(job.status)} records={job.totals?.check?.lines ?? 0} fields={job.totals?.check?.quantity ?? 0} counts={job.totals?.check?.counts ?? {}} /> : null}
@@ -348,7 +349,7 @@ export function ImportJobView({ job }: { job: ImportJobDetail }) {
           {job.staffAccounts ? (
             <div className="mt-3 space-y-2 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] p-3 text-sm" data-testid="staff-invitations">
               <p className="font-medium text-[var(--ejo-text)]">{nf(job.staffAccounts.accounts)} {job.staffAccounts.accounts === 1 ? 'account' : 'accounts'} from this import · {nf(job.staffAccounts.invited)} invited · {nf(Math.max(0, job.staffAccounts.accounts - job.staffAccounts.invited))} waiting for their invitation (switched off until then)</p>
-              <p className="text-xs text-[var(--ejo-text-muted)]">Sending switches each waiting account on and emails the person their welcome — their employee ID, roles, branch and what they may do — with a one-time link to set their own password. No password is ever sent or seen. One person at a time: switch them on and send the welcome email from the Users page.</p>
+              <p className="text-xs text-[var(--ejo-text-muted)]">Sending switches each waiting account on and emails the person their welcome — their employee ID, roles, {EDITION.multiBranch ? 'branch and ' : ''}what they may do — with a one-time link to set their own password. No password is ever sent or seen. One person at a time: switch them on and send the welcome email from the Users page.</p>
               {inviting ? <p className="text-xs text-[var(--ejo-text)]" role="status">{inviting}</p> : null}
               {job.staffAccounts.accounts > job.staffAccounts.invited ? !job.me.canInvite ? <p className="text-xs text-[var(--ejo-warning)]">Waiting for an administrator of the whole organisation to send the invitations.</p> : <button type="button" className={primary} disabled={pending} onClick={() => sendInvitations()}><Icon name="mail" size={14} /> Send the invitations</button> : <p className="text-xs text-[var(--ejo-success)]"><Icon name="check" size={12} /> Everyone from this import has been invited.</p>}
             </div>

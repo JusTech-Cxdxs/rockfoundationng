@@ -5,12 +5,14 @@ import { PageHeader, EmptyState } from '@/components/ui';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { ConnectForm, type ConnectDefaults } from '@/components/mail/ConnectForm';
 import { NOT_SET_UP } from '@/lib/mail/config';
+import { guardRoute } from '@/lib/authz/server';
 
 export const metadata: Metadata = { title: 'Connect your mailbox' };
 
 const KEYS = ['preset', 'address', 'displayName', 'imapHost', 'imapPort', 'imapSecurity', 'smtpHost', 'smtpPort', 'smtpSecurity', 'username'] as const;
 
 export default async function ConnectMailPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  await guardRoute('/mail/connect');
   const sp = await searchParams;
   const box = await getMyMailbox();
   const error = typeof sp.error === 'string' ? sp.error : null;

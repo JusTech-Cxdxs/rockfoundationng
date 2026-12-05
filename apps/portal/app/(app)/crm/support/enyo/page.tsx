@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getEnyoMonitor } from '@/lib/actions/support-monitor';
 import { reviewEnyoReplyAction } from '@/lib/actions/support-form-handlers';
 import { PageHeader, SectionCard, EmptyState, StatTile } from '@/components/ui';
@@ -31,6 +31,7 @@ const pct = (v: number | null) => (v === null ? '—' : `${v}%`);
  * fix so Enyo resolves more by itself.
  */
 export default async function EnyoRepliesPage({ searchParams }: { searchParams: Promise<{ filter?: string; days?: string; status?: string; error?: string }> }) {
+  await guardRoute('/crm/support/enyo');
   await guardPage('support.tickets.manage', '/crm/support/enyo');
   const sp = await searchParams;
   const m = await getEnyoMonitor({ filter: sp.filter, days: Number(sp.days) || 30 });
@@ -49,7 +50,7 @@ export default async function EnyoRepliesPage({ searchParams }: { searchParams: 
       </nav>
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        <StatTile icon="sparkles" label="Answered by Enyo" value={m.measures.answered} />
+        <StatTile icon="sparkles" label="Answered by Enyo" value={m.measures.answered} href={href({ filter: 'sent' })} />
         <StatTile icon="check-circle" label="Checked by a person" value={pct(m.measures.reviewedShare)} />
         <StatTile icon="check-circle" label="Right when checked" value={pct(m.measures.accuracy)} />
         <StatTile icon="mail" label="Drafts used" value={pct(m.measures.draftAcceptance)} />

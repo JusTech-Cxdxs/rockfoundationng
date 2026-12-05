@@ -1,3 +1,4 @@
+import { FINANCE_ON } from './edition';
 import { test, expect } from '@playwright/test';
 import { E2E_PASSWORD, OTHER_ORG_ADMIN } from './people';
 import { as, open, signIn, expectNoUrlError } from './helpers';
@@ -37,7 +38,7 @@ test('a second open Job Card for the same vehicle is refused', async ({ page }) 
   const vehicle = form.locator('select[name="vehicleId"]');
   await expect(vehicle.locator('option', { hasText: S.plate })).toHaveCount(1);
   await vehicle.selectOption((await vehicle.locator('option', { hasText: S.plate }).first().getAttribute('value'))!);
-  await form.locator('select[name="supervisorId"]').selectOption({ index: 1 });
+  if (FINANCE_ON) await form.locator('select[name="supervisorId"]').selectOption({ index: 1 });
   await form.locator('input[name="mileageAtCheckIn"]').fill('50200');
   await form.locator('input[name="complaints"]').first().fill('Second visit, same vehicle');
   await form.getByRole('button', { name: 'Open Job Card' }).click();

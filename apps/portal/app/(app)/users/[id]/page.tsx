@@ -1,14 +1,15 @@
 import { notFound } from 'next/navigation';
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getStaffMember } from '@/lib/actions/users-admin';
-import { deleteStaffFormAction, setStaffActiveFormAction, updateStaffRecordFormAction } from '@/lib/actions/users-admin-form-handlers';
+import { deleteStaffFormAction, giveStaffLoginFormAction, setAnalyticsAccessFormAction, setStaffActiveFormAction, updateStaffRecordFormAction } from '@/lib/actions/users-admin-form-handlers';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { Avatar } from '@/components/Avatar';
 import { PageHeader, SectionCard } from '@/components/ui';
 import { formatDateTime } from '@/lib/utils/format-date';
 import { EMPLOYEE_ID_MAX } from '@/lib/employee-id';
-import { COMPANY_EMAIL_MAX } from '@/lib/staff-rules';
+import { COMPANY_EMAIL_MAX, NO_LOGIN_LABEL } from '@/lib/staff-rules';
+import { EDITION } from '@ejo/utils/edition';
 
 export const metadata = { title: 'Staff member' };
 
@@ -19,6 +20,10 @@ const hintCls = 'mt-1 text-[11px] text-[var(--ejo-text-muted)]';
 const STATUS: Record<string, string> = {
   record_saved: 'Staff record saved. The change is on the audit trail.',
   saved: 'Saved. The change is on the audit trail.',
+  login_given: 'Login given. Their welcome email is on its way, with a link to set their own password (valid 72 hours).',
+  analytics_given: 'Workshop analytics given. They see Analytics in their menu from their next page.',
+  analytics_removed: 'Workshop analytics removed.',
+  login_given_no_email: 'Login given, but the welcome email was not sent. See Settings → Email delivery, then use “Send the welcome email again” on Staff.',
 };
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
@@ -33,10 +38,12 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 /**
  * One staff member: their employee ID, sign-in and company email, where they
  * work and their roles. The Owner and the Administrator correct the employee
- * ID and company email here and switch the account off or on; only the
- * platform administrator sees Delete (to the Recycle bin).
+ * ID and company email here, switch the account off or on and Delete (to
+ * the Recycle bin). Only the Owner / GMD deletes permanently (from the
+ * Recycle bin) and gives Workshop analytics.
  */
 export default async function StaffMemberPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ error?: string; status?: string }> }) {
+  await guardRoute('/users/[id]');
   await guardPage('admin.users.manage', '/users');
   const { id } = await params;
   const { error, status } = await searchParams;
@@ -48,7 +55,7 @@ export default async function StaffMemberPage({ params, searchParams }: { params
       <PageHeader
         icon="user"
         title={m.fullName}
-        description={[m.branch, m.department].filter(Boolean).join(' · ') || 'No branch or department set'}
+        description={EDITION.multiBranch ? ([m.branch, m.department].filter(Boolean).join(' · ') || 'No branch or department set') : (m.department ?? 'No department set')}
         back={{ href: '/users', label: 'Back to Staff' }}
         meta={
           <span className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -69,11 +76,12 @@ export default async function StaffMemberPage({ params, searchParams }: { params
           </div>
           <dl className="px-4 pb-4 sm:px-5">
             <Row label="Employee ID"><span className="font-mono">{m.employeeId ?? '—'}</span></Row>
-            <Row label="Sign-in email">{m.email}</Row>
+            <Row label="Department">{m.department ?? '—'}</Row>
+            <Row label="Login">{m.hasLogin ? m.email : <span data-testid="no-login">{NO_LOGIN_LABEL}</span>}</Row>
             <Row label="Company email">{m.companyEmail ?? '—'}</Row>
             <Row label="Phone">{m.phone ?? '—'}</Row>
             <Row label="Roles">{m.roles.length ? m.roles.map((r) => (r.isPlatform ? `Platform team — ${r.name}` : r.name)).join(', ') : 'No role yet'}</Row>
-            <Row label="Last signed in">{m.lastLoginAt ? formatDateTime(m.lastLoginAt) : 'Never'}</Row>
+            {m.hasLogin ? <Row label="Last signed in">{m.lastLoginAt ? formatDateTime(m.lastLoginAt) : 'Never'}</Row> : null}
             <Row label="Added">{formatDateTime(m.createdAt)}</Row>
           </dl>
         </SectionCard>
@@ -82,6 +90,23 @@ export default async function StaffMemberPage({ params, searchParams }: { params
           <form action={updateStaffRecordFormAction} className="space-y-4 px-4 pb-5 pt-3 sm:px-5">
             <input type="hidden" name="userId" value={m.id} /><input type="hidden" name="from" value={m.id} />
             <div>
+              <label className={labelCls} htmlFor="fullName">Full name</label>
+              <input id="fullName" name="fullName" required minLength={2} maxLength={120} defaultValue={m.fullName} autoComplete="off" className={field} />
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className={labelCls} htmlFor="phone">Phone</label>
+                <input id="phone" name="phone" type="tel" maxLength={40} defaultValue={m.phone ?? ''} autoComplete="off" placeholder="Optional" className={field} />
+              </div>
+              <div>
+                <label className={labelCls} htmlFor="departmentId">Department</label>
+                <select id="departmentId" name="departmentId" defaultValue={m.departmentId ?? ''} className={field}>
+                  <option value="">No department</option>
+                  {m.departments.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+                </select>
+              </div>
+            </div>
+            <div>
               <label className={labelCls} htmlFor="employeeId">Employee ID</label>
               <input id="employeeId" name="employeeId" required minLength={2} maxLength={EMPLOYEE_ID_MAX} defaultValue={m.employeeId ?? ''} autoComplete="off" spellCheck={false} className={`${field} font-mono uppercase`} />
               <p className={hintCls}>Issued automatically; change it only to match your own staff numbers. Letters and digits, with - _ / or . between them. No two people can share one.</p>
@@ -89,11 +114,22 @@ export default async function StaffMemberPage({ params, searchParams }: { params
             <div>
               <label className={labelCls} htmlFor="companyEmail">Company email</label>
               <input id="companyEmail" name="companyEmail" type="email" maxLength={COMPANY_EMAIL_MAX} defaultValue={m.companyEmail ?? ''} autoComplete="off" placeholder="Optional" className={field} />
-              <p className={hintCls}>Their company mailbox. Leave it empty if they have none. They still sign in with {m.email}.</p>
+              <p className={hintCls}>Their company mailbox. Leave it empty if they have none.{m.hasLogin ? ` They still sign in with ${m.email}.` : ' It is not a login.'}</p>
             </div>
             <SubmitButton label="Save" pendingLabel="Saving…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-semibold text-white" />
           </form>
         </SectionCard>
+
+        {!m.hasLogin && m.isActive ? (
+          <SectionCard id="give-login" icon="key" title="Give this person a login" description="Only if they will use EJO themselves. They get a welcome email with a link to set their own password, and can then be emailed notices. Their staff record and history stay as they are.">
+            <form action={giveStaffLoginFormAction} className="flex flex-wrap items-center gap-2 px-4 pb-5 pt-3 sm:px-5">
+              <input type="hidden" name="userId" value={m.id} /><input type="hidden" name="from" value={m.id} />
+              <label className="sr-only" htmlFor="login-email">Work email</label>
+              <input id="login-email" name="email" type="email" required maxLength={200} autoComplete="off" placeholder="Their work email" className={`${field} min-w-0 flex-1`} />
+              <SubmitButton label="Give login and send the welcome email" pendingLabel="Sending…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-semibold text-white" />
+            </form>
+          </SectionCard>
+        ) : null}
 
         {!m.isMe && m.canSwitch ? (
           <SectionCard icon="lock" title={m.isActive ? 'Switch the account off' : 'Switch the account back on'} description={m.isActive ? 'They are signed out everywhere at once and cannot sign in. Nothing they did is changed.' : 'They can sign in again with their password, with the roles they had. They are emailed to say so.'}>
@@ -105,16 +141,25 @@ export default async function StaffMemberPage({ params, searchParams }: { params
           </SectionCard>
         ) : null}
 
-        {/* Delete: the platform administrator only. The Owner and the Administrator never see it. */}
+        {m.canGiveAnalytics ? (
+          <SectionCard id="analytics-access" icon="chart" title="Workshop analytics" description={m.hasAnalytics ? 'They can open Analytics: jobs checked in and collected, turnaround and where vehicles wait. No money.' : 'Only the Owner / GMD sees Analytics unless you give it. It shows jobs checked in and collected, turnaround and where vehicles wait. No money.'}>
+            <form action={setAnalyticsAccessFormAction} className="flex flex-wrap items-center gap-2 px-4 pb-5 pt-3 sm:px-5">
+              <input type="hidden" name="userId" value={m.id} /><input type="hidden" name="from" value={m.id} /><input type="hidden" name="on" value={m.hasAnalytics ? 'false' : 'true'} />
+              <SubmitButton label={m.hasAnalytics ? 'Remove Workshop analytics' : 'Give Workshop analytics'} pendingLabel="Saving…" className={`rounded-[var(--ejo-radius-md)] px-4 py-2 text-sm font-semibold ${m.hasAnalytics ? 'border border-[var(--ejo-border)] text-[var(--ejo-text)]' : 'bg-[var(--ejo-primary)] text-white'}`} />
+            </form>
+          </SectionCard>
+        ) : null}
+
+        {/* Delete to the Recycle bin: the Owner / GMD and the Administrator. */}
         {m.canDelete ? (
-          <SectionCard icon="trash" tone="error" title="Delete (platform administrator)" description="They go to the Recycle bin and are hidden from Staff. Job cards, payments, approvals and the audit trail keep their name. Restore them from the Recycle bin if this was a mistake.">
+          <SectionCard icon="trash" tone="error" title="Delete" description="They go to the Recycle bin and are hidden from Staff. Job cards, payments, approvals and the audit trail keep their name. Restore them from the Recycle bin if this was a mistake.">
             {m.deleteBlocked ? (
               <p className="px-4 pb-5 pt-3 text-sm text-[var(--ejo-text-muted)] sm:px-5">{m.deleteBlocked}</p>
             ) : (
               <form action={deleteStaffFormAction} className="space-y-2 px-4 pb-5 pt-3 sm:px-5">
                 <input type="hidden" name="userId" value={m.id} /><input type="hidden" name="from" value={m.id} />
                 <input name="reason" required minLength={5} maxLength={300} aria-label={`Why ${m.fullName} is being deleted`} placeholder="Reason (e.g. test account, added by mistake)" className={field} />
-                <input name="confirmEmail" type="email" required autoComplete="off" aria-label={`Type ${m.email} to confirm deleting ${m.fullName}`} placeholder={`Type ${m.email} to confirm`} className={field} />
+                <input name="confirmEmail" type="text" required autoComplete="off" spellCheck={false} aria-label={`Type ${m.confirm.value} to confirm deleting ${m.fullName}`} placeholder={`Type ${m.confirm.value} to confirm`} className={field} />
                 <SubmitButton label="Delete to the Recycle bin" pendingLabel="Deleting…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-error)] px-4 py-2 text-sm font-semibold text-white" />
               </form>
             )}

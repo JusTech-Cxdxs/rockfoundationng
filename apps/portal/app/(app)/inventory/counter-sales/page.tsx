@@ -1,4 +1,4 @@
-import { allows, guardAnyPage } from '@/lib/authz/server';
+import { allows, guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { listCounterSales } from '@/lib/actions/counter-sales';
 import { formatDateTimeCompact, isSameLagosDay } from '@/lib/utils/format-date';
 import { naira } from '@/lib/crm';
@@ -13,6 +13,7 @@ export const dynamic = 'force-dynamic';
 
 /** Parts sold over the counter, newest first: who bought, what it came to and how it was paid. */
 export default async function CounterSalesPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  await guardRoute('/inventory/counter-sales');
   await guardAnyPage(['store.counter.sell', 'workshop.payment.record'], '/inventory/counter-sales');
   const { q } = await searchParams;
   const [sales, canSell] = await Promise.all([listCounterSales(q), allows('store.counter.sell')]);

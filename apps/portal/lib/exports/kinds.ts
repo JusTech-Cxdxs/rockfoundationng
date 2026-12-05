@@ -24,7 +24,14 @@ import { matchesOutcomeFilter, parseOutcomeFilter } from '@/lib/visit-outcome';
 import { parseSourceFilter, sourceWhere } from '@/lib/source-filter';
 import { importIdsFor } from '@/lib/source-filter-server';
 import type { ExportColumn } from './format';
+
+/** One workshop (EDITION.multiBranch off): no Branch column in any export. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- the rows of an ExportKind are `any`, like ExportKind's own default
+function branchColumn(c: ExportColumn<any>): ExportColumn<any>[] {
+  return EDITION.multiBranch ? [c] : [];
+}
 import { financeOn } from '@/lib/modules';
+import { EDITION } from '@ejo/utils/edition';
 
 export type Params = Record<string, string | undefined>;
 type Ctx = { userId: string; organisationId: string | null };
@@ -299,7 +306,8 @@ const jobCards: ExportKind = {
     { header: 'Opened', type: 'datetime', width: 16, get: (r) => r.createdAt },
     { header: 'Completed', type: 'datetime', width: 16, get: (r) => r.completedAt },
     { header: 'Checked out', type: 'datetime', width: 16, get: (r) => r.checkedOutAt },
-    { header: 'Branch', type: 'text', width: 14, get: (r) => r.branch?.name },
+    // One workshop (EDITION.multiBranch off): no Branch column.
+    ...branchColumn({ header: 'Branch', type: 'text', width: 14, get: (r) => r.branch?.name }),
     { header: 'Customer', type: 'text', width: 24, get: (r) => r.customer?.fullName },
     { header: 'Customer number', type: 'code', width: 14, get: (r) => r.customer?.externalId },
     { header: 'Plate', type: 'code', width: 12, get: (r) => r.vehicle?.plateNumber },
@@ -371,7 +379,8 @@ const invoices: ExportKind = {
     { header: 'Due date', type: 'day', width: 12, get: (r) => r.dueDate },
     { header: 'Status', type: 'text', width: 10, get: (r) => r.state },
     { header: 'Job Card', type: 'code', width: 16, get: (r) => r.jobCard?.jobNumber },
-    { header: 'Branch', type: 'text', width: 14, get: (r) => r.branch?.name },
+    // One workshop (EDITION.multiBranch off): no Branch column.
+    ...branchColumn({ header: 'Branch', type: 'text', width: 14, get: (r) => r.branch?.name }),
     { header: 'Customer name', type: 'text', width: 24, get: (r) => r.customer?.customerCompany?.companyName ?? r.customer?.fullName },
     { header: 'Customer number', type: 'code', width: 14, get: (r) => r.customer?.externalId },
     { header: 'Plate', type: 'code', width: 12, get: (r) => r.jobCard?.vehicle?.plateNumber },
@@ -432,7 +441,8 @@ const historyJobs: ExportKind = {
     { header: 'Parts', type: 'money', width: 12, get: (r) => (r.partsAmount === null ? null : n(r.partsAmount)) },
     { header: 'Total (₦)', type: 'money', width: 12, get: (r) => (r.totalAmount === null ? null : n(r.totalAmount)) },
     { header: 'Invoice number', type: 'code', width: 12, get: (r) => r.invoiceNumber },
-    { header: 'Branch', type: 'text', width: 16, get: (r) => r.branchName },
+    // One workshop (EDITION.multiBranch off): no Branch column.
+    ...branchColumn({ header: 'Branch', type: 'text', width: 16, get: (r) => r.branchName }),
     { header: 'Import', type: 'code', width: 16, get: (r) => r.imp },
     { header: 'Link', type: 'link', width: 40, get: (r) => link(r.vehicleId ? `/workshop/vehicles/${r.vehicleId}/edit` : `/crm/customers/${r.customerId}?tab=jobs`) },
   ],
@@ -509,7 +519,8 @@ const users: ExportKind<UserExportRow> = {
     { header: 'Email', type: 'text', width: 28, get: (r) => r.email },
     { header: 'Company email', type: 'text', width: 28, get: (r) => r.companyEmail },
     { header: 'Employee ID', type: 'code', width: 12, get: (r) => r.employeeId },
-    { header: 'Branch', type: 'text', width: 16, get: (r) => r.branch },
+    // One workshop (EDITION.multiBranch off): no Branch column.
+    ...branchColumn({ header: 'Branch', type: 'text', width: 16, get: (r) => r.branch }),
     { header: 'Department', type: 'text', width: 16, get: (r) => r.department },
     { header: 'Roles', type: 'text', width: 30, get: (r) => r.roles.map((x) => x.name).join(', ') },
     { header: 'Active', type: 'bool', width: 7, get: (r) => r.isActive },

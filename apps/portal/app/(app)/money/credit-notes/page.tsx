@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { guardAnyPage } from '@/lib/authz/server';
+import { guardAnyPage, guardRoute } from '@/lib/authz/server';
 import { PageHeader, SectionCard, EmptyState, StatusChip, Icon } from '@/components/ui';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
@@ -20,6 +20,7 @@ const field = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-bo
  * on each pending one. They are asked for from the Job Card, against its invoice.
  */
 export default async function CreditNotesPage({ searchParams }: { searchParams: Promise<{ show?: string; status?: string; error?: string }> }) {
+  await guardRoute('/money/credit-notes');
   await guardAnyPage(['money.credit_note.request', 'money.credit_note.approve'], '/money/credit-notes');
   const sp = await searchParams;
   const show = sp.show === 'pending' ? 'pending' : 'all';

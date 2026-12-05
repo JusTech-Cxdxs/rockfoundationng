@@ -1,7 +1,7 @@
-import { guardPage } from '@/lib/authz/server';
+import { guardPage, guardRoute } from '@/lib/authz/server';
 import { getBroadcastAnalytics } from '@/lib/actions/notifications';
 import { LoadingLink } from '@/components/LoadingLink';
-import { AUDIENCE_LABEL, BROADCAST_CATEGORY } from '@/lib/notification-rules';
+import { AUDIENCE_LABEL, BROADCAST_ANALYTICS_PERIOD, BROADCAST_CATEGORY } from '@/lib/notification-rules';
 import { pluralize } from '@/lib/utils/pluralize';
 import { PageHeader, StatTile, PriorityActions, BarRow, EmptyState, Icon, type IconName } from '@/components/ui';
 import { CATEGORY_ICON } from '@/components/ui/notify-icons';
@@ -11,9 +11,12 @@ const AUDIENCE = AUDIENCE_LABEL;
 const pct = (n: number | null) => (n === null ? '—' : `${n}%`);
 
 export default async function BroadcastAnalyticsPage() {
+  await guardRoute('/notifications/broadcasts/analytics');
   await guardPage('notifications.broadcast.send', '/notifications/broadcasts/analytics');
   const a = await getBroadcastAnalytics();
   const t = a.totals;
+  // Every figure here covers the last 12 months, so each opens the list for the same period.
+  const list = (qs: string) => `/notifications/broadcasts?${qs}&period=${BROADCAST_ANALYTICS_PERIOD}`;
   const maxCat = Math.max(1, ...a.byCategory.map((c) => c.count));
   const maxMonth = Math.max(1, ...a.months.map((m) => m.count));
   const Kpi = ({ label, value, hint, href, icon = 'megaphone' }: { label: string; value: string | number; hint?: string; href?: string; icon?: IconName }) => (
@@ -42,11 +45,11 @@ export default async function BroadcastAnalyticsPage() {
       <PriorityActions actions={a.actions} note={null} />
 
       <div className="ejo-stagger mb-6 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-        <Kpi icon="megaphone" label="Broadcasts" value={t.total} href="/notifications/broadcasts?tab=all" />
-        <Kpi icon="activity" label="Live now" value={t.live} href="/notifications/broadcasts?tab=live" />
-        <Kpi icon="calendar" label="Scheduled" value={t.scheduled} href="/notifications/broadcasts?tab=scheduled" />
-        <Kpi icon="check-circle" label="Ended" value={t.ended} href="/notifications/broadcasts?tab=ended" />
-        <Kpi icon="close" label="Stopped early" value={t.stopped} href="/notifications/broadcasts?tab=ended" />
+        <Kpi icon="megaphone" label="Broadcasts" value={t.total} href={list('tab=all')} />
+        <Kpi icon="activity" label="Live now" value={t.live} href={list('tab=live')} />
+        <Kpi icon="calendar" label="Scheduled" value={t.scheduled} href={list('tab=scheduled')} />
+        <Kpi icon="check-circle" label="Ended" value={t.ended} href={list('tab=ended&state=ended')} />
+        <Kpi icon="close" label="Stopped early" value={t.stopped} href={list('tab=ended&state=stopped')} />
         <Kpi icon="users" label="People reached" value={t.reach} hint="Across broadcasts that have started" />
         <Kpi icon="eye" label="Reads" value={t.read} />
         <Kpi icon="percent" label="Read rate" value={pct(t.readRate)} hint="Reads ÷ people reached" />
@@ -61,7 +64,7 @@ export default async function BroadcastAnalyticsPage() {
             {a.byCategory.map((c) => {
               const m = BROADCAST_CATEGORY[c.category]!;
               return (
-                <LoadingLink key={c.category} href={`/notifications/broadcasts?tab=all&category=${c.category}`} className="block rounded-[var(--ejo-radius-md)] transition-opacity hover:opacity-80">
+                <LoadingLink key={c.category} href={list(`tab=all&category=${c.category}`)} className="block rounded-[var(--ejo-radius-md)] transition-opacity hover:opacity-80">
                   <BarRow label={<span className="inline-flex items-center gap-1.5"><Icon name={CATEGORY_ICON[c.category] ?? 'megaphone'} size={13} />{m.label}</span>} value={c.count} max={maxCat} note={`${c.count} · read ${pct(c.readRate)}`} />
                 </LoadingLink>
               );

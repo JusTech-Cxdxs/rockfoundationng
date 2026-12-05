@@ -1,4 +1,4 @@
-import { getPrincipal } from '@/lib/authz/server';
+import { getPrincipal, guardRoute } from '@/lib/authz/server';
 import { BackLink, PageHeader } from '@/components/ui';
 import { EnyoMemoryList } from '@/components/enyo/EnyoMemoryList';
 
@@ -6,6 +6,7 @@ const card = 'rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] b
 
 /** My Enyo memory — the short facts Enyo keeps about me, each one deletable. */
 export default async function MyEnyoMemoryPage() {
+  await guardRoute('/profile/enyo');
   await getPrincipal();
   return (
     <div className="w-full max-w-3xl p-4 sm:p-8">

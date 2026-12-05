@@ -125,7 +125,7 @@ test('a Job Card with a payment can’t be deleted: the server refuses, and the 
   await expect(page.getByText(/has a payment recorded, so it can't be deleted\. Ask for it to be cancelled instead\./)).toBeVisible();
 });
 
-test('the platform team removes an expired item for good', async ({ page }) => {
+test('an expired item is removed for good by the daily clean-up (the platform account has no Recycle bin)', async ({ page, request }) => {
   const { plate } = await freshVehicle('BPG');
   await as(page, 'front-desk');
   await openJobCard(page, { plate, complaint: 'Duplicate visit' });
@@ -136,18 +136,23 @@ test('the platform team removes an expired item for good', async ({ page }) => {
   const item = await db().recycleBinItem.findFirstOrThrow({ where: { reference: S.purgeNumber, restoredAt: null }, orderBy: { deletedAt: 'desc' } });
   await db().recycleBinItem.update({ where: { id: item.id }, data: { purgeAfter: new Date(Date.now() - 60_000) } });
 
-  // Switch accounts: a signed-in visit to /login goes straight to the dashboard.
-  await page.goto('about:blank');
-  await page.context().clearCookies();
-  await signIn(page, MASTER.email, MASTER.password);
+  // The Owner sees the time has run out: it can no longer be restored.
+  await as(page, 'owner');
   await open(page, `/recycle-bin?state=expired&q=${encodeURIComponent(S.purgeNumber)}`);
   const row = binRow(page, S.purgeNumber);
   await expect(row).toContainText('Time ran out');
   await expect(row.getByRole('button', { name: 'Restore' })).toHaveCount(0);
-  page.once('dialog', (d) => d.accept());
-  await row.getByRole('button', { name: 'Remove for good' }).click();
-  await waitOutcome(page, /\/recycle-bin\?state=purged&purged=1/);
-  await expect(page.getByText('1 item removed for good.')).toBeVisible();
+
+  // The platform account (IT control room and settings only) cannot open the bin.
+  await page.goto('about:blank');
+  await page.context().clearCookies();
+  await signIn(page, MASTER.email, MASTER.password);
+  await page.goto('/recycle-bin');
+  await expect(page).toHaveURL(/access-denied/);
+
+  // The daily clean-up removes it.
+  const res = await request.get('/api/cron/pricing-alerts', { headers: { authorization: `Bearer ${process.env.CRON_SECRET ?? 'e2e-cron-secret'}` } });
+  expect(res.status()).toBe(200);
   const after = await db().recycleBinItem.findUniqueOrThrow({ where: { id: item.id } });
   expect(after.purgedAt).not.toBeNull();
   expect(after.snapshot, 'the saved copy is gone').toBeNull();

@@ -1,8 +1,8 @@
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
-import { guardAnyPage, allows, getPrincipal } from '@/lib/authz/server';
+import { guardAnyPage, allows, getPrincipal, guardRoute } from '@/lib/authz/server';
 import { prisma } from '@ejo/database';
 import { ServiceIntervalForm } from '@/components/ServiceIntervalForm';
-import { getServiceTracker } from '@/lib/actions/service-tracking';
+import { getServiceTracker, listRecentServiceReminders } from '@/lib/actions/service-tracking';
 import { currentUserIsMasterAdmin } from '@/lib/actions/workshop';
 import { bookServiceHref, OPEN_SERVICE_JOB_CARD } from '@/lib/service-entry';
 import { serviceAnchorHref } from '@/lib/vehicle-service-cycle';
@@ -33,16 +33,23 @@ type Filter = 'all' | 'overdue' | 'due_soon' | 'on_track' | 'in_workshop' | 'att
 export default async function ServiceTrackerPage({
   searchParams,
 }: {
-  searchParams: Promise<{ filter?: string; q?: string; type?: string; status?: string; error?: string; sent?: string; evaluated?: string; failed?: string; editInterval?: string }>;
+  searchParams: Promise<{ filter?: string; q?: string; type?: string; status?: string; error?: string; sent?: string; evaluated?: string; failed?: string; editInterval?: string; show?: string }>;
 }) {
+  await guardRoute('/workshop/service-tracker');
   await guardAnyPage(['workshop.view'], '/workshop');
-  const { filter: rawFilter, q, type: rawType, status, error, sent, evaluated, failed, editInterval } = await searchParams;
+  const { filter: rawFilter, q, type: rawType, status, error, sent, evaluated, failed, editInterval, show } = await searchParams;
   // Customer names link to their Customers (CRM) page for those who may open it.
   const canSeeCustomers = await allows('crm.view');
   const vehicleType = rawType === 'PASSENGER' || rawType === 'COMMERCIAL' ? rawType : null;
   const filter: Filter = (['overdue', 'due_soon', 'on_track', 'in_workshop', 'attended', 'lapsed'] as const).includes(rawFilter as never) ? (rawFilter as Filter) : 'all';
   const branchId = await getWorkshopBranchId();
-  const [tracker, workshop] = await Promise.all([getServiceTracker(branchId), workshopContactFor(branchId)]);
+  // `?show=reminders` lists the reminders behind the "Reminders sent (30 days)" figure.
+  const showReminders = show === 'reminders';
+  const [tracker, workshop, recentReminders] = await Promise.all([
+    getServiceTracker(branchId),
+    workshopContactFor(branchId),
+    showReminders ? listRecentServiceReminders(branchId) : Promise.resolve(null),
+  ]);
   const { remindersLast30Days, canRunReminders } = tracker;
   // The organisation's default service interval, set here by the Owner for their own organisation.
   const principal = await getPrincipal();
@@ -162,11 +169,53 @@ export default async function ServiceTrackerPage({
         {card('overdue', 'Overdue', counts.overdue, 'error')}
         {card('in_workshop', 'In Workshop', counts.in_workshop, 'info')}
         {counts.lapsed > 0 || filter === 'lapsed' ? card('lapsed', 'Lapsed (1 year+)', counts.lapsed, 'primary') : null}
-        <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-4">
+        <LoadingLink
+          href={showReminders ? '/workshop/service-tracker' : '/workshop/service-tracker?show=reminders#reminders-sent'}
+          aria-current={showReminders ? 'true' : undefined}
+          className={`block rounded-[var(--ejo-radius-lg)] border bg-[var(--ejo-surface)] p-4 transition hover:opacity-80 ${showReminders ? 'border-[var(--ejo-primary)]' : 'border-[var(--ejo-border)]'}`}
+        >
           <p className="text-xs text-[var(--ejo-text-muted)]">Reminders sent (30 days)</p>
           <p className="mt-1 text-2xl font-bold text-[var(--ejo-text)]">{remindersLast30Days}</p>
-        </div>
+        </LoadingLink>
       </div>
+
+      {recentReminders ? (
+        <section id="reminders-sent" className="mb-6 scroll-mt-6 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-4" data-testid="reminders-sent">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Reminders sent in the last 30 days ({recentReminders.length})</h2>
+            <LoadingLink href="/workshop/service-tracker" className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">Close</LoadingLink>
+          </div>
+          {recentReminders.length === 0 ? (
+            <p className="text-sm text-[var(--ejo-text-muted)]">No reminders were sent in the last 30 days.</p>
+          ) : (
+            <ResponsiveTable>
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-[var(--ejo-border)] text-left text-xs text-[var(--ejo-text-muted)]">
+                    <th className="px-3 py-2">Sent</th>
+                    <th className="px-3 py-2">Vehicle / Customer</th>
+                    <th className="px-3 py-2">Reminder</th>
+                    <th className="px-3 py-2">Delivery</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentReminders.map((r) => (
+                    <tr key={r.id} className="border-b border-[var(--ejo-border)] last:border-0">
+                      <td className="whitespace-nowrap px-3 py-2">{formatDateTime(r.sentAt)}</td>
+                      <td className="px-3 py-2">
+                        <div className="font-medium text-[var(--ejo-text)]">{r.vehicleDescription}{r.plateNumber ? ` · ${r.plateNumber}` : ''}</div>
+                        <CustomerLink id={r.customerId} name={r.customerName} canView={canSeeCustomers} className="text-xs text-[var(--ejo-text-muted)]" />
+                      </td>
+                      <td className="px-3 py-2">{STAGE_LABEL[Math.min(r.stage, 4)] ?? `Stage ${r.stage}`}</td>
+                      <td className="px-3 py-2 text-xs text-[var(--ejo-text-muted)]">{r.deliveryStatus === 'SENT' ? 'Sent' : r.deliveryStatus.charAt(0) + r.deliveryStatus.slice(1).toLowerCase().replace(/_/g, ' ')}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </ResponsiveTable>
+          )}
+        </section>
+      ) : null}
 
       <form className="mb-4 flex gap-2" action="/workshop/service-tracker">
         {filter !== 'all' ? <input type="hidden" name="filter" value={filter} /> : null}

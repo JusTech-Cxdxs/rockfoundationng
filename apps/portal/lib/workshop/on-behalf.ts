@@ -16,6 +16,8 @@ export type StepRole = 'Workshop Supervisor' | 'Technician';
 export type OnBehalf = { doneBy: string; ofRole: StepRole; ofName?: string | null; reason: string };
 
 export const REASON_MIN = 3;
+/** What the job history says when the desk records a step for someone without a login (they can never do it themselves). */
+export const NO_LOGIN_REASON = 'Recorded at the desk (no login)';
 export const REASON_MAX = 300;
 
 /** The person's own step: they are the job's supervisor or technician for it. */
