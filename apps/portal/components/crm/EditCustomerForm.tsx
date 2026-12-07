@@ -1,5 +1,6 @@
 'use client';
 
+import { EDITION } from '@ejo/utils/edition';
 import { useActionState, useState } from 'react';
 import { updateCustomerAction, type CustomerFormState } from '@/lib/actions/crm-form-handlers';
 import { SubmitButton } from '@/components/SubmitButton';
@@ -81,8 +82,8 @@ export function EditCustomerForm({ customer, cancelHref }: { customer: EditableC
         <label className="flex items-start gap-2 text-sm text-[var(--ejo-text)]">
           <input type="checkbox" name="whatsappOptIn" value="yes" data-testid="edit-whatsapp-consent" defaultChecked={has ? state.values.whatsappOptIn === 'yes' : customer.whatsappOptIn} className="mt-0.5 h-4 w-4" />
           <span>
-            The customer agrees to receive updates on WhatsApp
-            <span className="block text-xs text-[var(--ejo-text-muted)]">Only with their agreement: their estimates, invoices, receipts and vehicle updates go to their WhatsApp too. Changing it is recorded with your name.</span>
+            The customer agreed to get updates on WhatsApp (ask them first)
+            <span className="block text-xs text-[var(--ejo-text-muted)]">{EDITION.money ? 'Only with their agreement: their estimates, invoices, receipts and vehicle updates go to their WhatsApp too. Changing it is recorded with your name.' : 'Only with their agreement: updates on their vehicle go to their WhatsApp too. Changing it is recorded with your name.'}</span>
           </span>
         </label>
       </div>

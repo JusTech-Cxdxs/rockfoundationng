@@ -10,7 +10,7 @@ import { OrgTrail } from '@/components/OrgTrail';
 import { getWorkshopDashboardCounts, requireUser } from '@/lib/actions/workshop';
 import { getDashboardTrend, getDashboardNotifications, getPlatformGlance } from '@/lib/actions/dashboard';
 import { getMyBroadcasts, canBroadcast } from '@/lib/actions/notifications';
-import { getMyJobs, getMyNumbers } from '@/lib/actions/my-work';
+import { getMyJobGroups, getMyJobs, getMyNumbers } from '@/lib/actions/my-work';
 import { isApproval } from '@/lib/approvals';
 import { JOB_STATUS_LABEL, jobTone } from '@/lib/crm';
 import { formatDateTimeCompact, formatWeekdayDate } from '@/lib/utils/format-date';
@@ -101,7 +101,7 @@ export default async function DashboardPage() {
   const view = await getBranchView().catch(() => ({}));
   const inView = (href: string) => hrefInView(principal, href, view) && routeAllowed(principal, href);
   const overviews = await overviewsFor();
-  const [counts, trend, notifications, myBroadcasts, broadcaster, glance, person, myNumbers, myJobs, waiting] = await Promise.all([
+  const [counts, trend, notifications, myBroadcasts, broadcaster, glance, person, myNumbers, myJobs, waiting, jobGroups] = await Promise.all([
     getWorkshopDashboardCounts(),
     getDashboardTrend(),
     getDashboardNotifications(),
@@ -112,7 +112,10 @@ export default async function DashboardPage() {
     getMyNumbers().catch(() => []),
     worksJobs ? getMyJobs().catch(() => []) : Promise.resolve([]),
     getMyPending().catch(() => []),
+    worksJobs ? getMyJobGroups().catch(() => []) : Promise.resolve([]),
   ]);
+  // Every link on the dashboard opens a page this person may open; anything else is shown as text.
+  const mayOpen = (href: string) => routeAllowed(principal, href);
   const approvals = notifications.filter(isApproval);
   // Unique destinations, role-specific first, at most ten.
   const allowedQuick = QUICK.filter((q, i) => quickAllowed[i] && inView(q.href) && QUICK.findIndex((x) => x.href === q.href) === i && (doesSupport || q.href !== '/crm/support/new'));
@@ -124,12 +127,15 @@ export default async function DashboardPage() {
   const today = formatWeekdayDate(new Date());
 
   const canCrm = await allows('crm.view');
-  const stats: { label: string; value: number; href: string; icon: IconName }[] = [
+  // Only the counts whose list this person may open (a technician sees their own jobs, not the
+  // whole business's customers, vehicles or custody).
+  const stats: { label: string; value: number; href: string; icon: IconName }[] = ([
     { label: 'Job Cards in the workshop', value: counts.activeJobCards, href: '/workshop/job-cards?stage=open', icon: 'clipboard' },
     { label: 'Job Cards in custody', value: counts.inWorkshop, href: '/workshop/custody', icon: 'garage' },
     { label: 'Total Customers', value: counts.totalCustomers, href: canCrm ? '/crm' : '/workshop/customers', icon: 'users' },
     { label: 'Vehicles registered', value: counts.totalVehicles, href: '/workshop/vehicles', icon: 'car' },
-  ];
+  ] as { label: string; value: number; href: string; icon: IconName }[]).filter((s) => inView(s.href));
+  const jobsTotal = jobGroups.reduce((n, g) => n + g.total, 0);
 
   return (
     <div className="w-full p-4 sm:p-8">
@@ -138,7 +144,7 @@ export default async function DashboardPage() {
         icon="dashboard"
         eyebrow={today}
         title="Dashboard"
-        description={<>{greeting()}{firstName ? `, ${firstName}` : ''}<span className="hidden sm:inline"> — here is what is happening across <OrgTrail upTo="unit" /></span>.</>}
+        description={<>{greeting()}{firstName ? `, ${firstName}` : ''}<span className="hidden sm:inline">{EDITION.multiBranch ? <> — here is what is happening across <OrgTrail upTo="unit" /></> : ' — here is what is happening in the workshop today'}</span>.</>}
         meta={
           notifications.length > 0 ? (
             <a href="#attention" className="inline-flex items-center gap-1.5 rounded-full bg-[var(--ejo-warning)]/15 px-3 py-1 text-xs font-semibold text-[var(--ejo-warning-text)] ring-1 ring-inset ring-[var(--ejo-warning)]/30 hover:bg-[var(--ejo-warning)]/25">
@@ -157,7 +163,7 @@ export default async function DashboardPage() {
       {overviews.leadership ? <Suspense fallback={<OverviewSkeleton label="The business at a glance" />}><LeadershipOverview /></Suspense> : null}
       {overviews.it ? <Suspense fallback={<OverviewSkeleton label="Systems and access" />}><ItOverview /></Suspense> : null}
 
-      {seesWorkshop && inView('/workshop') ? (
+      {seesWorkshop && inView('/workshop') && stats.length ? (
         <div className="ejo-stagger mb-6 grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 xl:grid-cols-5">
           {stats.map((s) => <StatTile key={s.label} icon={s.icon} label={s.label} value={s.value} href={s.href} />)}
         </div>
@@ -166,7 +172,7 @@ export default async function DashboardPage() {
       {/* Today's work at a glance (bookings, ready for collection, calls, complaints…) right under the counts. */}
       {glance.some((t) => inView(t.href)) ? (
         <div className="mb-6">
-          <h2 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--ejo-text-muted)]"><Icon name="globe" size={13} />{overviews.leadership ? 'The whole business at a glance' : seesWorkshop ? 'Your branch at a glance' : 'Your areas at a glance'}</h2>
+          <h2 className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.12em] text-[var(--ejo-text-muted)]"><Icon name="globe" size={13} />{overviews.leadership ? 'The whole business at a glance' : seesWorkshop ? (EDITION.multiBranch ? 'Your branch at a glance' : 'The workshop at a glance') : 'Your areas at a glance'}</h2>
           <div className="ejo-stagger grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
             {glance.filter((t) => inView(t.href)).map((t) => (
               <StatTile key={t.label} icon={GLANCE_ICON[t.href] ?? 'grid'} label={t.label} value={t.value} hint={t.hint} href={t.href} tone={GLANCE_TONE[t.tone] ?? 'brand'} emphasis={t.tone === 'warning' || t.tone === 'error'} />
@@ -175,7 +181,7 @@ export default async function DashboardPage() {
         </div>
       ) : null}
 
-      {approver || approvals.length ? (
+      {(approver || approvals.length) && mayOpen('/approvals') ? (
         <LoadingLink href="/approvals" className={`ejo-lift mb-6 flex items-center gap-3 rounded-[var(--ejo-radius-lg)] border p-4 ${approvals.length ? 'border-[var(--ejo-warning)]/40 bg-[var(--ejo-warning)]/8' : 'border-[var(--ejo-border)] bg-[var(--ejo-surface)]'}`}>
           <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${approvals.length ? 'bg-[var(--ejo-warning)]/15 text-[var(--ejo-warning-text)]' : 'bg-[var(--ejo-success)]/12 text-[var(--ejo-success)]'}`}><Icon name="check-circle" size={20} /></span>
           <span className="min-w-0 flex-1">
@@ -186,7 +192,8 @@ export default async function DashboardPage() {
         </LoadingLink>
       ) : null}
 
-      {waiting.length ? <WaitingOnOthers items={waiting} limit={5} compact /> : null}
+      {/* The oldest few, with the rest on Approvals; someone who cannot open Approvals sees them all here. */}
+      {waiting.length ? (mayOpen('/approvals') ? <WaitingOnOthers items={waiting} limit={5} compact /> : <WaitingOnOthers items={waiting} compact />) : null}
 
       {myNumbers.length ? (
         <div className="mb-6">
@@ -199,8 +206,16 @@ export default async function DashboardPage() {
         </div>
       ) : null}
 
+      {/* Each count opens the Job Cards list showing exactly those jobs (the technician's is "My jobs in the workshop"). */}
       {worksJobs ? (
-        <SectionCard id="my-jobs" icon="wrench" title={<>My jobs {myJobs.length ? <span className="ml-1 rounded-full bg-[var(--ejo-bg)] px-2 py-0.5 text-xs text-[var(--ejo-text-muted)] ring-1 ring-[var(--ejo-border)]">{myJobs.length}</span> : null}</>} description="Open Job Cards where you are the technician or the supervisor." className="mb-6">
+        <SectionCard
+          id="my-jobs" icon="wrench" className="mb-6"
+          title={<>My jobs {jobsTotal ? <span className="ml-1 rounded-full bg-[var(--ejo-bg)] px-2 py-0.5 text-xs text-[var(--ejo-text-muted)] ring-1 ring-[var(--ejo-border)]">{jobsTotal}</span> : null}</>}
+          description={myJobs.length < jobsTotal ? 'Open Job Cards where you are the technician or the supervisor, the latest first.' : 'Open Job Cards where you are the technician or the supervisor.'}
+          actions={jobGroups.filter((g) => g.total > 0).map((g) => (
+            <LoadingLink key={g.as} href={g.href} className="font-medium text-[var(--ejo-primary)] hover:underline">{jobGroups.length > 1 ? `As ${g.as.toLowerCase()}: ${g.total}` : `See all ${g.total}`} →</LoadingLink>
+          ))}
+        >
           {myJobs.length === 0 ? <p className="text-sm text-[var(--ejo-text-muted)]">No open jobs are assigned to you right now.</p> : (
             <ul className="divide-y divide-[var(--ejo-border)]">
               {myJobs.map((j) => (
@@ -244,20 +259,25 @@ export default async function DashboardPage() {
           {notifications.length > 0 ? (
             <>
               <div className="ejo-stagger grid gap-2 sm:grid-cols-2">
-                {notifications.slice(0, 12).map((n) => (
-                  <LoadingLink
-                    key={n.id}
-                    href={n.url}
-                    className="ejo-lift group flex gap-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] p-3 text-sm hover:border-[var(--ejo-primary)]/50"
-                  >
-                    <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ejo-warning)]/15 text-[var(--ejo-warning-text)]"><Icon name={ACTION_ICON[n.kind] ?? 'bolt'} size={16} /></span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block font-medium text-[var(--ejo-text)]">{n.title}</span>
-                      <span className="mt-0.5 line-clamp-2 block text-xs text-[var(--ejo-text-muted)]">{n.detail}</span>
-                      <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ejo-primary)]">Open <span className="transition-transform group-hover:translate-x-0.5"><Icon name="arrow-right" size={12} /></span></span>
-                    </span>
-                  </LoadingLink>
-                ))}
+                {notifications.slice(0, 12).map((n) => {
+                  const canOpen = mayOpen(n.url);
+                  const body = (
+                    <>
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ejo-warning)]/15 text-[var(--ejo-warning-text)]"><Icon name={ACTION_ICON[n.kind] ?? 'bolt'} size={16} /></span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-medium text-[var(--ejo-text)]">{n.title}</span>
+                        <span className="mt-0.5 line-clamp-2 block text-xs text-[var(--ejo-text-muted)]">{n.detail}</span>
+                        {canOpen ? <span className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-medium text-[var(--ejo-primary)]">Open <span className="transition-transform group-hover:translate-x-0.5"><Icon name="arrow-right" size={12} /></span></span> : null}
+                      </span>
+                    </>
+                  );
+                  // An item whose page this person may not open (someone else's calendar entry) is shown as text.
+                  return canOpen ? (
+                    <LoadingLink key={n.id} href={n.url} className="ejo-lift group flex gap-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] p-3 text-sm hover:border-[var(--ejo-primary)]/50">{body}</LoadingLink>
+                  ) : (
+                    <div key={n.id} className="flex gap-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] p-3 text-sm">{body}</div>
+                  );
+                })}
               </div>
               {notifications.length > 12 ? (
                 <p className="mt-3 text-xs text-[var(--ejo-text-muted)]">

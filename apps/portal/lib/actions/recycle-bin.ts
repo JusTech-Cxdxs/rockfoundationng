@@ -6,7 +6,7 @@ import { allows, authorize, getPrincipal, inMyOrganisation, NOT_AVAILABLE, orgWh
 import { writeAuditLog } from '@/lib/workshop-core';
 import { binRecord, eligibilityOf, keptAccountItemIds, moveToBin, purgeItems, restoreFromBin, RETENTION_DAYS, type BinRecord } from '@/lib/recycle-bin/server';
 import { PLATFORM_SUPPORT_LABEL } from '@/lib/authz/catalogue';
-import { deleteConfirmValue, isGmd } from '@/lib/staff-rules';
+import { isGmd, permanentDeleteConfirmValue, withoutPlaceholderEmails } from '@/lib/staff-rules';
 import { BIN_KIND, binHref, binState, cleanReason, daysLeft, isBinEntity, JOB_DELETE_REFUSED, mayDeleteJob, mayDeleteOther, type BinEntity, type BinState, type DeleterRights } from '@/lib/recycle-bin/rules';
 
 /**
@@ -176,7 +176,7 @@ export type RecycleBinRow = {
   href: string | null;
   /** A staff account kept in the bin: it leaves only by "Delete permanently". */
   keptAccount: boolean;
-  /** What the Owner / GMD types to confirm deleting the person permanently: their sign-in email, or without a login their employee ID. Owner / GMD only. */
+  /** What the Owner / GMD types to confirm deleting the person permanently: their employee ID (with none, their full name). Owner / GMD only. */
   email: string | null;
   confirmWhat: string;
 };
@@ -237,14 +237,15 @@ export async function listRecycleBin(filter: BinFilter = {}): Promise<{
   const kept = await keptAccountItemIds(page);
   const gmd = isGmd(p);
   const keptEmails = gmd && kept.size
-    ? new Map((await prisma.user.findMany({ where: { id: { in: page.filter((i) => kept.has(i.id)).map((i) => i.entityId) } }, select: { id: true, email: true, employeeId: true, fullName: true } })).map((u) => [u.id, deleteConfirmValue(u)]))
+    ? new Map((await prisma.user.findMany({ where: { id: { in: page.filter((i) => kept.has(i.id)).map((i) => i.entityId) } }, select: { id: true, employeeId: true, fullName: true } })).map((u) => [u.id, permanentDeleteConfirmValue(u)]))
     : new Map<string, { value: string; what: string }>();
   const orgName = new Map(orgs.map((o) => [o.id, o.name]));
   const rows: RecycleBinRow[] = page.filter((i) => isBinEntity(i.entityType)).map((i) => {
     const entity = i.entityType as BinEntity;
     const st = binState(i, now);
     return {
-      id: i.id, entityType: entity, noun: BIN_KIND[entity].noun, entityId: i.entityId, reference: i.reference, label: i.label, reason: i.reason,
+      // A staff record without a login keeps a placeholder address (older entries have it in their label): never shown.
+      id: i.id, entityType: entity, noun: BIN_KIND[entity].noun, entityId: i.entityId, reference: withoutPlaceholderEmails(i.reference) || i.label.split(' · ')[0]!, label: withoutPlaceholderEmails(i.label), reason: i.reason,
       deletedBy: name.get(i.deletedById) ?? 'A former colleague', deletedAt: i.deletedAt, purgeAfter: i.purgeAfter, daysLeft: daysLeft(i.purgeAfter, now), state: st,
       restoredAt: i.restoredAt, restoredBy: i.restoredById ? name.get(i.restoredById) ?? null : null, restoredReference: i.restoredReference,
       purgedAt: i.purgedAt, purgedBy: i.purgedById ? name.get(i.purgedById) ?? PLATFORM_SUPPORT_LABEL : i.purgedAt ? 'Automatic clean-up' : null,
@@ -252,7 +253,7 @@ export async function listRecycleBin(filter: BinFilter = {}): Promise<{
       href: st === 'RESTORED' ? binHref(entity, i.entityId) : null,
       keptAccount: kept.has(i.id),
       email: kept.has(i.id) && (st === 'IN_BIN' || st === 'EXPIRED') ? keptEmails.get(i.entityId)?.value ?? null : null,
-      confirmWhat: keptEmails.get(i.entityId)?.what ?? 'email',
+      confirmWhat: keptEmails.get(i.entityId)?.what ?? 'employee ID',
     };
   });
   return { rows, nextCursor: items.length > take ? page[page.length - 1]!.id : null, isPlatform: p.isSuperAdmin, canDeletePermanently: gmd, counts: { inBin, expired }, organisations: orgs, days: RETENTION_DAYS() };

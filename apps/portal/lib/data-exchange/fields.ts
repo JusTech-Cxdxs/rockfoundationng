@@ -341,6 +341,9 @@ export function withoutMoneyFields(def: EntityDef): EntityDef {
       description: 'The job cards still in the workshop on the day EJO takes over: each becomes a live EJO job card at its stage, old number kept, with the customer and vehicle already in EJO. Estimates and payments stay in QuickBooks. No emails are sent.',
       approver: 'the Owner',
     } : {}),
+    ...(def.key === 'jobs' ? {
+      description: 'Job cards closed before EJO: from QuickBooks, an old system or your own spreadsheet: the vehicle, the customer, when it was opened and finished, the mileage and the work. Read-only history: shown on the customer and the vehicle, counted as a visit; a job card whose work was a service also starts the vehicle’s next-service clock.',
+    } : {}),
   };
 }
 if (!moduleIsOn('money')) {

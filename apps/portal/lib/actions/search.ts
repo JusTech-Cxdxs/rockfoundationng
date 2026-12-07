@@ -1,4 +1,5 @@
 'use server';
+import { hasLogin } from '@/lib/staff-rules';
 
 import { lagosDate } from '@ejo/utils/dates';
 import { prisma, type Prisma } from '@ejo/database';
@@ -200,7 +201,7 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
     find(canStructure && (mineOrg.organisationId ? { branch: { businessUnit: mineOrg } } : {}), { text: ['name'] },
       (w) => prisma.department.findMany({ where: W<Prisma.DepartmentWhereInput>(w), take, select: { id: true, name: true, branchId: true, branch: { select: { name: true } } } })),
     find(allowed('admin.users.manage') && staffReach, { text: ['fullName', 'email'], codes: ['employeeId'], phones: ['phone'] },
-      (w) => prisma.user.findMany({ where: W<Prisma.UserWhereInput>(w), take, select: { id: true, fullName: true, email: true } })),
+      (w) => prisma.user.findMany({ where: W<Prisma.UserWhereInput>(w), take, select: { id: true, fullName: true, email: true, employeeId: true } })),
   ]);
 
   // A second check per record, with its branch: the same decision its page makes (a
@@ -240,7 +241,8 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
     { group: 'Branches', hits: branches.map((r) => ({ label: r.name, href: `/branches/${r.id}` })) },
     // Departments are edited on their branch's page.
     { group: 'Departments', hits: departments.map((r) => ({ label: r.name, sub: r.branch?.name, href: `/branches/${r.branchId}` })) },
-    { group: 'Staff', hits: staff.map((r) => ({ label: r.fullName, sub: r.email, href: `/users?q=${encodeURIComponent(r.email)}` })) },
+    // A staff record without a login: never its placeholder address.
+    { group: 'Staff', hits: staff.map((r) => ({ label: r.fullName, sub: hasLogin(r.email) ? r.email : dot('No login', r.employeeId), href: `/users?q=${encodeURIComponent(hasLogin(r.email) ? r.email : r.employeeId ?? r.fullName)}` })) },
   ];
   // Numbers the old system (QuickBooks or a spreadsheet) gave records: every match, labelled with its kind and year.
   // Only a bare prefix ("JC") or a complete EJO reference (JC-2026-000031) skips them.
@@ -326,7 +328,7 @@ async function oldNumberHits(q: string, ctx: { mineOrg: Where; sameOrg: Where; c
       sub: dot(j.status.toLowerCase().replace(/_/g, ' '), [j.vehicle.make, j.vehicle.model].filter(Boolean).join(' '), j.vehicle.plateNumber),
       href: `/workshop/job-cards/${j.id}`,
     })),
-    ...people.map((u) => ({ label: `${label} staff number ${u.externalId}`, sub: dot(u.fullName, u.employeeId), href: `/users?q=${encodeURIComponent(u.email)}` })),
+    ...people.map((u) => ({ label: `${label} staff number ${u.externalId}`, sub: dot(u.fullName, u.employeeId), href: `/users?q=${encodeURIComponent(hasLogin(u.email) ? u.email : u.employeeId ?? u.fullName)}` })),
     ...pastJobs.map((j) => ({
       label: `${label} job card ${j.jobNumber}${j.kind === 'SERVICE' ? ' · service' : ''}`,
       sub: dot(names.get(j.customerId), day(j.completedAt ?? j.openedAt), j.mileage !== null ? `${j.mileage.toLocaleString('en-NG')} km` : null, MONEY && j.totalAmount !== null ? naira(j.totalAmount) : null, j.description),

@@ -11,6 +11,7 @@ import { writeAuditLog } from '@/lib/workshop-core';
 import { authorize, allows, getPrincipal } from '@/lib/authz/server';
 import { nameWithRole } from '@/lib/authz/catalogue';
 import { scopeFor } from '@/lib/authz/catalogue';
+import { routeAllowed } from '@/lib/authz/routes';
 import { getDashboardNotifications, type DashboardNotification } from './dashboard';
 import { securityActionLabel, securityActionDetail } from '@/lib/security-labels';
 import {
@@ -139,6 +140,9 @@ export async function getActivityFeed(opts: { unreadOnly?: boolean; take?: numbe
       read: read.has(`audit:${r.id}`),
     }];
   });
+  // A record whose page this person may not open (a colleague's calendar entry, another
+  // department's list) opens the Notification Center instead of a refusal.
+  for (const i of items) if (!routeAllowed(principal, i.url)) i.url = '/notifications';
   const term = opts.q?.trim().toLowerCase();
   const found = term ? items.filter((i: ActivityItem) => [i.title, i.detail, i.actor, i.area].some((x) => (x ?? '').toLowerCase().includes(term))) : items;
   return opts.unreadOnly ? found.filter((i: ActivityItem) => !i.read) : found;
@@ -309,7 +313,23 @@ async function deliverEmails(audience: string): Promise<void> {
   }
 }
 
-export type BroadcastInput = { category: string; title: string; message: string; audience: string; audienceIds: string[]; startsAt: Date; duration: string; sendEmail: boolean };
+export type BroadcastInput = {
+  category: string; title: string; message: string; audience: string; audienceIds: string[]; startsAt: Date; duration: string; sendEmail: boolean;
+  /** For a customer broadcast: the number of customers the sender confirmed it goes to. Must match (customersReached). */
+  confirmedCustomers?: number;
+};
+
+/** The organisation's active customers a customer broadcast reaches: all of them, or those chosen (as the analytics count reach). */
+async function customersReached(organisationId: string, audience: string, ids: string[]): Promise<number> {
+  return prisma.customer.count({ where: { organisationId, isActive: true, ...(audience === 'CUSTOMERS_SELECTED' ? { id: { in: ids } } : {}) } });
+}
+
+/** The confirm step before a broadcast to customers: how many customers it will reach. */
+export async function countBroadcastCustomers(audience: string, audienceIds: string[]): Promise<number> {
+  const m = await requireBroadcaster();
+  if (!isCustomerAudience(audience)) return 0;
+  return customersReached(m.organisationId!, audience, [...new Set(audienceIds.filter(Boolean))].slice(0, 1000));
+}
 
 export async function createBroadcast(input: BroadcastInput): Promise<{ id: string; broadcastNumber: string }> {
   const m = await requireBroadcaster();
@@ -325,6 +345,12 @@ export async function createBroadcast(input: BroadcastInput): Promise<{ id: stri
     // Only this organisation's own customers — never anyone else's.
     const mine = await prisma.customer.count({ where: { id: { in: ids }, organisationId: m.organisationId! } });
     if (mine !== ids.length) throw new NotificationError('Some of the chosen customers are not available — refresh the page and choose again.');
+  }
+  if (isCustomerAudience(input.audience)) {
+    // Customers see it on their portal (and by email): the sender confirms the number first, and it must still be right.
+    const reach = await customersReached(m.organisationId!, input.audience, ids);
+    if (input.confirmedCustomers === undefined || !Number.isFinite(input.confirmedCustomers)) throw new NotificationError(`Confirm the number of customers first: it goes to ${reach} customer${reach === 1 ? '' : 's'}.`);
+    if (input.confirmedCustomers !== reach) throw new NotificationError(`The number of customers has changed: it now goes to ${reach} customer${reach === 1 ? '' : 's'}. Check and confirm again.`);
   }
   if (!DURATIONS.some((d) => d.value === input.duration)) throw new NotificationError('Choose how long it runs.');
   const start = Number.isNaN(new Date(input.startsAt).getTime()) ? new Date() : new Date(input.startsAt);

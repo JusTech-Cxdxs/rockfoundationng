@@ -8,14 +8,12 @@ const ACCENT = '#EC3237'; // the logo red
 /**
  * A pass on a POS receipt roll (58 / 80 mm): fills the roll's width, with
  * the same header as every EJO document — logo beside the organisation
- * wordmark (first word over an accent rule, the rest beneath) — then the
+ * name in one piece over an accent rule — then the
  * copy label, a boxed title, the content and an optional note.
  */
 export function PassSheet({ copyLabel, orgName, subName, title, children, note }: { copyLabel: string; orgName: string; subName?: string | null; title: string; children: ReactNode; note?: string }) {
   const logo = `${portalBaseUrl()}/brand/logo.png`;
-  const words = orgName.trim().split(/\s+/);
-  const top = words[0] ?? orgName;
-  const bottom = words.slice(1).join(' ');
+  const name = orgName.trim().replace(/\s+/g, ' ');
   return (
     <div style={{ width: '100%', maxWidth: '80mm', margin: '0 auto', padding: '2mm', boxSizing: 'border-box', fontFamily: 'Arial, Helvetica, sans-serif', color: '#0F172A', fontSize: '11px' }}>
       <style>{`@page { size: 80mm auto; margin: 0; } @media print { html, body { margin: 0; padding: 0; } }`}</style>
@@ -25,14 +23,10 @@ export function PassSheet({ copyLabel, orgName, subName, title, children, note }
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={logo} alt={orgName} style={{ width: '26px', height: '31px', display: 'block', marginRight: '4px' }} />
-            <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'stretch' }}>
-              <div style={{ fontSize: '18px', fontWeight: 800, color: '#0F172A', letterSpacing: '0.01em', whiteSpace: 'nowrap', lineHeight: 1 }}>{top}</div>
-              {bottom ? (
-                <div style={{ display: 'flex', alignItems: 'center', marginTop: '3px' }}>
-                  <div style={{ flex: 1, borderBottom: `1px solid ${ACCENT}`, marginRight: '4px' }} />
-                  <span style={{ fontSize: '9.5px', fontWeight: 600, color: '#334155', whiteSpace: 'nowrap' }}>{bottom}</span>
-                </div>
-              ) : null}
+            {/* The whole name, one colour; it wraps only between words. */}
+            <div style={{ minWidth: 0 }}>
+              <div style={{ fontSize: '13px', fontWeight: 800, color: '#0F172A', letterSpacing: '0.01em', lineHeight: 1.15 }}>{name}</div>
+              <div style={{ width: '32px', borderBottom: `1px solid ${ACCENT}`, marginTop: '3px' }} />
             </div>
           </div>
           {subName ? <div style={{ textAlign: 'center', fontSize: '9.5px', color: '#475569', marginTop: '3px' }}>{subName}</div> : null}

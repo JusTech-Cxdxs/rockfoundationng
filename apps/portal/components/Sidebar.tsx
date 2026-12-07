@@ -9,7 +9,7 @@ import { PoweredByEjo } from './PoweredByEjo';
 import { Icon, MODULE_ICON } from './ui/Icon';
 import { useNotifications } from './NotificationProvider';
 import { isApproval } from '@/lib/approvals';
-import { COMING_SOON } from '@/lib/coming-soon';
+import { COMING_SOON_SHOWN } from '@/lib/coming-soon';
 
 /** The menu's sections. A module not listed here goes under "Operations". */
 const GROUPS: { title: string; keys: string[] }[] = [
@@ -125,7 +125,7 @@ export function Sidebar({
             <p className="flex items-center gap-2 px-3 pb-1.5 pt-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-white/75"><span className="h-1.5 w-1.5 rounded-full bg-[var(--brand-red)]" aria-hidden="true" />Coming soon</p>
           )}
           <div className="space-y-0.5">
-            {COMING_SOON.map((m) => {
+            {COMING_SOON_SHOWN.map((m) => {
               const href = `/coming-soon/${m.key}`;
               const active = pathname === href;
               return (

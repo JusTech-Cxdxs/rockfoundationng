@@ -19,6 +19,7 @@ import { writeAuditLog } from '@/lib/workshop-core';
 import { StaleStateError, isUniqueClashOn, numberClashPause } from '@/lib/integrity-core';
 import { lagosYear } from '@/lib/utils/format-date';
 import { DESK_APPROVAL_NOTE } from '@/lib/job-flow';
+import { hasLogin } from '@/lib/staff-rules';
 import {
   BIN_KIND, binLabel, customerEligibility, isKeptAccount, jobCardEligibility, KEPT_ACCOUNT, orderedSnapshot, parseSnapshot, partEligibility, plainRow, supplierEligibility,
   purgeAfterFrom, restoredReference, retentionDays, vehicleEligibility, staffAccountEligibility,
@@ -70,7 +71,7 @@ export async function binRecord(entity: BinEntity, id: string, db: Db = prisma):
   }
   if (entity === 'User') {
     const u = await db.user.findUnique({ where: { id }, select: { fullName: true, email: true, employeeId: true, organisationId: true, branchId: true, createdAt: true, importJobId: true } });
-    return u && u.organisationId ? { entity, id, organisationId: u.organisationId, branchId: u.branchId, createdById: null, createdAt: u.createdAt, reference: u.employeeId || u.email, label: binLabel([u.fullName, u.email, u.employeeId]) } : null;
+    return u && u.organisationId ? { entity, id, organisationId: u.organisationId, branchId: u.branchId, createdById: null, createdAt: u.createdAt, reference: u.employeeId || (hasLogin(u.email) ? u.email : u.fullName), label: binLabel([u.fullName, hasLogin(u.email) ? u.email : null, u.employeeId]) } : null;
   }
   const p = await db.part.findUnique({ where: { id }, select: { name: true, partNumber: true, branchId: true, createdById: true, createdAt: true, branch: { select: { name: true, businessUnit: { select: { organisationId: true } } } } } });
   return p ? { entity, id, organisationId: p.branch.businessUnit.organisationId, branchId: p.branchId, createdById: p.createdById, createdAt: p.createdAt, reference: p.partNumber || p.name, label: binLabel([p.partNumber, p.name, p.branch.name]) } : null;

@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { guardPage, guardRoute } from '@/lib/authz/server';
+import { getPrincipal, guardPage, guardRoute } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { getRatings } from '@/lib/actions/customer-care';
 import { CareTabs } from '@/components/crm/CareTabs';
 import { EmptyState, Icon, PageHeader, SectionCard, StatTile } from '@/components/ui';
@@ -19,6 +20,7 @@ function Stars({ score }: { score: number }) {
 export default async function RatingsPage({ searchParams }: { searchParams: Promise<{ show?: string }> }) {
   await guardRoute('/crm/ratings');
   await guardPage('crm.view', '/crm/ratings');
+  const jobsOpen = routeAllowed(await getPrincipal(), '/workshop/job-cards/[id]');
   const sp = await searchParams;
   // ?show=answered | asked: the list behind the "Answered" or "Asked" figure.
   const show = sp.show === 'answered' || sp.show === 'asked' ? sp.show : null;
@@ -54,7 +56,7 @@ export default async function RatingsPage({ searchParams }: { searchParams: Prom
               {r.asked.map((x) => (
                 <li key={x.id} className="flex flex-wrap items-center justify-between gap-2 py-3 text-sm" data-testid="rating-asked">
                   <span>
-                    <Link href={`/crm/customers/${x.customer.id}`} className="font-medium hover:underline">{x.customer.name}</Link> · <Link href={`/workshop/job-cards/${x.job.id}`} className="hover:underline">{x.job.number}</Link>
+                    <Link href={`/crm/customers/${x.customer.id}`} className="font-medium hover:underline">{x.customer.name}</Link> · {jobsOpen ? <Link href={`/workshop/job-cards/${x.job.id}`} className="hover:underline">{x.job.number}</Link> : x.job.number}
                     <span className="block text-xs text-[var(--ejo-text-muted)]">Asked {formatDateTime(x.sentAt)}</span>
                   </span>
                   {x.score ? <span className="flex items-center gap-2"><Stars score={x.score} /><span className="text-xs text-[var(--ejo-text-muted)]">{x.label}</span></span> : <span className="text-xs text-[var(--ejo-text-muted)]">Not answered yet</span>}
@@ -74,7 +76,7 @@ export default async function RatingsPage({ searchParams }: { searchParams: Prom
                     <span className="text-xs text-[var(--ejo-text-muted)]">{formatDateTime(x.respondedAt)}</span>
                   </div>
                   <p className="mt-1 text-sm text-[var(--ejo-text-muted)]">
-                    <Link href={`/crm/customers/${x.customer.id}`} className="hover:underline">{x.customer.name}</Link> · <Link href={`/workshop/job-cards/${x.job.id}`} className="hover:underline">{x.job.number}</Link>
+                    <Link href={`/crm/customers/${x.customer.id}`} className="hover:underline">{x.customer.name}</Link> · {jobsOpen ? <Link href={`/workshop/job-cards/${x.job.id}`} className="hover:underline">{x.job.number}</Link> : x.job.number}
                     {x.complaint ? <> · <span className="inline-flex items-center gap-1 text-[var(--ejo-error)]"><Icon name="alert" size={13} /> Complaint {x.complaint}</span></> : null}
                   </p>
                   {x.comment ? <p className="mt-1 text-sm text-[var(--ejo-text)]">“{x.comment}”</p> : null}

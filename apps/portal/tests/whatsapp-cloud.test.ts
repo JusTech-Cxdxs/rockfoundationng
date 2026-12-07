@@ -464,10 +464,11 @@ test('"Send now on WhatsApp": beside "Open WhatsApp" when sending is set up; the
   assert.match(body(read('lib/whatsapp/send.ts'), 'customerWhatsAppRefusal'), /The customer has not agreed to WhatsApp messages/);
 });
 
-test('consent: the registration tick box (ticked once a phone is typed), recorded with who and when; the customer page; the customer portal; staff profiles; imports only on a yes', () => {
+test('consent: the registration tick box (unticked until the customer agrees), recorded with who and when; the customer page; the customer portal; staff profiles; imports only on a yes', () => {
   const field = read('components/WhatsAppConsentField.tsx');
-  assert.match(field, /The customer agrees to receive updates on WhatsApp/);
-  assert.match(field, /if \(!touched\.current\) setChecked\(phone\.value\.trim\(\)\.length > 0\)/, 'ticked once a phone is entered, until the colleague changes it');
+  assert.match(field, /The customer agreed to get updates on WhatsApp \(ask them first\)/);
+  assert.match(field, /useState\(initial \?\? false\)/, 'unticked by default');
+  assert.doesNotMatch(field, /addEventListener\('input'/, 'never ticks itself when a phone is typed');
   assert.match(field, /name="whatsappOptIn"/);
   assert.match(read('components/crm/RegisterCustomerForm.tsx'), /<WhatsAppConsentField /);
   assert.match(read('app/(app)/workshop/customers/page.tsx'), /<WhatsAppConsentField \/>/, 'the front desk too');

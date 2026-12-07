@@ -64,7 +64,8 @@ test('access description: exactly what the catalogue grants, with "added" grants
   const extra = describeAccess(who(['technician'], { extraGrants: { 'workshop.payment.record': 'BRANCH' } }), () => true);
   const w = extra.flatMap((g) => g.lines).find((l) => l.key === 'workshop.payment.record')!;
   assert.equal(w.added, true);
-  assert.equal(w.where, EDITION.multiBranch ? 'in your branch' : 'in the workshop');
+  // One workshop: no "(in the workshop)" on every line.
+  assert.equal(w.where, EDITION.multiBranch ? 'in your branch' : '');
   for (const g of tech) for (const l of g.lines) assert.equal(l.label, plainLabel(PERMISSIONS[l.key as PermissionKey].label));
   assert.ok(!tech.flatMap((g) => g.lines).some((l) => / — |\(/.test(l.label)), 'labels are plain — no repeated scope or role hints');
   assert.deepEqual(describeAccess(who([], { isSuperAdmin: true })), [{ module: 'Platform', lines: [] }]);

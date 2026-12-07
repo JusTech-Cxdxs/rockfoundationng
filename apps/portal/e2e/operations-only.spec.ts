@@ -60,6 +60,8 @@ for (const role of ROLES) {
     // The edition's own wording: switched off, kept in QuickBooks.
     await page.goto('/money/statements');
     await expect(page.getByText(/kept in QuickBooks Desktop/)).toBeVisible();
+    // …without naming the money feature itself.
+    await expect(page.getByText(/what customers owe/)).toHaveCount(0);
     // Downloads carry no file: a refusal, a 404 or the sign-in, never a 200 with a document.
     for (const url of MONEY_DOWNLOADS) {
       const res = await page.request.get(url, { maxRedirects: 0 });

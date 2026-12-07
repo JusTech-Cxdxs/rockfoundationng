@@ -10,7 +10,7 @@ import { getWorkshopBranchId, writeAuditLog } from '@/lib/workshop-core';
 import { EDITION } from '@ejo/utils/edition';
 import { backfillEmployeeIds, missingEmployeeIdWhere } from '@/lib/staff-ids';
 import { listedStaffWhere, staffStatusWhere } from '@/lib/staff-scope';
-import { ADMIN_ROLE_SLUGS, isGmd, activeChangeRefusal, showsDeleteButton, cleanCompanyEmail, deleteRefusal, lastHolderRefusal, STAFF_GONE, confirmEmailMatches, ERASED_PROFILE_FIELDS, ERASED_SUMMARY, ERASED_USER_FIELDS, erasedEmail, isErasedEmail, PERMANENT_DELETE_DENIED, permanentDeleteRefusal, deleteConfirmValue, hasLogin, noLoginEmail, type StaffActor, type StaffTarget } from '@/lib/staff-rules';
+import { ADMIN_ROLE_SLUGS, isGmd, activeChangeRefusal, showsDeleteButton, cleanCompanyEmail, deleteRefusal, lastHolderRefusal, STAFF_GONE, confirmEmailMatches, ERASED_PROFILE_FIELDS, ERASED_SUMMARY, ERASED_USER_FIELDS, erasedEmail, isErasedEmail, PERMANENT_DELETE_DENIED, permanentDeleteRefusal, deleteConfirmValue, permanentDeleteConfirmValue, hasLogin, noLoginEmail, type StaffActor, type StaffTarget } from '@/lib/staff-rules';
 import { cleanEmployeeId } from '@/lib/employee-id';
 import { moveStaffToBinKept, RETENTION_DAYS } from '@/lib/recycle-bin/server';
 import { binLabel, binState, cleanReason, isKeptAccount } from '@/lib/recycle-bin/rules';
@@ -105,7 +105,7 @@ export async function listUsersForAdmin(q?: string, filters: UserFilters = {}): 
 async function checkPair(userId: string, roleId: string) {
   const { p, organisationId, branchOnly } = await actorOrg();
   const [user, role] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, select: { id: true, fullName: true, email: true, organisationId: true, branchId: true, deletedAt: true, roles: { select: { role: { select: { isSuperAdmin: true } } } } } }),
+    prisma.user.findUnique({ where: { id: userId }, select: { id: true, fullName: true, email: true, isActive: true, organisationId: true, branchId: true, deletedAt: true, roles: { select: { role: { select: { isSuperAdmin: true } } } } } }),
     prisma.role.findUnique({ where: { id: roleId }, select: { id: true, name: true, slug: true, isSuperAdmin: true, organisationId: true } }),
   ]);
   if (!user || !role || user.deletedAt) throw new Error('That person or role no longer exists — refresh the page.');
@@ -127,12 +127,16 @@ async function checkPair(userId: string, roleId: string) {
   return { p, user, role };
 }
 
-/** Give a person a role. The Platform Administrator role needs the platform team AND the database marker (v22). */
-export async function assignRole(userId: string, roleId: string): Promise<void> {
+/** Whether a change of access is emailed to this person: only someone who can sign in, while switched on (sendStaffAccessEmail). */
+const accessEmailGoes = (u: { email: string; isActive: boolean }) => u.isActive && hasLogin(u.email);
+
+/** Give a person a role. The Platform Administrator role needs the platform team AND the database marker (v22).
+ * `emailed`: their updated access is on its way to them (never to a staff record without a login). */
+export async function assignRole(userId: string, roleId: string): Promise<{ emailed: boolean }> {
   await authorize('admin.users.manage', undefined, 'users.assignRole');
   const { p, user, role } = await checkPair(userId, roleId);
   const exists = await prisma.userRole.findUnique({ where: { userId_roleId: { userId, roleId } }, select: { id: true } });
-  if (exists) return;
+  if (exists) return { emailed: false };
   try {
     if (role.isSuperAdmin) {
       // Verified platform team → set the database's platform-owner marker for this one transaction.
@@ -145,13 +149,15 @@ export async function assignRole(userId: string, roleId: string): Promise<void> 
     }
   } catch (err) {
     // Two administrators gave the same role at the same moment: it is given — done.
-    if (isUniqueClashOn(err, 'userId') || isUniqueClashOn(err, 'roleId')) return;
+    if (isUniqueClashOn(err, 'userId') || isUniqueClashOn(err, 'roleId')) return { emailed: false };
     throw err;
   }
   await writeAuditLog({ userId: p.userId, action: 'user.role_assigned', entityType: 'User', entityId: userId, metadata: { person: user.fullName, role: role.name } });
-  // The person is told, with their full, current access (after the response).
-  after(() => sendStaffAccessEmail(userId, 'updated', `You were given the role ${role.name}.`).then(() => undefined));
+  // The person is told, with their full, current access (after the response) — when they can sign in.
+  const emailed = accessEmailGoes(user);
+  if (emailed) after(() => sendStaffAccessEmail(userId, 'updated', `You were given the role ${role.name}.`).then(() => undefined));
   revalidatePath('/users');
+  return { emailed };
 }
 
 /**
@@ -175,7 +181,7 @@ export async function setAnalyticsAccess(userId: string, on: boolean): Promise<v
 }
 
 /** Remove a role from a person. The last platform-team member can never be removed. */
-export async function removeRole(userId: string, roleId: string): Promise<void> {
+export async function removeRole(userId: string, roleId: string): Promise<{ emailed: boolean }> {
   await authorize('admin.users.manage', undefined, 'users.removeRole');
   const { p, user, role } = await checkPair(userId, roleId);
   // Counted and removed with the role locked: two administrators removing
@@ -195,10 +201,12 @@ export async function removeRole(userId: string, roleId: string): Promise<void> 
     }
     return (await tx.userRole.deleteMany({ where: { userId, roleId } })).count;
   });
-  if (removed === 0) return;
+  if (removed === 0) return { emailed: false };
   await writeAuditLog({ userId: p.userId, action: 'user.role_removed', entityType: 'User', entityId: userId, metadata: { person: user.fullName, role: role.name } });
-  after(() => sendStaffAccessEmail(userId, 'updated', `The role ${role.name} was removed from your account.`).then(() => undefined));
+  const emailed = accessEmailGoes(user);
+  if (emailed) after(() => sendStaffAccessEmail(userId, 'updated', `The role ${role.name} was removed from your account.`).then(() => undefined));
   revalidatePath('/users');
+  return { emailed };
 }
 
 // ── Adding people and switching them off ────────────────────────────────
@@ -411,7 +419,7 @@ export async function ensureEmployeeIds(): Promise<number> {
  * once and cannot sign in; nothing they did is touched. Never yourself, never
  * the platform owner, and never the business's last active Owner.
  */
-export async function setStaffActive(userId: string, active: boolean, reason: string): Promise<void> {
+export async function setStaffActive(userId: string, active: boolean, reason: string): Promise<{ emailed: boolean }> {
   await authorize('admin.users.manage', undefined, active ? 'users.reactivate' : 'users.deactivate');
   const { p, organisationId, branchOnly } = await actorOrg();
   const why = reason.trim().slice(0, 200);
@@ -424,7 +432,7 @@ export async function setStaffActive(userId: string, active: boolean, reason: st
   // platform owner, an Owner only by an Owner, nobody in the Recycle bin.
   const refused = activeChangeRefusal(staffActor(p, branchOnly), staffTarget(user), active);
   if (refused) throw new Error(refused);
-  if (user.isActive === active) return;
+  if (user.isActive === active) return { emailed: false };
 
   await prisma.$transaction(async (tx) => {
     // Never leave the business without an active Owner, nor the platform
@@ -448,10 +456,12 @@ export async function setStaffActive(userId: string, active: boolean, reason: st
   await writeAuditLog({ userId: p.userId, action: active ? 'user.reactivated' : 'user.deactivated', entityType: 'User', entityId: userId, metadata: { person: user.fullName, reason: why || undefined } });
   revalidatePath('/users');
   revalidatePath(`/users/${userId}`);
-  // Switched back on: the person is told they can sign in again. (Switched
-  // off: nothing is emailed; they are signed out and their administrator
-  // speaks to them.)
-  if (active) after(() => tellReactivated(user.id));
+  // Switched back on: the person is told they can sign in again — when they
+  // have a login. (Switched off: nothing is emailed; they are signed out and
+  // their administrator speaks to them.)
+  const emailed = active && hasLogin(user.email);
+  if (emailed) after(() => tellReactivated(user.id));
+  return { emailed };
 }
 
 /**
@@ -575,7 +585,7 @@ export async function updateStaffRecord(userId: string, input: { employeeId: str
 async function tellReactivated(userId: string): Promise<void> {
   try {
     const u = await prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, email: true, organisation: { select: { name: true } } } });
-    if (!u) return;
+    if (!u || !hasLogin(u.email)) return;
     const base = portalBaseUrl();
     const m = renderWorkflowNoticeEmail({
       companyName: u.organisation?.name ?? portalConfig.organisationName, logoUrl: `${base}/brand/emblem.png`, recipientName: u.fullName,
@@ -652,7 +662,8 @@ export async function deleteStaffPermanently(itemId: string, confirmEmail: strin
   if (!user) throw new Error(STAFF_GONE);
   const refused = permanentDeleteRefusal(p, { ...staffTarget(user), erased: isErasedEmail(user.email) }, binState(item));
   if (refused) throw new Error(refused);
-  const confirm = deleteConfirmValue(user);
+  // Their employee ID (on screen for everyone), never their email.
+  const confirm = permanentDeleteConfirmValue(user);
   if (!confirmEmailMatches(confirmEmail, confirm.value)) throw new Error(`Type the ${confirm.what} exactly (${confirm.value}) to confirm.`);
   const reason = cleanReason(reasonRaw);
   if (!reason.ok) throw new Error('Say in a few words why this person is being deleted permanently (at least 5 characters).');

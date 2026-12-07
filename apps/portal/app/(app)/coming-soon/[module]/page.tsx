@@ -3,12 +3,12 @@ import { notFound } from 'next/navigation';
 import { allows, guardRoute } from '@/lib/authz/server';
 import { requireUser } from '@/lib/actions/workshop';
 import { AREAS } from '@/lib/authz/page-areas';
-import { COMING_SOON, comingSoonModule } from '@/lib/coming-soon';
+import { COMING_SOON_SHOWN, comingSoonModule } from '@/lib/coming-soon';
 import { PageHeader, SectionCard } from '@/components/ui';
 import { Icon } from '@/components/ui/Icon';
 
 export function generateStaticParams() {
-  return COMING_SOON.map((m) => ({ module: m.key }));
+  return COMING_SOON_SHOWN.map((m) => ({ module: m.key }));
 }
 
 /** A page a person may open: everyone's, or one of its area's permissions. */

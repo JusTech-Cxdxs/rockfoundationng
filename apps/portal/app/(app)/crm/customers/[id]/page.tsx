@@ -1,8 +1,10 @@
 import Link from 'next/link';
+import type { ReactNode } from 'react';
 import { provenanceOf } from '@/lib/data-exchange/provenance-server';
 import { ProvenanceCard } from '@/components/ProvenanceCard';
 import { notFound } from 'next/navigation';
-import { allows, guardPage, guardRoute } from '@/lib/authz/server';
+import { allows, getPrincipal, guardPage, guardRoute } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { getCustomer360, getCustomerActivity } from '@/lib/actions/crm';
 import { getRecycleBinOffer } from '@/lib/actions/recycle-bin';
 import { RecycleBinPanel } from '@/components/RecycleBinPanel';
@@ -92,6 +94,10 @@ export default async function Customer360Page({ params, searchParams }: { params
   const finishedOnly = tab === 'jobs' && sp.jobs === 'finished';
   const finishedJobs = finishedOnly ? data.jobs.filter(isFinishedJob) : [];
   const { customer: c, portal, money, can } = data;
+  const principal = await getPrincipal();
+  // Vehicle pages and Job Cards link only for a role that may open them.
+  const vehicleHref = (vid: string) => (routeAllowed(principal, `/workshop/vehicles/${vid}/edit`) ? `/workshop/vehicles/${vid}/edit` : null);
+  const jobsOpen = routeAllowed(principal, '/workshop/job-cards/[id]');
   // Fleet report (a company with vehicles): front desk, Accounts and the Owner.
   const canFleet = c.customerType === 'ORGANIZATION' && data.vehicles.length > 0 && (await allows('money.fleet_report.view'));
   const [activity, binOffer, origin] = await Promise.all([
@@ -200,7 +206,7 @@ export default async function Customer360Page({ params, searchParams }: { params
                 </Section>
               ) : null}
               <Section icon="wrench" title="Recent jobs & services" action={<Link href={`${base}?tab=jobs`} className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">All {data.jobs.length} →</Link>}>
-                <JobList jobs={data.jobs.slice(0, 5)} />
+                <JobList jobs={data.jobs.slice(0, 5)} linked={jobsOpen} />
               </Section>
             </div>
             <div className="min-w-0 space-y-6">
@@ -225,7 +231,7 @@ export default async function Customer360Page({ params, searchParams }: { params
               <Section icon="car" title="Vehicles" action={<Link href={`${base}?tab=vehicles`} className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">Details →</Link>}>
                 {data.vehicles.length === 0 ? <p className="text-sm text-[var(--ejo-text-muted)]">No vehicles registered yet.</p> : (
                   <ul className="space-y-2">{data.vehicles.slice(0, 4).map((v) => (
-                    <li key={v.id}><Link href={`/workshop/vehicles/${v.id}/edit`} prefetch={false} className="flex items-center justify-between gap-2 rounded-[var(--ejo-radius-md)] px-2 py-1.5 text-sm hover:bg-[var(--ejo-bg)]"><span className="min-w-0 truncate"><span className="font-medium text-[var(--ejo-text)]">{v.plateNumber || v.chassisNumber || 'No plate'}</span> <span className="text-[var(--ejo-text-muted)]">{[v.year, v.make, v.model].filter(Boolean).join(' ')}</span></span><span className="shrink-0 text-xs text-[var(--ejo-text-muted)]">{pluralize(v.jobs, 'visit')}</span></Link></li>
+                    <li key={v.id}><MaybeLink href={vehicleHref(v.id)} className="flex items-center justify-between gap-2 rounded-[var(--ejo-radius-md)] px-2 py-1.5 text-sm hover:bg-[var(--ejo-bg)]"><span className="min-w-0 truncate"><span className="font-medium text-[var(--ejo-text)]">{v.plateNumber || v.chassisNumber || 'No plate'}</span> <span className="text-[var(--ejo-text-muted)]">{[v.year, v.make, v.model].filter(Boolean).join(' ')}</span></span><span className="shrink-0 text-xs text-[var(--ejo-text-muted)]">{pluralize(v.jobs, 'visit')}</span></MaybeLink></li>
                   ))}</ul>
                 )}
               </Section>
@@ -239,10 +245,10 @@ export default async function Customer360Page({ params, searchParams }: { params
               <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {data.vehicles.map((v) => (
                   <li key={v.id} className="flex flex-col rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] p-4 transition hover:-translate-y-0.5 hover:shadow-md motion-reduce:transform-none">
-                    <Link href={`/workshop/vehicles/${v.id}/edit`} prefetch={false} className="group min-w-0">
+                    <MaybeLink href={vehicleHref(v.id)} className="group min-w-0">
                       <p className="flex items-center gap-2 text-base font-semibold text-[var(--ejo-text)] group-hover:text-[var(--ejo-primary)]"><CrmIcon name="car" size={16} />{v.plateNumber || v.chassisNumber || 'No plate'}</p>
                       <p className="truncate text-sm text-[var(--ejo-text-muted)]">{[v.year, v.make, v.model].filter(Boolean).join(' ') || 'Make and model not recorded'}</p>
-                    </Link>
+                    </MaybeLink>
                     <div className="mt-2 flex flex-wrap gap-1.5">
                       {v.vehicleType ? <Chip tone="muted">{v.vehicleType === 'COMMERCIAL' ? 'Commercial' : 'Passenger'}</Chip> : null}
                       {v.openJobs ? <Chip tone="brand">In the workshop</Chip> : null}
@@ -253,7 +259,7 @@ export default async function Customer360Page({ params, searchParams }: { params
                       <div><dt className="text-[var(--ejo-text-muted)]">Mileage</dt><dd className="font-semibold text-[var(--ejo-text)]">{v.mileage !== null ? `${v.mileage.toLocaleString('en-NG')} km` : '—'}</dd></div>
                     </dl>
                     <div className="mt-3 flex flex-wrap gap-2">
-                      <Link href={`/workshop/vehicles/${v.id}/edit`} prefetch={false} className={ghost}>Vehicle page →</Link>
+                      {vehicleHref(v.id) ? <Link href={vehicleHref(v.id)!} prefetch={false} className={ghost}>Vehicle page →</Link> : null}
                       {can.openJobs ? <Link href={bookServiceHref(v.id)} prefetch={false} className={ghost}><CrmIcon name="calendar" size={14} />{OPEN_SERVICE_JOB_CARD}</Link> : null}
                     </div>
                   </li>
@@ -264,9 +270,9 @@ export default async function Customer360Page({ params, searchParams }: { params
         ) : null}
 
         {tab === 'jobs' ? (
-          <Section icon="wrench" title={finishedOnly ? `Finished Job Cards (${finishedJobs.length})` : `Job Cards (${data.jobs.length})`} subtitle={finishedOnly ? 'Completed and handed back, newest first. Cancelled Job Cards are left out.' : 'Job Cards, newest first. Billed = what the customer pays (lines under warranty, goodwill and internal excluded).'}
+          <Section icon="wrench" title={finishedOnly ? `Finished Job Cards (${finishedJobs.length})` : `Job Cards (${data.jobs.length})`} subtitle={finishedOnly ? 'Completed and handed back, newest first. Cancelled Job Cards are left out.' : (FINANCE_ON ? 'Job Cards, newest first. Billed = what the customer pays (lines under warranty, goodwill and internal excluded).' : 'Job Cards, newest first.')}
             action={finishedOnly ? <Link href={`${base}?tab=jobs`} scroll={false} className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">Show all Job Cards</Link> : undefined}>
-            <JobList jobs={finishedOnly ? finishedJobs : data.jobs} />
+            <JobList jobs={finishedOnly ? finishedJobs : data.jobs} linked={jobsOpen} />
           </Section>
         ) : null}
         {tab === 'jobs' && !finishedOnly && data.pastJobs.length ? (
@@ -355,7 +361,7 @@ export default async function Customer360Page({ params, searchParams }: { params
                       <span className={`absolute -left-[27px] top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full border-2 bg-[var(--ejo-bg)] ${e.actor === 'customer' ? 'border-[var(--ejo-info)]' : 'border-[var(--ejo-primary)]'}`} aria-hidden="true" />
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <p className="text-sm font-medium text-[var(--ejo-text)]">{label}</p>
-                        {jobRef ? <Link href={jobRef.href} prefetch={false} className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">{jobRef.number}</Link> : null}
+                        {jobRef ? (jobsOpen ? <Link href={jobRef.href} prefetch={false} className="text-xs font-medium text-[var(--ejo-primary)] hover:underline">{jobRef.number}</Link> : <span className="text-xs font-medium text-[var(--ejo-text-muted)]">{jobRef.number}</span>) : null}
                         <Chip tone={e.actor === 'customer' ? 'info' : e.actor === 'staff' ? 'brand' : 'muted'}>{e.actor === 'customer' ? 'Customer' : e.actor === 'staff' ? 'Staff' : 'System'}</Chip>
                       </div>
                       {lines.length ? <ul className="mt-1 space-y-0.5">{lines.map((l) => <li key={l} className="break-words text-xs text-[var(--ejo-text)]">{l}</li>)}</ul> : null}
@@ -377,7 +383,7 @@ export default async function Customer360Page({ params, searchParams }: { params
 
 type Data = NonNullable<Awaited<ReturnType<typeof getCustomer360>>>;
 
-function JobList({ jobs }: { jobs: Data['jobs'] }) {
+function JobList({ jobs, linked = true }: { jobs: Data['jobs']; linked?: boolean }) {
   if (jobs.length === 0) return <Empty icon="wrench" title="No Job Cards yet." />;
   return (
     <ul className="divide-y divide-[var(--ejo-border)]">
@@ -385,7 +391,7 @@ function JobList({ jobs }: { jobs: Data['jobs'] }) {
         const owed = !j.cancelled && j.finishedAt ? Math.max(0, j.customerBilled - j.paid) : 0;
         return (
           <li key={`${j.kind}-${j.id}`}>
-            <Link href={j.href} prefetch={false} className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--ejo-radius-md)] px-2 py-3 transition hover:bg-[var(--ejo-bg)]">
+            <MaybeLink href={linked ? j.href : null} className="flex flex-wrap items-center justify-between gap-3 rounded-[var(--ejo-radius-md)] px-2 py-3 transition hover:bg-[var(--ejo-bg)]">
               <div className="flex min-w-0 items-start gap-3">
                 <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--ejo-primary)]/10 text-[var(--ejo-primary)]"><CrmIcon name={j.kind === 'JC' ? 'wrench' : 'calendar'} size={16} /></span>
                 <div className="min-w-0">
@@ -399,7 +405,7 @@ function JobList({ jobs }: { jobs: Data['jobs'] }) {
                 <p className={owed > 0 ? 'text-[var(--ejo-warning)]' : 'text-[var(--ejo-text-muted)]'}>{owed > 0 ? `${naira(owed)} owed` : j.paid ? `${naira(j.paid)} paid` : j.cancelled ? 'Cancelled' : ''}</p>
               </div>
               ) : null}
-            </Link>
+            </MaybeLink>
           </li>
         );
       })}
@@ -662,3 +668,7 @@ function InvoicesBeforeList({ rows }: { rows: { id: string; number: string; date
   );
 }
 
+/** A link when the person may open the page, otherwise the same content without one. */
+function MaybeLink({ href, className, children }: { href: string | null; className?: string; children: ReactNode }) {
+  return href ? <Link href={href} prefetch={false} className={className}>{children}</Link> : <div className={className}>{children}</div>;
+}

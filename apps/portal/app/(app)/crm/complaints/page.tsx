@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { guardPage, guardRoute } from '@/lib/authz/server';
+import { getPrincipal, guardPage, guardRoute } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { listComplaints } from '@/lib/actions/customer-care';
 import { logComplaintForm } from '@/lib/actions/customer-care-form-handlers';
 import { COMPLAINT_CATEGORIES, COMPLAINT_CHANNELS, COMPLAINT_SEVERITY } from '@/lib/customer-care/rules';
@@ -19,6 +20,7 @@ const label = 'mb-1 block text-sm font-medium text-[var(--ejo-text)]';
 export default async function ComplaintsPage({ searchParams }: { searchParams: Promise<{ show?: string; category?: string; error?: string; customer?: string; customerName?: string; jobCardId?: string }> }) {
   await guardRoute('/crm/complaints');
   await guardPage('support.tickets.manage', '/crm/complaints');
+  const jobsOpen = routeAllowed(await getPrincipal(), '/workshop/job-cards/[id]');
   const sp = await searchParams;
   const data = await listComplaints({ show: sp.show, category: sp.category });
   const qs = (patch: Record<string, string | undefined>) => {
@@ -82,7 +84,7 @@ export default async function ComplaintsPage({ searchParams }: { searchParams: P
                   </div>
                   <p className="mt-1 text-sm text-[var(--ejo-text-muted)]">
                     {r.customer.id ? <Link href={`/crm/customers/${r.customer.id}`} className="hover:underline">{r.customer.name}</Link> : r.customer.name}
-                    {r.job ? <> · <Link href={`/workshop/job-cards/${r.job.id}`} className="hover:underline">{r.job.number}</Link></> : null}
+                    {r.job ? <> · {jobsOpen ? <Link href={`/workshop/job-cards/${r.job.id}`} className="hover:underline">{r.job.number}</Link> : r.job.number}</> : null}
                     {' · '}{formatDateTime(r.createdAt)}{r.priority !== 'NORMAL' ? ` · ${r.priority === 'URGENT' ? 'Urgent' : 'Serious'}` : ''}
                     {' · '}{r.assignedTo ? `With ${r.assignedTo}` : 'Not assigned yet'}
                   </p>

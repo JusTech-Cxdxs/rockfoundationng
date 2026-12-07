@@ -1,4 +1,5 @@
 'use server';
+import { hasLogin } from '@/lib/staff-rules';
 
 import { prisma } from '@ejo/database';
 import { allows, authorize, getPrincipal, lensPeopleWhere, orgWhere } from '@/lib/authz/server';
@@ -66,7 +67,7 @@ export async function getErrorLogPage(f: { ref?: string; app?: string; kind?: st
       const u = userById.get(r.userId);
       // The platform team is shown to organisations as "Platform support", as on the audit trail.
       if (u && !viewer.isSuperAdmin && u.roles.some((x) => x.role.isSuperAdmin)) who = { label: 'Platform support', href: null, type: 'staff' };
-      else who = u ? { label: u.fullName, href: `/users?q=${encodeURIComponent(u.email)}`, type: 'staff' } : { label: 'Former user', href: null, type: 'staff' };
+      else who = u ? { label: u.fullName, href: `/users?q=${encodeURIComponent(hasLogin(u.email) ? u.email : u.fullName)}`, type: 'staff' } : { label: 'Former user', href: null, type: 'staff' };
     } else if (r.customerId) {
       const c = customerById.get(r.customerId);
       who = c ? { label: c.fullName, href: `/crm/customers/${c.id}`, type: 'customer' } : { label: 'A customer', href: null, type: 'customer' };
