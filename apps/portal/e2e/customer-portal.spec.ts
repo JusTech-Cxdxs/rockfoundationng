@@ -268,8 +268,12 @@ test('profile: save contact details, add and remove an address, switch announcem
       await expect(form.getByText(`${address.length}/80`)).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 20_000 });
     await form.getByLabel('Phone number').fill(phone);
-    await form.getByRole('button', { name: 'Save contact details' }).click();
-    await visibleOrExplain(page, page.getByRole('status').filter({ hasText: 'Your contact details are saved.' }), 'the confirmation that the contact details were saved');
+    await expect(form.getByLabel('Phone number')).toHaveValue(phone);
+    const save = form.getByRole('button', { name: 'Save contact details' });
+    await save.click();
+    // While the save is on its way the last message is taken away, so the one that appears is this save's own.
+    await visibleOrExplain(page, form.getByRole('status').filter({ hasText: 'Your contact details are saved.' }), 'the confirmation that the contact details were saved');
+    await expect(save).toBeEnabled();
     await page.reload();
     await expect(page.getByLabel('Phone number')).toHaveValue(phone);
   });
@@ -282,9 +286,12 @@ test('profile: save contact details, add and remove an address, switch announcem
     await form.getByLabel('Street address').fill('7 Kofo Abayomi St');
     await form.getByLabel('City (optional)').fill('Lagos');
     await form.getByRole('button', { name: 'Add address' }).click();
+    await visibleOrExplain(page, page.getByRole('status').filter({ hasText: 'Address added.' }), 'the confirmation that the address was added');
     await expect(page.getByText(label, { exact: true })).toBeVisible();
     await page.getByRole('button', { name: `Remove ${label}` }).click();
     await page.getByRole('button', { name: 'Yes, remove' }).click();
+    // The list confirms the removal; by then the address has left the list.
+    await visibleOrExplain(page, page.getByRole('status').filter({ hasText: 'Address removed.' }), 'the confirmation that the address was removed');
     await expect(page.getByText(label, { exact: true })).toHaveCount(0);
     await page.reload();
     await expect(page.getByText(label, { exact: true })).toHaveCount(0);

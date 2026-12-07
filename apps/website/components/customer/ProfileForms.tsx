@@ -9,6 +9,7 @@ import {
   addAddress, changePassword, removeAddress, updateAddress, updateContactDetails, updateEmailPreference, updateWhatsAppPreference, type ActionState,
 } from '@/lib/customer-portal/actions';
 import { playChime, setSoundEnabled, soundEnabled } from '@/lib/customer-portal/sound';
+import { yourBranch } from '@/lib/customer-portal/words';
 
 const initial: ActionState = { ok: false };
 
@@ -26,7 +27,13 @@ function Field({ id, label, error, hint, children }: { id: string; label: string
   );
 }
 
-function Banner({ state }: { state: ActionState }) {
+/**
+ * The outcome of a save: role="status" when it worked, role="alert" when it
+ * did not. While a new save is on its way (pending) the last outcome is
+ * taken away, so the message that appears next is always the new one.
+ */
+function Banner({ state, pending = false }: { state: ActionState; pending?: boolean }) {
+  if (pending) return null;
   if (!state.error && !state.message) return null;
   const ok = state.ok;
   return (
@@ -58,7 +65,7 @@ export function ContactForm({ phone, altPhone, address }: { phone: string; altPh
       <Field id="address" label="Main address" error={fe.address} hint={<span className="flex justify-between gap-2"><span>Short — it’s printed on your Job Cards.</span><span className={addr.length > 80 ? 'text-[var(--ejo-error)]' : ''}>{addr.length}/80</span></span>}>
         <input id="address" name="address" required maxLength={120} value={addr} onChange={(e) => setAddr(e.target.value)} autoComplete="street-address" aria-invalid={Boolean(fe.address) || undefined} aria-describedby={fe.address ? 'address-error' : undefined} className={cls(fe.address)} placeholder="e.g. 14 Idiroko Road, Ota" />
       </Field>
-      <Banner key={state.at ?? state.error} state={state} />
+      <Banner key={state.at ?? state.error} state={state} pending={pending} />
       <button type="submit" disabled={pending} className={primaryBtn}>{pending ? <Spinner /> : <Icon name="check" size={16} strokeWidth={2.4} />}{pending ? 'Saving…' : 'Save contact details'}</button>
     </form>
   );
@@ -81,11 +88,13 @@ function AddressFields({ a, fe, idPrefix }: { a?: AddressView; fe: Record<string
   );
 }
 
-function AddressRow({ a }: { a: AddressView }) {
+/** What the list hands each row to remove it: one removal at a time, its outcome shown above the list. */
+type Removal = { action: (fd: FormData) => void; removing: boolean; onSubmit: () => void };
+
+function AddressRow({ a, removal }: { a: AddressView; removal: Removal }) {
   const [editing, setEditing] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [state, action, pending] = useActionState(updateAddress, initial);
-  const [rmState, rmAction, removing] = useActionState(removeAddress, initial);
   useEffect(() => { if (state.ok && state.at) setEditing(false); }, [state]);
   const text = [a.line1, a.line2, a.city, a.state, a.country].filter(Boolean).join(', ');
   if (editing) {
@@ -94,7 +103,7 @@ function AddressRow({ a }: { a: AddressView }) {
         <form action={action} className="space-y-3" noValidate>
           <input type="hidden" name="id" value={a.id} />
           <AddressFields a={a} fe={state.fieldErrors ?? {}} idPrefix={`edit-${a.id}`} />
-          <Banner key={state.at ?? state.error} state={state} />
+          <Banner key={state.at ?? state.error} state={state} pending={pending} />
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={pending} className={primaryBtn}>{pending ? <Spinner /> : null}{pending ? 'Saving…' : 'Save address'}</button>
             <button type="button" onClick={() => setEditing(false)} className={ghostBtn}>Cancel</button>
@@ -110,14 +119,13 @@ function AddressRow({ a }: { a: AddressView }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-[var(--ejo-text)]">{a.label || 'Address'}</p>
           <p className="break-words text-sm text-[var(--ejo-text-muted)]">{text}</p>
-          {rmState.error ? <p className="mt-1 text-xs text-[var(--ejo-error)]" role="alert">{rmState.error}</p> : null}
         </div>
       </div>
       <div className="flex shrink-0 justify-end gap-2">
         {confirming ? (
-          <form action={rmAction} className="flex gap-2">
+          <form action={removal.action} onSubmit={removal.onSubmit} className="flex gap-2">
             <input type="hidden" name="id" value={a.id} />
-            <button type="submit" disabled={removing} className="inline-flex h-10 items-center rounded-full bg-[var(--ejo-error)] px-4 text-sm font-semibold text-white sm:h-9 sm:text-xs">{removing ? 'Removing…' : 'Yes, remove'}</button>
+            <button type="submit" disabled={removal.removing} className="inline-flex h-10 items-center rounded-full bg-[var(--ejo-error)] px-4 text-sm font-semibold text-white sm:h-9 sm:text-xs">{removal.removing ? 'Removing…' : 'Yes, remove'}</button>
             <button type="button" onClick={() => setConfirming(false)} className="inline-flex h-10 items-center rounded-full border border-[var(--ejo-border)] px-4 text-sm font-medium text-[var(--ejo-text)] sm:h-9 sm:text-xs">Keep</button>
           </form>
         ) : (
@@ -135,23 +143,36 @@ function AddressRow({ a }: { a: AddressView }) {
 export function AddressManager({ addresses, max }: { addresses: AddressView[]; max: number }) {
   const [adding, setAdding] = useState(false);
   const [state, action, pending] = useActionState(addAddress, initial);
+  // Removing lives here, not in the row: the row is gone once the address is removed,
+  // so the confirmation ("Address removed.") has to be shown by the list.
+  const [rmState, rmAction, removing] = useActionState(removeAddress, initial);
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  // Which outcome to show above the list: the last thing the customer did.
+  const [last, setLast] = useState<'add' | 'remove' | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => { if (state.ok && state.at) { setAdding(false); formRef.current?.reset(); } }, [state]);
   return (
     <div className="space-y-3">
-      {addresses.length ? <ul className="space-y-3">{addresses.map((a) => <AddressRow key={a.id} a={a} />)}</ul> : <p className="text-sm text-[var(--ejo-text-muted)]">No extra addresses yet — add an office or a second home if it helps us reach you.</p>}
-      {state.ok && state.message && !adding ? <Banner key={state.at} state={state} /> : null}
+      {addresses.length ? (
+        <ul className="space-y-3">
+          {addresses.map((a) => (
+            <AddressRow key={a.id} a={a} removal={{ action: rmAction, removing: removing && removingId === a.id, onSubmit: () => { setRemovingId(a.id); setLast('remove'); } }} />
+          ))}
+        </ul>
+      ) : <p className="text-sm text-[var(--ejo-text-muted)]">No extra addresses yet — add an office or a second home if it helps us reach you.</p>}
+      {last === 'remove' ? <Banner key={`rm-${rmState.at ?? rmState.error ?? ''}`} state={rmState} pending={removing} /> : null}
+      {last !== 'remove' && state.ok && state.message && !adding ? <Banner key={state.at} state={state} pending={pending} /> : null}
       {adding ? (
         <form ref={formRef} action={action} className="space-y-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-primary)]/40 bg-[var(--ejo-bg)] p-4" noValidate>
           <AddressFields fe={state.fieldErrors ?? {}} idPrefix="new" />
-          {!state.ok ? <Banner key={state.at ?? state.error} state={state} /> : null}
+          {!state.ok ? <Banner key={state.at ?? state.error} state={state} pending={pending} /> : null}
           <div className="flex flex-wrap gap-2">
             <button type="submit" disabled={pending} className={primaryBtn}>{pending ? <Spinner /> : <Icon name="plus" size={16} />}{pending ? 'Adding…' : 'Add address'}</button>
             <button type="button" onClick={() => setAdding(false)} className={ghostBtn}>Cancel</button>
           </div>
         </form>
       ) : addresses.length < max ? (
-        <button type="button" onClick={() => setAdding(true)} className={ghostBtn}><Icon name="plus" size={16} /> Add another address</button>
+        <button type="button" onClick={() => { setAdding(true); setLast('add'); }} className={ghostBtn}><Icon name="plus" size={16} /> Add another address</button>
       ) : (
         <p className="text-xs text-[var(--ejo-text-muted)]">You have the maximum of {max} extra addresses.</p>
       )}
@@ -209,7 +230,7 @@ export function PreferencesForm({ notifyByEmail, whatsappOptIn = false }: { noti
             startTransition(() => action(fd));
           }}
           label="Email me announcements too"
-          description={financeInEdition() ? 'News, offers and notices from your branch by email, as well as here. Emails about your own vehicle (estimates, receipts, ready for collection) always come.' : 'News, offers and notices from your branch by email, as well as here. Emails about your own vehicle (progress, ready for collection) always come.'}
+          description={financeInEdition() ? `News, offers and notices from ${yourBranch()} by email, as well as here. Emails about your own vehicle (estimates, receipts, ready for collection) always come.` : `News, offers and notices from ${yourBranch()} by email, as well as here. Emails about your own vehicle (progress, ready for collection) always come.`}
         />
       </form>
       <form action={waAction}>
@@ -227,7 +248,7 @@ export function PreferencesForm({ notifyByEmail, whatsappOptIn = false }: { noti
           description={financeInEdition() ? 'Your estimates, invoices, receipts and vehicle updates on WhatsApp too, at your phone number on file. Switch it off any time.' : 'Updates about your vehicle on WhatsApp too, at your phone number on file. Switch it off any time.'}
         />
       </form>
-      <Banner key={`wa-${waState.at ?? waState.error ?? ''}`} state={waState} />
+      <Banner key={`wa-${waState.at ?? waState.error ?? ''}`} state={waState} pending={waPending} />
       <Toggle
         id="pref-sound"
         checked={sound}
@@ -236,7 +257,7 @@ export function PreferencesForm({ notifyByEmail, whatsappOptIn = false }: { noti
         description="A soft chime when something new arrives while the portal is open. Saved on this device."
       />
       <button type="button" onClick={() => playChime(true)} className="-my-2 inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-[var(--ejo-primary)] hover:underline"><Icon name="volume" size={14} /> Play the sound</button>
-      <Banner key={state.at ?? state.error} state={state} />
+      <Banner key={state.at ?? state.error} state={state} pending={pending} />
     </div>
   );
 }
@@ -269,7 +290,7 @@ export function ChangePasswordForm() {
         <input type="hidden" name="confirmPassword" value={confirm} />
         {fe.confirmPassword ? <p id="confirmPassword-error" className="mt-1.5 text-xs font-medium text-[var(--ejo-error)]">{fe.confirmPassword}</p> : null}
       </div>
-      <Banner key={state.at ?? state.error} state={state} />
+      <Banner key={state.at ?? state.error} state={state} pending={pending} />
       <button type="submit" disabled={pending} className={primaryBtn}>{pending ? <Spinner /> : <Icon name="key" size={16} />}{pending ? 'Changing…' : 'Change password'}</button>
     </form>
   );
