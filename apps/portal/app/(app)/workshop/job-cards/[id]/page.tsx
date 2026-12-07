@@ -100,6 +100,8 @@ const AUDIT_ACTION_LABEL: Record<string, string> = {
   'vehicle.gate_exit': 'Left through the gate',
   'job_card.line_bill_to_set': 'Who pays changed',
   'job_card.created': 'Job Card created',
+  'job_card.photo_added': 'Photo added',
+  'job_card.photo_removed': 'Photo removed (added by mistake)',
   'job_card.approved': 'Job Card approved',
   'job_card.rejected': 'Job Card rejected',
   'job_card.supervisor_reassigned': 'Supervisor reassigned',
@@ -1029,7 +1031,7 @@ export default async function JobCardDetailPage({
             ) : null}
           </div>
 
-          <JobCardPhotos jobCardId={jobCard.id} photos={photoData.photos} canAdd={photoData.canAdd && !jobFinished} myUserId={viewerId} />
+          <JobCardPhotos jobCardId={jobCard.id} photos={photoData.photos} canAdd={photoData.canAdd && !jobFinished} myUserId={viewerId} jobStatus={jobCard.status} />
 
           {FINANCE_ON && outsideCosts ? <OutsideCostsCard jobCardId={jobCard.id} rows={outsideCosts} /> : null}
 

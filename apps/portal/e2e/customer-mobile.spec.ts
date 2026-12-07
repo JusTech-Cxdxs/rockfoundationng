@@ -172,3 +172,20 @@ test('phone: the profile form saves', async ({ page }) => {
   await page.reload();
   await expect(page.getByLabel('Phone number')).toHaveValue(phone);
 });
+
+/** The customer site has the same crash guard: Next's blank "Application error" screen becomes "Page not found" with "Go back". */
+test('customer portal: the blank "Application error" screen never shows; "Go back" returns to the page before', async ({ page }) => {
+  await customerSignedIn(page, PORTAL_CUSTOMER);
+  const first = page.url();
+  await page.goto(portal('/dashboard/profile'));
+  await page.evaluate(() => {
+    document.documentElement.id = '__next_error__';
+    document.body.innerHTML = '<div><div><h2>Application error: a client-side exception has occurred while loading localhost (see the browser console for more information).</h2></div></div>';
+  });
+  const screen = page.getByTestId('crash-guard');
+  await expect(screen.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page.getByText('Application error')).toHaveCount(0);
+  await screen.getByRole('button', { name: 'Go back' }).click();
+  await page.waitForURL(first);
+  await expect(page.getByTestId('crash-guard')).toHaveCount(0);
+});

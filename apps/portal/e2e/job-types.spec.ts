@@ -68,6 +68,37 @@ test.describe('Job types at check-in', () => {
     expect(res.status()).toBe(404);
   });
 
+  test('a photo added by mistake: only the person who added it removes it, until the step is finished; the history says so', async ({ page }) => {
+    test.skip(!S.spraying, 'needs the spraying Job Card');
+    await as(page, 'front-desk');
+    await open(page, `/workshop/job-cards/${S.spraying}`);
+    await page.getByTestId('job-card-photo-input').setInputFiles({ name: 'wrong-car.png', mimeType: 'image/png', buffer: PNG });
+    await eventually(page, async () => { expect(await db().jobCardPhoto.count({ where: { jobCardId: S.spraying } })).toBe(2); });
+    await page.reload();
+    const photos = page.getByTestId('job-card-photos');
+    // Visible without hovering (phones), on the desk's own photos.
+    await expect(photos.getByTestId('photo-remove')).toHaveCount(2);
+    page.once('dialog', (d) => void d.accept());
+    await photos.getByTestId('photo-remove').last().click();
+    await eventually(page, async () => { expect(await db().jobCardPhoto.count({ where: { jobCardId: S.spraying } })).toBe(1); });
+    const log = await db().auditLog.findFirstOrThrow({ where: { entityType: 'JobCard', entityId: S.spraying, action: 'job_card.photo_removed' }, select: { metadata: true } });
+    expect(JSON.stringify(log.metadata)).toContain('Added by mistake');
+    await page.reload();
+    await expect(page.getByText('Photo removed (added by mistake)').first()).toBeAttached();
+
+    // Someone else (the Owner) never gets the button on the desk's photo.
+    await as(page, 'owner');
+    await open(page, `/workshop/job-cards/${S.spraying}`);
+    await expect(page.getByTestId('job-card-photos').getByTestId('photo-remove')).toHaveCount(0);
+
+    // Once the work has started, the check-in photo is part of the record: no button for the desk either.
+    await db().jobCard.update({ where: { id: S.spraying }, data: { status: 'IN_PROGRESS' } });
+    await as(page, 'front-desk');
+    await open(page, `/workshop/job-cards/${S.spraying}`);
+    await expect(page.getByTestId('job-card-photos').locator('img')).toHaveCount(1);
+    await expect(page.getByTestId('job-card-photos').getByTestId('photo-remove')).toHaveCount(0);
+  });
+
   test('a car wash is a quick check-in: the package, no complaint, filed under Car wash', async ({ page }) => {
     await as(page, 'front-desk');
     const { plate } = await freshVehicle('CWS');

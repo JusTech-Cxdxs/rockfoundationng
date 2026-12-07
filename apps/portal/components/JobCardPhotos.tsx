@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { deleteJobCardPhoto, uploadJobCardPhoto, type JobCardPhotoRow } from '@/lib/actions/job-card-photos';
-import { PHOTO_STAGES, photoStageLabel, RESIZE_TO, type PhotoStage } from '@/lib/workshop/photo-rules';
+import { mayRemovePhoto, PHOTO_STAGES, photoStageLabel, RESIZE_TO, type PhotoStage } from '@/lib/workshop/photo-rules';
 import { Icon } from '@/components/ui';
 
 /** Shrinks a photo in the browser (longest side RESIZE_TO, JPEG) so it uploads fast on a phone network. */
@@ -26,7 +26,7 @@ async function shrink(file: File): Promise<{ blob: Blob; width: number; height: 
  * collection): taken with the phone's camera or chosen from the gallery,
  * shrunk before upload, shown as thumbnails anyone on the job can open.
  */
-export function JobCardPhotos({ jobCardId, photos, canAdd, myUserId }: { jobCardId: string; photos: JobCardPhotoRow[]; canAdd: boolean; myUserId: string | null }) {
+export function JobCardPhotos({ jobCardId, photos, canAdd, myUserId, jobStatus }: { jobCardId: string; photos: JobCardPhotoRow[]; canAdd: boolean; myUserId: string | null; jobStatus: string }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const [stage, setStage] = useState<PhotoStage>(photos.length ? 'WORK' : 'CHECK_IN');
@@ -62,7 +62,7 @@ export function JobCardPhotos({ jobCardId, photos, canAdd, myUserId }: { jobCard
   }
 
   async function remove(id: string) {
-    if (!window.confirm('Remove this photo? It is kept in the audit trail that it was removed.')) return;
+    if (!window.confirm('Remove this photo? Use this for a photo added by mistake. The job history will show that you removed it.')) return;
     const r = await deleteJobCardPhoto(id);
     if (!r.ok) setError(r.error);
     startTransition(() => router.refresh());
@@ -95,8 +95,9 @@ export function JobCardPhotos({ jobCardId, photos, canAdd, myUserId }: { jobCard
                 <img src={`/api/job-cards/${jobCardId}/photos/${p.id}`} alt={`${photoStageLabel(p.stage)} photo`} loading="lazy" className="aspect-square w-full object-cover" />
               </a>
               <span className="absolute left-1 top-1 rounded-full bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white">{photoStageLabel(p.stage)}</span>
-              {canAdd && p.takenById === myUserId ? (
-                <button type="button" onClick={() => void remove(p.id)} aria-label="Remove photo" className="absolute right-1 top-1 hidden h-7 w-7 items-center justify-center rounded-full bg-black/60 text-white group-hover:flex"><Icon name="close" size={14} /></button>
+              {/* Always visible (phones have no hover): the person who added it, until its step is finished. */}
+              {mayRemovePhoto(p, myUserId, jobStatus) ? (
+                <button type="button" onClick={() => void remove(p.id)} aria-label={`Remove this photo (${photoStageLabel(p.stage).toLowerCase()})`} data-testid="photo-remove" className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/80"><Icon name="close" size={16} /></button>
               ) : null}
             </li>
           ))}
