@@ -313,7 +313,23 @@ async function deliverEmails(audience: string): Promise<void> {
   }
 }
 
-export type BroadcastInput = { category: string; title: string; message: string; audience: string; audienceIds: string[]; startsAt: Date; duration: string; sendEmail: boolean };
+export type BroadcastInput = {
+  category: string; title: string; message: string; audience: string; audienceIds: string[]; startsAt: Date; duration: string; sendEmail: boolean;
+  /** For a customer broadcast: the number of customers the sender confirmed it goes to. Must match (customersReached). */
+  confirmedCustomers?: number;
+};
+
+/** The organisation's active customers a customer broadcast reaches: all of them, or those chosen (as the analytics count reach). */
+async function customersReached(organisationId: string, audience: string, ids: string[]): Promise<number> {
+  return prisma.customer.count({ where: { organisationId, isActive: true, ...(audience === 'CUSTOMERS_SELECTED' ? { id: { in: ids } } : {}) } });
+}
+
+/** The confirm step before a broadcast to customers: how many customers it will reach. */
+export async function countBroadcastCustomers(audience: string, audienceIds: string[]): Promise<number> {
+  const m = await requireBroadcaster();
+  if (!isCustomerAudience(audience)) return 0;
+  return customersReached(m.organisationId!, audience, [...new Set(audienceIds.filter(Boolean))].slice(0, 1000));
+}
 
 export async function createBroadcast(input: BroadcastInput): Promise<{ id: string; broadcastNumber: string }> {
   const m = await requireBroadcaster();
@@ -329,6 +345,12 @@ export async function createBroadcast(input: BroadcastInput): Promise<{ id: stri
     // Only this organisation's own customers — never anyone else's.
     const mine = await prisma.customer.count({ where: { id: { in: ids }, organisationId: m.organisationId! } });
     if (mine !== ids.length) throw new NotificationError('Some of the chosen customers are not available — refresh the page and choose again.');
+  }
+  if (isCustomerAudience(input.audience)) {
+    // Customers see it on their portal (and by email): the sender confirms the number first, and it must still be right.
+    const reach = await customersReached(m.organisationId!, input.audience, ids);
+    if (input.confirmedCustomers === undefined || !Number.isFinite(input.confirmedCustomers)) throw new NotificationError(`Confirm the number of customers first: it goes to ${reach} customer${reach === 1 ? '' : 's'}.`);
+    if (input.confirmedCustomers !== reach) throw new NotificationError(`The number of customers has changed: it now goes to ${reach} customer${reach === 1 ? '' : 's'}. Check and confirm again.`);
   }
   if (!DURATIONS.some((d) => d.value === input.duration)) throw new NotificationError('Choose how long it runs.');
   const start = Number.isNaN(new Date(input.startsAt).getTime()) ? new Date() : new Date(input.startsAt);

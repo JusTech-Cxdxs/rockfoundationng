@@ -408,6 +408,12 @@ export async function publishBroadcast(page: Page, opts: { category: RegExp; tit
   await form.locator('select[name="duration"]').selectOption('h4');
   await form.locator('select[name="sendEmail"]').selectOption(opts.email ? 'yes' : 'no');
   await form.getByRole('button', { name: 'Publish broadcast' }).click();
+  if (opts.audience === 'CUSTOMERS_ALL') {
+    // To customers: a confirm step shows how many customers it reaches first.
+    const confirm = page.getByTestId('broadcast-confirm');
+    await expect(confirm).toContainText(/This goes to [\d,]+ customers?\./);
+    await confirm.getByRole('button', { name: /^Yes, publish to [\d,]+ customers?$/ }).click();
+  }
   await waitOutcome(page, /\/notifications\/broadcasts\/[^/?]+\?status=created/);
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^BC-/);
   return new URL(page.url()).pathname;

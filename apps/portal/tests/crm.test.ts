@@ -222,3 +222,15 @@ test('customer broadcasts never reach staff', () => {
   const actions = read('lib/actions/notifications.ts');
   assert.match(actions, /CUSTOMERS_SELECTED'\) \{[\s\S]{0,400}organisationId: m\.organisationId!/, 'chosen customers must belong to the organisation');
 });
+
+test('a broadcast to customers is confirmed with the number of customers it reaches; staff broadcasts are not', () => {
+  const actions = read('lib/actions/notifications.ts');
+  const create = actions.slice(actions.indexOf('export async function createBroadcast('), actions.indexOf('export async function stopBroadcast('));
+  assert.match(create, /if \(isCustomerAudience\(input\.audience\)\) \{[\s\S]{0,200}customersReached\(/, 'the server counts the customers again');
+  assert.match(create, /input\.confirmedCustomers !== reach\) throw/, 'and refuses a number that does not match');
+  const form = read('components/BroadcastForm.tsx');
+  assert.match(form, /countBroadcastCustomers\(audience,/);
+  assert.match(form, /name="confirmCustomers" value=\{confirm\}/);
+  assert.match(form, /!toCustomers \? \(\s*<SubmitButton label="Publish broadcast"/, 'staff broadcasts publish as before');
+  assert.match(read('lib/actions/notification-form-handlers.ts'), /confirmedCustomers: str\(f, 'confirmCustomers'\)/);
+});

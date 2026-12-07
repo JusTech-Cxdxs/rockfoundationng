@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { SubmitButton } from '@/components/SubmitButton';
 import { FormPendingOverlay } from '@/components/FormPendingOverlay';
 import { BROADCAST_CATEGORY, DURATIONS, isCustomerAudience } from '@/lib/notification-rules';
 import { CustomerMultiPicker } from '@/components/crm/CustomerMultiPicker';
 import { RefineTextButton } from '@/components/enyo/RefineTextButton';
 import { EDITION } from '@ejo/utils/edition';
+import { countBroadcastCustomers } from '@/lib/actions/notifications';
 
 const input = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2.5 text-sm text-[var(--ejo-text)]';
 const label = 'mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]';
@@ -14,17 +15,38 @@ const label = 'mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]';
 type Options = { branches: { id: string; name: string }[]; departments: { id: string; name: string }[]; roles: { slug: string; name: string }[] };
 
 /** Create a broadcast — step by step, with a live preview. "Message all staff"
- * (or a department) starts as an announcement, sent now and by email. */
+ * (or a department) starts as an announcement, sent now and by email. A
+ * broadcast to customers has a confirm step showing how many customers it
+ * reaches; the server checks that number again (createBroadcast). */
 export function BroadcastForm({ options, action, initialAudience, initialCustomers, staffMessage = false }: { options: Options; action: (f: FormData) => Promise<void>; initialAudience?: string; initialCustomers?: { id: string; fullName: string }[]; staffMessage?: boolean }) {
   const [category, setCategory] = useState(staffMessage ? 'ANNOUNCEMENT' : '');
   const [title, setTitle] = useState('');
   const [message, setMessage] = useState('');
   const [audience, setAudience] = useState(initialAudience ?? '');
   const [when, setWhen] = useState(staffMessage ? 'NOW' : '');
+  const [confirm, setConfirm] = useState<number | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [checkError, setCheckError] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  const toCustomers = isCustomerAudience(audience);
+  const customers = (n: number) => `${n.toLocaleString('en-NG')} customer${n === 1 ? '' : 's'}`;
+  const review = async () => {
+    const form = formRef.current;
+    if (!form || !form.reportValidity()) return;
+    setChecking(true);
+    setCheckError('');
+    try {
+      setConfirm(await countBroadcastCustomers(audience, new FormData(form).getAll('audienceIds').map(String)));
+    } catch {
+      setCheckError('Could not count the customers. Try again.');
+    } finally {
+      setChecking(false);
+    }
+  };
   const meta = category ? BROADCAST_CATEGORY[category] : null;
   const choices = audience === 'BRANCH' ? options.branches.map((b) => ({ v: b.id, l: b.name })) : audience === 'DEPARTMENT' ? options.departments.map((d) => ({ v: d.id, l: d.name })) : audience === 'ROLE' ? options.roles.map((r) => ({ v: r.slug, l: r.name })) : [];
   return (
-    <form action={action} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+    <form ref={formRef} action={action} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
       <div className="space-y-5">
         <FormPendingOverlay />
         <div>
@@ -45,7 +67,7 @@ export function BroadcastForm({ options, action, initialAudience, initialCustome
             <div><label htmlFor="broadcast-message" className={label}>Message</label><textarea id="broadcast-message" name="message" required rows={5} value={message} onChange={(e) => setMessage(e.target.value)} className={input} /><RefineTextButton targetId="broadcast-message" /></div>
             <div>
               <label htmlFor="broadcast-form-audience" className={label}>Who is it for?</label>
-              <select id="broadcast-form-audience" name="audience" required value={audience} onChange={(e) => setAudience(e.target.value)} className={input}>
+              <select id="broadcast-form-audience" name="audience" required value={audience} onChange={(e) => { setAudience(e.target.value); setConfirm(null); }} className={input}>
                 <option value="" disabled>Choose…</option>
                 <option value="ALL">Everyone in the organisation</option>
                 {/* One workshop (EDITION.multiBranch off): no branch audience (one already chosen stays readable). */}
@@ -93,7 +115,24 @@ export function BroadcastForm({ options, action, initialAudience, initialCustome
                 </select>
               </div>
             </div>
-            <SubmitButton label="Publish broadcast" pendingLabel="Publishing…" className="w-full rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-3 text-sm font-medium text-white hover:opacity-90 sm:w-auto" />
+            {!toCustomers ? (
+              <SubmitButton label="Publish broadcast" pendingLabel="Publishing…" className="w-full rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-3 text-sm font-medium text-white hover:opacity-90 sm:w-auto" />
+            ) : confirm === null ? (
+              <div className="space-y-2">
+                <button type="button" onClick={review} disabled={checking} className="w-full rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-3 text-sm font-medium text-white hover:opacity-90 disabled:opacity-60 sm:w-auto">{checking ? 'Counting customers…' : 'Publish broadcast'}</button>
+                {checkError ? <p role="alert" className="text-xs text-[var(--ejo-error)]">{checkError}</p> : null}
+              </div>
+            ) : (
+              <div role="alertdialog" aria-labelledby="broadcast-confirm-title" data-testid="broadcast-confirm" className="space-y-3 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-warning)]/40 bg-[var(--ejo-warning)]/[0.07] p-4">
+                <input type="hidden" name="confirmCustomers" value={confirm} />
+                <p id="broadcast-confirm-title" className="text-sm font-semibold text-[var(--ejo-text)]">This goes to {customers(confirm)}.</p>
+                <p className="text-xs text-[var(--ejo-text-muted)]">It shows on their customer portal while it runs{audience === 'CUSTOMERS_ALL' ? ' — every customer whose portal access is on' : ''}. Check the message before you publish it.</p>
+                <div className="flex flex-wrap gap-2">
+                  <SubmitButton label={`Yes, publish to ${customers(confirm)}`} pendingLabel="Publishing…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2.5 text-sm font-medium text-white hover:opacity-90" />
+                  <button type="button" onClick={() => setConfirm(null)} className="rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-4 py-2.5 text-sm font-medium text-[var(--ejo-text)]">Back</button>
+                </div>
+              </div>
+            )}
           </>
         ) : null}
       </div>
