@@ -61,6 +61,9 @@ export function DocumentHeader({
   const branchHotlinesText = hotlinesText(branch.hotlines);
   const registrationLine = registrationLineOf(organisation);
   const wordmark = organisation.name.trim().replace(/\s+/g, ' ');
+  // A name of ordinary length stays on one line; the document title wraps instead (a long title such as
+  // "Job Card — Vehicle Collection Record" used to squeeze the name onto two lines).
+  const oneLine = wordmark.length <= 36;
 
   return (
     <div>
@@ -75,17 +78,17 @@ export function DocumentHeader({
                 <img src={logoUrl} alt={organisation.name} style={{ width: `${Math.round(47 * (LOGO.width / LOGO.height))}px`, height: '47px', display: 'block', marginRight: '4px' }} />
                 <div style={{ minWidth: 0 }}>
                   {/* One name, one colour: it wraps only between words, as a whole. */}
-                  <div data-testid="letterhead-name" style={{ fontSize: '20px', lineHeight: 1.2, fontWeight: 800, color: '#0F172A', letterSpacing: '0.01em' }}>{wordmark}</div>
+                  <div data-testid="letterhead-name" style={{ fontSize: '20px', lineHeight: 1.2, fontWeight: 800, color: '#0F172A', letterSpacing: '0.01em', whiteSpace: oneLine ? 'nowrap' : 'normal' }}>{wordmark}</div>
                   {/* A border, not a background: backgrounds don't print by default. */}
                   <div style={{ width: '48px', borderBottom: `1.25px solid ${accentColor}`, marginTop: '5px' }} />
                 </div>
               </div>
             </td>
-            <td style={{ verticalAlign: 'top', textAlign: 'right', whiteSpace: 'nowrap' }}>
+            <td style={{ verticalAlign: 'top', textAlign: 'right', width: '38%', paddingLeft: '12px' }}>
               {/* The logo red is for lines and rules; titles print in the brand blue. */}
               <div style={{ fontSize: '15px', fontWeight: 700, color: accentColor.toUpperCase() === '#EC3237' ? '#3E4095' : accentColor }}>{documentTitle}</div>
               {divisionName ? <div style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginTop: '1px' }}>{divisionName}</div> : null}
-              <div style={{ fontSize: '13px', color: '#0F172A', marginTop: '2px' }}>{referenceNumber}</div>
+              <div style={{ fontSize: '13px', color: '#0F172A', marginTop: '2px', whiteSpace: 'nowrap' }}>{referenceNumber}</div>
               {statusLabel ? <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>{statusLabel}</div> : null}
             </td>
           </tr>
