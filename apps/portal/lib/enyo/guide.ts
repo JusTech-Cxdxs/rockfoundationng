@@ -69,7 +69,9 @@ export const GUIDE: GuideEntry[] = [
     steps: [
       'Open the Job Card and, in "Vehicle inspection", press "Start or skip the inspection".',
       'Work through each section of the checklist, marking the condition and anything that needs doing.',
-      'Press "Complete Inspection". The findings guide the estimate. If no inspection is needed, skip it and give the reason.',
+      moduleIsOn('money')
+        ? 'Press "Complete Inspection". The findings guide the estimate. If no inspection is needed, skip it and give the reason.'
+        : 'Press "Complete Inspection". The findings are recorded on the Job Card. If no inspection is needed, skip it and give the reason.',
     ],
   },
   {
