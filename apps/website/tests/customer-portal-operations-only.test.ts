@@ -120,9 +120,23 @@ test('profile: a new save hides the last message while it is on its way, and rem
   assert.match(forms, /if \(pending\) return null;/);
   assert.match(forms, /<Banner key=\{state\.at \?\? state\.error\} state=\{state\} pending=\{pending\} \/>\n\s+<button type="submit" disabled=\{pending\} className=\{primaryBtn\}>\{pending \? <Spinner \/> : <Icon name="check"/);
   // Removing lives in the list, so its "Address removed." (role="status") survives the row going away.
-  assert.match(forms, /useActionState\(removeAddress, initial\);/);
+  assert.match(forms, /const \{ state: rmState, onSubmit: rmSubmit, pending: removing \} = useSave\(removeAddress\);/);
   assert.match(forms, /\{last === 'remove' \? <Banner key=\{`rm-/);
   assert.match(read('lib/customer-portal/actions.ts'), /return done\('Address removed\.'\);/);
+});
+
+test('customer portal saves follow the server’s answer, so a button never stays on "Saving…" after the save went through', () => {
+  const hook = read('components/customer/useSave.ts');
+  assert.match(hook, /next = await fn\(last\.current, fd\);/);
+  assert.match(hook, /setState\(next\);\n\s+setPending\(false\);/);
+  assert.match(hook, /if \(busy\.current\) return;/);
+  assert.match(hook, /e\.preventDefault\(\);/);
+  // Every form in the portal uses it, none React's form-action state.
+  for (const f of ['components/customer/ProfileForms.tsx', 'components/customer/SupportReplyForm.tsx', 'components/customer/NewSupportRequestForm.tsx']) {
+    const src = read(f);
+    assert.match(src, /useSave\(/, f);
+    assert.doesNotMatch(src, /useActionState\(|action=\{/, f);
+  }
 });
 
 test('the assistant’s next step never mentions an estimate, a balance or a refund while finance is off', () => {

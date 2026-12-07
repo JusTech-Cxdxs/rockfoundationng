@@ -1,6 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useSave } from './useSave';
 import { Icon } from './Icon';
 import { financeInEdition } from '@ejo/utils/edition';
 import { PasswordField, StrengthMeter } from './PasswordField';
@@ -11,46 +12,6 @@ import {
 import { playChime, setSoundEnabled, soundEnabled } from '@/lib/customer-portal/sound';
 import { yourBranch } from '@/lib/customer-portal/words';
 
-const initial: ActionState = { ok: false };
-
-type Save = (prev: ActionState, fd: FormData) => Promise<ActionState>;
-
-/**
- * Runs one save and shows its outcome the moment the server answers.
- *
- * Not React's form-action state: its "pending" lasts until the page has
- * also been redrawn with the refreshed data, and once in a while that
- * redraw never finished, leaving the button on "Saving…" although the
- * change was saved. Here the button and the message follow the server's
- * answer only; the page still refreshes on its own afterwards. A second
- * press while a save is on its way does nothing.
- */
-function useSave(fn: Save) {
-  const [state, setState] = useState<ActionState>(initial);
-  const [pending, setPending] = useState(false);
-  const last = useRef<ActionState>(initial);
-  const busy = useRef(false);
-  const run = useCallback(async (fd: FormData) => {
-    if (busy.current) return;
-    busy.current = true;
-    setPending(true);
-    let next: ActionState;
-    try {
-      next = await fn(last.current, fd);
-    } catch {
-      next = { ok: false, error: 'We couldn’t save that just now. Please check your connection and try again.', at: Date.now() };
-    }
-    last.current = next;
-    busy.current = false;
-    setState(next);
-    setPending(false);
-  }, [fn]);
-  const onSubmit = useCallback((e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    void run(new FormData(e.currentTarget));
-  }, [run]);
-  return { state, run, onSubmit, pending };
-}
 
 const input = 'w-full rounded-[var(--ejo-radius-md)] border bg-[var(--ejo-bg)] min-h-11 px-3.5 py-2.5 text-base text-[var(--ejo-text)] outline-none sm:text-sm transition-colors placeholder:text-[var(--ejo-text-muted)]/70 focus:border-[var(--ejo-primary)] focus:ring-2 focus:ring-[var(--ejo-primary)]/20';
 const primaryBtn = 'inline-flex items-center justify-center gap-2 rounded-[var(--ejo-radius-md)] min-h-11 bg-[var(--ejo-primary)] px-4 py-2.5 text-sm font-semibold text-white shadow-sm transition-opacity hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60';

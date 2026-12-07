@@ -1,13 +1,12 @@
 'use client';
 
-import { useActionState, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { useSave } from './useSave';
 import { Icon } from './Icon';
 import { financeInEdition } from '@ejo/utils/edition';
 import { Spinner } from '@/components/Spinner';
 import { openSupportRequest } from '@/lib/customer-portal/support';
-import type { ActionState } from '@/lib/customer-portal/actions';
 
-const initial: ActionState = { ok: false };
 const ABOUT: { value: string; title: string; text: string }[] = [
   { value: 'question', title: 'A question', text: 'Anything you would like to know.' },
   { value: 'vehicle', title: 'My vehicle or a job', text: 'Progress, a fault, collection.' },
@@ -19,12 +18,12 @@ const field = 'w-full rounded-[var(--ejo-radius-md)] border bg-[var(--ejo-bg)] p
 
 /** A new support request or complaint, written by the signed-in customer (Help & support). */
 export function NewSupportRequestForm() {
-  const [state, action, pending] = useActionState(openSupportRequest, initial);
+  const { state, onSubmit, pending } = useSave(openSupportRequest);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => { if (state.ok && state.at) form.current?.reset(); }, [state.ok, state.at]);
   const err = state.fieldErrors ?? {};
   return (
-    <form ref={form} action={action} className="space-y-4" noValidate data-testid="new-support-request">
+    <form ref={form} onSubmit={onSubmit} className="space-y-4" noValidate data-testid="new-support-request">
       <fieldset>
         <legend className="text-sm font-medium text-[var(--ejo-text)]">What is it about?</legend>
         <div className="mt-2 grid gap-2 sm:grid-cols-2">
