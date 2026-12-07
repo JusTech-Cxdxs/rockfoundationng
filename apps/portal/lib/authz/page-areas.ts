@@ -6,7 +6,7 @@
  * demo role tour (lib/demo/tour.ts, tests/demo-tour.test.ts) and its e2e
  * proof — so a tour can never promise a page the rules refuse, or the reverse.
  */
-import { COMING_SOON } from '../coming-soon';
+import { COMING_SOON_SHOWN } from '../coming-soon';
 import { ROUTE_RULES } from './routes';
 import type { PermissionKey } from './catalogue';
 
@@ -20,5 +20,5 @@ export const AREAS: { url: string; needs: PermissionKey[]; multiBranch?: boolean
 /** Everyone signed in may open these. */
 export const EVERYONE: string[] = [
   ...ROUTE_RULES.filter((r) => r.everyone && concrete(r.pattern) && r.pattern !== '/access-denied').map((r) => r.pattern),
-  ...COMING_SOON.map((m) => `/coming-soon/${m.key}`),
+  ...COMING_SOON_SHOWN.map((m) => `/coming-soon/${m.key}`),
 ];

@@ -8,9 +8,10 @@ import 'server-only';
  * their own unread mail, new activity and announcements. Every item carries the link to act on it.
  */
 import { prisma } from '@ejo/database';
-import { allows, myOrganisationId, reachWhere } from '@/lib/authz/server';
+import { allows, getPrincipal, myOrganisationId, reachWhere } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { getDashboardNotifications } from '@/lib/actions/dashboard';
-import { getMyJobs } from '@/lib/actions/my-work';
+import { getMyJobGroups, getMyJobs } from '@/lib/actions/my-work';
 import { getMyPending } from '@/lib/actions/pending';
 import { getActivityFeed, getMyBroadcasts } from '@/lib/actions/notifications';
 import { approvalArea } from '@/lib/approvals';
@@ -35,7 +36,7 @@ export async function collectBrief(period: { from: Date | null; to: Date; label:
   const calTo = period.from ? new Date(Math.max(now.getTime(), lagosMidnight.getTime() + DAY)) : new Date(lagosMidnight.getTime() + DAY);
 
   const reminderWindow = { ownerId: user.id, status: 'PENDING' as const, dueAt: { lte: new Date(Math.max(now.getTime(), lagosMidnight.getTime() + DAY)) } };
-  const [actions, jobs, calendar, reminders, support, mail, activity, broadcasts, reminderTotal, waiting] = await Promise.all([
+  const [actions, jobs, calendar, reminders, support, mail, activity, broadcasts, reminderTotal, waiting, jobGroups, principal] = await Promise.all([
     safe(getDashboardNotifications() as Promise<{ id: string; title: string; detail: string; url: string; createdAt: Date }[]>, []),
     safe(getMyJobs(), []),
     safe(listCalendar(calFrom, calTo) as Promise<{ id: string; title: string; startsAt: Date; status: string; room: { name: string } | null; location: string | null }[]>, []),
@@ -46,6 +47,8 @@ export async function collectBrief(period: { from: Date | null; to: Date; label:
     safe(getMyBroadcasts(), []),
     safe(prisma.reminder.count({ where: reminderWindow }), 0),
     safe(getMyPending(), []),
+    safe(getMyJobGroups(), []),
+    getPrincipal(),
   ]);
 
   const sections: BriefSection[] = [];
@@ -60,19 +63,28 @@ export async function collectBrief(period: { from: Date | null; to: Date; label:
   // Today's appointments are their own section (below), not a step.
   const steps = actions.filter((a) => !decisionIds.has(a.id) && !a.id.startsWith('support-') && !a.id.startsWith('appt-')).sort(oldest).map(shape);
   sections.push({ key: 'decisions', title: 'Decisions waiting for you', count: decisions.length, overdue: decisions.filter((d) => d.overdue).length, items: decisions.slice(0, 8), href: '/approvals' });
-  sections.push({ key: 'steps', title: 'Other steps to take', count: steps.length, overdue: steps.filter((d) => d.overdue).length, items: steps.slice(0, 8), href: '/dashboard' });
+  sections.push({ key: 'steps', title: 'Other steps to take', count: steps.length, overdue: steps.filter((d) => d.overdue).length, items: steps.slice(0, 8), href: '/dashboard#attention' });
   if (support) sections.push(support);
   const appts = calendar.filter((a) => a.status !== 'CANCELLED' && new Date(a.startsAt) >= calFrom && new Date(a.startsAt) < calTo).sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
-  sections.push({ key: 'appointments', title: period.from && period.from < lagosMidnight ? 'Appointments' : 'Appointments today', count: appts.length, items: appts.slice(0, 8).map((a) => ({ title: a.title, href: `/schedule/${a.id}`, when: lagos(new Date(a.startsAt)), detail: a.room?.name ?? a.location ?? undefined })), href: '/schedule' });
+  // Scheduling is not every role's page (the Administrator has none): no appointments chip or card for someone who cannot open it.
+  if (routeAllowed(principal, '/schedule')) sections.push({ key: 'appointments', title: period.from && period.from < lagosMidnight ? 'Appointments' : 'Appointments today', count: appts.length, items: appts.slice(0, 8).map((a) => ({ title: a.title, href: `/schedule/${a.id}`, when: lagos(new Date(a.startsAt)), detail: a.room?.name ?? a.location ?? undefined })), href: '/schedule' });
   const overdueReminders = reminders.filter((r) => r.dueAt.getTime() < nowMs);
   sections.push({
     key: 'reminders', title: 'Reminders due', count: reminderTotal, overdue: overdueReminders.length,
     items: reminders.slice(0, 8).map((r) => ({ title: r.title, href: '/reminders', when: r.dueAt.getTime() < nowMs ? `was due ${lagos(r.dueAt)}` : `due ${time(r.dueAt)}`, overdue: r.dueAt.getTime() < nowMs })),
     href: '/reminders',
   });
-  sections.push({ key: 'jobs', title: 'Your open jobs', count: jobs.length, items: jobs.slice(0, 8).map((j) => ({ title: `${j.number}${j.vehicle ? ` — ${j.vehicle}` : ''}`, detail: `${j.as}, ${j.status.replace(/_/g, ' ').toLowerCase()}`, href: j.url })), href: '/dashboard' });
-  // What this person sent that is still with someone else (named, with the role).
-  sections.push({ key: 'waiting', title: 'Your requests waiting on others', count: waiting.length, items: waiting.slice(0, 8).map((w) => ({ title: `${w.number} — ${w.title}`, detail: `with ${w.waitingOn}`, href: w.url, when: `since ${lagos(new Date(w.since))}` })), href: '/approvals#waiting' });
+  // Open jobs, as technician and as supervisor: each count is the filtered Job Cards list it opens
+  // (the technician's is the same number as "My jobs in the workshop").
+  const job = (j: (typeof jobs)[number]): BriefItem => ({ title: `${j.number}${j.vehicle ? ` — ${j.vehicle}` : ''}`, detail: `${j.as}, ${j.status.replace(/_/g, ' ').toLowerCase()}`, href: j.url });
+  for (const g of jobGroups) {
+    const tech = g.as === 'Technician';
+    const items = jobs.filter((j) => (tech ? j.technician : j.as === 'Supervisor')).slice(0, 8).map(job);
+    sections.push({ key: tech ? 'jobs' : 'supervising', title: tech ? 'Jobs assigned to you' : 'Jobs you supervise', count: g.total, items, href: g.href });
+  }
+  // What this person sent that is still with someone else (named, with the role): the Approvals
+  // page lists them all; someone who cannot open it has the whole list on the dashboard.
+  sections.push({ key: 'waiting', title: 'Waiting on others', count: waiting.length, items: waiting.slice(0, 8).map((w) => ({ title: `${w.number} — ${w.title}`, detail: `with ${w.waitingOn}`, href: w.url, when: `since ${lagos(new Date(w.since))}` })), href: routeAllowed(principal, '/approvals') ? '/approvals#waiting' : '/dashboard#waiting' });
   if (mail) sections.push(mail);
   // Notifications: unread ones in the period ("now": the last 7 days), each title once (one event can concern several records).
   const activityFrom = period.from ?? new Date(nowMs - 7 * DAY);
@@ -87,6 +99,14 @@ export async function collectBrief(period: { from: Date | null; to: Date; label:
   sections.push({ key: 'activity', title: period.from ? `New notifications ${period.label}` : 'New notifications this week', count: fresh.length, items: fresh.slice(0, 6).map((a) => ({ title: a.title, detail: a.detail ?? undefined, href: a.url || '/notifications', when: lagos(new Date(a.at)) })), href: '/notifications' });
   const unreadBc = broadcasts.filter((b) => !b.read);
   sections.push({ key: 'broadcasts', title: 'Unread announcements', count: unreadBc.length, items: unreadBc.slice(0, 4).map((b) => ({ title: b.title, href: '/notifications', when: lagos(new Date(b.startsAt)) })), href: '/notifications' });
+
+  // Only links this person may open: anything else is shown as text (an appointment someone else
+  // keeps on their calendar, a list of another department's).
+  const open = (href: string | undefined) => (href && routeAllowed(principal, href) ? href : undefined);
+  for (const s of sections) {
+    s.href = open(s.href);
+    s.items = s.items.map((i) => ({ ...i, href: open(i.href) }));
+  }
 
   return {
     name: (me?.fullName ?? 'there').split(/\s+/)[0] ?? 'there',

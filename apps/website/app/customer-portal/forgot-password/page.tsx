@@ -7,6 +7,7 @@ import { CustomerAuthShell } from '@/components/customer/CustomerAuthShell';
 import { AuthNotice, authButton, authInput } from '@/components/customer/AuthNotice';
 import { Spinner } from '@/components/Spinner';
 import { Icon } from '@/components/customer/Icon';
+import { yourBranch } from '@/lib/customer-portal/words';
 
 const backLink = (
   <Link href="/customer-portal" className="flex items-center justify-center gap-1.5 text-sm font-medium text-[var(--ejo-text-muted)] hover:text-[var(--ejo-primary)]">
@@ -63,7 +64,7 @@ export default function CustomerForgotPasswordPage() {
           </AuthNotice>
           <ul className="list-disc space-y-1 pl-5 text-sm text-[var(--ejo-text-muted)]">
             <li>Check your spam or junk folder.</li>
-            <li>Nothing after 10 minutes? Try again, or call your branch and we’ll send it for you.</li>
+            <li>Nothing after 10 minutes? Try again, or call {yourBranch()} and we’ll send it for you.</li>
           </ul>
           <button type="button" onClick={() => { setSentTo(null); setEmail(''); }} className="text-sm font-medium text-[var(--ejo-primary)] hover:underline">Use a different email</button>
         </div>

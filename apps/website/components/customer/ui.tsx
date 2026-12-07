@@ -73,7 +73,13 @@ export function BackLink({ href, children }: { href: string; children: ReactNode
   );
 }
 
-/** Horizontal stepper: done steps green-ticked, the current one pulsing. */
+/**
+ * The progress stepper: done steps ticked, the current one pulsing. On a
+ * phone the steps stand one under the other with their names beside them
+ * (nothing scrolls sideways at 375 px); from a tablet up they run across
+ * with the names underneath. Screen readers hear each step's name and
+ * whether it is done, current or still to come.
+ */
 export function Stepper({ steps, current, compact = false, cancelled = false }: { steps: readonly string[]; current: number; compact?: boolean; cancelled?: boolean }) {
   if (cancelled || current < 0) {
     return (
@@ -81,25 +87,31 @@ export function Stepper({ steps, current, compact = false, cancelled = false }: 
     );
   }
   return (
-    <ol className="flex w-full items-start" aria-label="Progress">
+    <ol className={`flex w-full ${compact ? 'items-start' : 'flex-col gap-2 sm:flex-row sm:items-start sm:gap-0'}`} aria-label="Progress" data-testid="progress-stepper">
       {steps.map((s, i) => {
         const done = i < current;
         const now = i === current;
         return (
-          <li key={s} className="relative flex flex-1 flex-col items-center text-center" aria-current={now ? 'step' : undefined}>
+          <li key={s} className={`relative flex ${compact ? 'flex-1 flex-col items-center text-center' : 'items-center gap-2.5 sm:flex-1 sm:flex-col sm:gap-0 sm:text-center'}`} aria-current={now ? 'step' : undefined}>
             {i > 0 ? (
-              <span className="absolute right-1/2 top-[11px] h-0.5 w-full -translate-y-1/2 bg-[var(--ejo-border)]" aria-hidden="true">
-                <span className={`ejo-grow-x block h-full bg-[var(--ejo-primary)] ${i <= current ? 'w-full' : 'w-0'}`} style={{ animationDelay: `${i * 90}ms` }} />
-              </span>
+              <>
+                {/* Across (tablet up, and the compact stepper) */}
+                <span className={`absolute right-1/2 top-[11px] h-0.5 w-full -translate-y-1/2 bg-[var(--ejo-border)] ${compact ? '' : 'hidden sm:block'}`} aria-hidden="true">
+                  <span className={`ejo-grow-x block h-full bg-[var(--ejo-primary)] ${i <= current ? 'w-full' : 'w-0'}`} style={{ animationDelay: `${i * 90}ms` }} />
+                </span>
+                {/* Down (phone) */}
+                {!compact ? <span className={`absolute bottom-full left-[10px] h-2 w-0.5 sm:hidden ${i <= current ? 'bg-[var(--ejo-primary)]' : 'bg-[var(--ejo-border)]'}`} aria-hidden="true" /> : null}
+              </>
             ) : null}
-            <span className={`relative z-10 flex h-[22px] w-[22px] items-center justify-center rounded-full border-2 text-[10px] font-bold transition-colors ${
+            <span className={`relative z-10 flex h-[22px] w-[22px] shrink-0 items-center justify-center rounded-full border-2 text-[10px] font-bold transition-colors ${
               done ? 'border-[var(--ejo-primary)] bg-[var(--ejo-primary)] text-white' : now ? 'ejo-pulse-ring border-[var(--ejo-primary)] bg-[var(--ejo-bg)] text-[var(--ejo-primary)]' : 'border-[var(--ejo-border)] bg-[var(--ejo-bg)] text-[var(--ejo-text-muted)]'
-            }`}>
+            }`} aria-hidden="true">
               {done ? <Icon name="check" size={12} strokeWidth={3} /> : now ? <span className="h-2 w-2 rounded-full bg-[var(--ejo-primary)]" /> : null}
             </span>
-            {!compact ? (
-              <span className={`mt-1.5 hidden px-0.5 text-[11px] leading-tight sm:block ${now ? 'font-semibold text-[var(--ejo-text)]' : done ? 'text-[var(--ejo-text)]' : 'text-[var(--ejo-text-muted)]'}`}>{s}</span>
-            ) : null}
+            <span className={compact ? 'sr-only' : `min-w-0 text-sm leading-tight sm:mt-1.5 sm:px-0.5 sm:text-[11px] ${now ? 'font-semibold text-[var(--ejo-text)]' : done ? 'text-[var(--ejo-text)]' : 'text-[var(--ejo-text-muted)]'}`}>
+              {s}
+            </span>
+            <span className="sr-only">{done ? ' (done)' : now ? ' (now)' : ' (to come)'}</span>
           </li>
         );
       })}
@@ -124,7 +136,7 @@ export function Timeline({ entries }: { entries: TimelineEntry[] }) {
             <span className={`absolute -left-[37px] top-0 flex h-6 w-6 items-center justify-center rounded-full border-2 ${dot}`} aria-hidden="true"><Icon name={e.icon} size={12} strokeWidth={2.4} /></span>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
               <p className={`text-sm font-semibold ${tone === 'upcoming' ? 'text-[var(--ejo-text-muted)]' : 'text-[var(--ejo-text)]'}`}>{e.label}</p>
-              <p className="text-xs text-[var(--ejo-text-muted)]">{e.at ? fmtDateTime(e.at) : tone === 'current' ? 'Now' : 'Coming up'}</p>
+              <p className="text-xs text-[var(--ejo-text-muted)]">{e.at ? fmtDateTime(e.at) : tone === 'current' ? 'Now' : tone === 'done' ? 'Done' : 'Coming up'}</p>
             </div>
             {e.text ? <p className="mt-0.5 text-sm text-[var(--ejo-text-muted)]">{e.text}</p> : null}
           </li>

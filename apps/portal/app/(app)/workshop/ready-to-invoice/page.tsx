@@ -9,7 +9,8 @@ import { pluralize } from '@/lib/utils/pluralize';
 export const metadata = { title: 'Ready to invoice' };
 export const dynamic = 'force-dynamic';
 
-const STATUS_LABEL: Record<string, string> = { COMPLETED: 'Completed', READY_FOR_COLLECTION: 'Ready for collection', CLOSED: 'Closed', CHECKED_OUT: 'Checked out' };
+/** Where each job stands, in the same words as its Job Card's badge and stepper (lib/job-flow flowBadgeLabel): work finished but not yet ready is still "Work in progress". */
+const STATUS_LABEL: Record<string, string> = { COMPLETED: 'Work in progress', READY_FOR_COLLECTION: 'Ready for collection', CLOSED: 'Closed: waiting to be collected', CHECKED_OUT: 'Collected and closed' };
 
 /**
  * Accounts' list in the operations-only edition: Job Cards whose work is

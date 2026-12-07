@@ -19,6 +19,7 @@ import { loadCompanyInfo } from './company';
 import { openHandover } from './handover';
 import { findOwnJob, nextStepFor, NOT_FOUND_MESSAGE, plural } from './rules';
 import type { WebCtx, WebTool } from './types';
+import { yourBranch } from '@/lib/customer-portal/words';
 
 const SIGNED_OUT = { ok: false as const, refused: true, message: 'The customer is not signed in. Ask them to sign in to the customer portal.' };
 
@@ -26,7 +27,7 @@ const SIGNED_OUT = { ok: false as const, refused: true, message: 'The customer i
 const NOT_IN_EDITION = {
   ok: false as const,
   refused: true,
-  message: 'Estimates, invoices, payments and balances are not shown in the customer portal. Tell the customer that the workshop sends the estimate and the invoice to them directly, and that their branch can answer any question about them.',
+  message: 'Estimates, invoices, payments and balances are not shown in the customer portal. Tell the customer that the workshop sends the estimate and the invoice to them directly, and that ' + yourBranch() + ' can answer any question about them.',
 };
 
 const METHOD: Record<string, string> = { BANK_TRANSFER: 'Bank transfer', CASH: 'Cash', POS: 'POS (card)' };
@@ -60,19 +61,19 @@ function jobSummary(i: ServiceItem) {
   };
 }
 
-/** One job with finance off: progress, dates and the next step; no estimate, amount or approval. */
+/** One job with finance off: progress (in the stepper's own words), dates and the next step; no estimate, amount or approval. */
 function jobProgress(i: ServiceItem) {
   return {
     number: i.number,
     type: i.isServiceJobCard ? 'Job Card (service)' : 'Job Card (repair)',
     status: i.info.label,
     meaning: i.info.explain,
-    nextStep: nextStepFor({ status: i.status, awaitingApproval: false, waitingForCollection: i.waitingForCollection, balance: null, estimateReady: false }, false),
+    // A vehicle already collected (even if its Job Card was closed afterwards) needs nothing more.
+    nextStep: nextStepFor({ status: i.phase === 'completed' ? 'CHECKED_OUT' : i.status, awaitingApproval: false, waitingForCollection: i.waitingForCollection, balance: null, estimateReady: false }, false),
     vehicle: i.vehicle.plate ? `${i.vehicle.label} (${i.vehicle.plate})` : i.vehicle.label,
     branch: i.branchName,
     openedOn: fmtDate(i.createdAt),
     lastUpdate: fmtDateTime(i.lastUpdate),
-    estimateAndInvoice: 'Sent to the customer directly by the workshop; not shown here.',
     collectBy: i.collectBy ? fmtDate(i.collectBy) : null,
     link: i.href,
   };
@@ -242,7 +243,7 @@ const howToPay: WebTool = {
         branch: contact?.name ?? null,
         bankTransfer: usable ? { bank: b!.bankName, accountName: b!.accountName, accountNumber: b!.accountNumber } : null,
         reference: job ? job.number : 'Your Job Card number',
-        ifNoBankDetails: usable ? null : 'Please call your branch for the bank details.',
+        ifNoBankDetails: usable ? null : `Please call ${yourBranch()} for the bank details.`,
         branchPhones: phones,
         inPerson: 'Or pay in person at the office; the cashier confirms it on the spot.',
         safety: 'Only pay into the account shown in the customer portal or on the estimate.',
@@ -282,10 +283,10 @@ const requestHandover: WebTool = {
     const r = await openHandover(ctx, { name: me.fullName, phone: me.phone, email: me.email }, String(args.topic ?? ''));
     if (!r.ticketNumber) {
       const text = r.emailed
-        ? 'I have emailed your request to our customer care team. They will contact you soon. If it is urgent, please call your branch.'
-        : 'I could not pass this on just now. Please call your branch, or try again in a few minutes.';
+        ? `I have emailed your request to our customer care team. They will contact you soon. If it is urgent, please call ${yourBranch()}.`
+        : `I could not pass this on just now. Please call ${yourBranch()}, or try again in a few minutes.`;
       if (r.emailed) ctx.emit({ type: 'handover', ticketNumber: '', text });
-      return r.emailed ? { ok: true, data: { emailedTheTeam: true, tellTheCustomer: text } } : { ok: false, message: `${text} Give them the branch phone numbers from the organisation information tool.` };
+      return r.emailed ? { ok: true, data: { emailedTheTeam: true, tellTheCustomer: text } } : { ok: false, message: `${text} Give them the phone numbers from the organisation information tool.` };
     }
     const text = r.existing
       ? `Our team already has this conversation as ${r.ticketNumber}. You will see their reply under Help & support.`

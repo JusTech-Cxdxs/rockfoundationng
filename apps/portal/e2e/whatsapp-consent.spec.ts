@@ -4,8 +4,9 @@ import { db } from './db';
 
 /**
  * WhatsApp consent at registration (Customers → Register): the tick box
- * "The customer agrees to receive updates on WhatsApp" is ticked once a
- * phone number is typed, and what the colleague leaves is what is kept —
+ * "The customer agreed to get updates on WhatsApp (ask them first)" starts
+ * unticked, even after a phone number is typed; the colleague ticks it only
+ * when the customer says yes, and what the colleague leaves is what is kept —
  * recorded with who ticked it and when, shown on the customer's page, and
  * changeable there (Edit details). Unticked, nothing is recorded. Numbers
  * are on the reserved 0800 000 range.
@@ -21,7 +22,8 @@ test('registration records the WhatsApp agreement, with who and when, and it can
   await form.getByLabel('Full name').fill(`Ngozi Consent ${tag}`);
   await form.getByLabel('Email').fill(email);
   await form.getByLabel('Primary phone').fill('0800 000 0207');
-  await expect(consent, 'ticked once a phone number is typed').toBeChecked();
+  await expect(consent, 'still unticked after a phone number is typed: the colleague asks first').not.toBeChecked();
+  await consent.check();
   await form.getByLabel('Primary address').fill('12 Idiroko Road, Ota');
   await form.getByRole('button', { name: 'Register customer' }).click();
   await page.waitForURL(/\/crm\/customers\/[^/?]+\?status=registered/);
@@ -53,7 +55,7 @@ test('unticked at registration: nothing is recorded', async ({ page }) => {
   await form.getByLabel('Full name').fill(`Emeka Noconsent ${tag}`);
   await form.getByLabel('Email').fill(email);
   await form.getByLabel('Primary phone').fill('0800 000 0208');
-  await form.getByTestId('whatsapp-consent').uncheck();
+  await expect(form.getByTestId('whatsapp-consent')).not.toBeChecked();
   await form.getByLabel('Primary address').fill('3 Sango Road, Ota');
   await form.getByRole('button', { name: 'Register customer' }).click();
   await page.waitForURL(/\/crm\/customers\/[^/?]+\?status=registered/);

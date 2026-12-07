@@ -30,8 +30,9 @@ function hotlinesText(hotlines: string[]): string | null {
  * is the masthead; the executing Branch, with its own address and
  * hotlines, follows underneath. Everything comes from the database.
  *
- * The wordmark splits the organisation's name on its first word (bold,
- * large) from the rest (smaller, set off by a thin accent rule). Quiet
+ * The wordmark is the organisation's whole name in one piece (bold; a long
+ * name wraps only between words, never its first word on a line of its
+ * own), over a thin accent rule. Quiet
  * everywhere else: the accent color marks only the wordmark rule,
  * the document title, and the section rules, never a full-width
  * colored band, since this needs to read cleanly even on a
@@ -59,9 +60,10 @@ export function DocumentHeader({
   const orgHotlinesText = hotlinesText(organisation.hotlines);
   const branchHotlinesText = hotlinesText(branch.hotlines);
   const registrationLine = registrationLineOf(organisation);
-  const nameWords = organisation.name.trim().split(/\s+/);
-  const wordmarkTop = nameWords[0] ?? organisation.name;
-  const wordmarkBottom = nameWords.slice(1).join(' ');
+  const wordmark = organisation.name.trim().replace(/\s+/g, ' ');
+  // A name of ordinary length stays on one line; the document title wraps instead (a long title such as
+  // "Job Card — Vehicle Collection Record" used to squeeze the name onto two lines).
+  const oneLine = wordmark.length <= 36;
 
   return (
     <div>
@@ -69,31 +71,24 @@ export function DocumentHeader({
         <tbody>
           <tr>
             <td style={{ verticalAlign: 'middle', padding: 0 }}>
-              {/* Flex, not table cells, so the 4px gap beside the logo
-                  matches the 4px gap between the two wordmark lines. */}
               <div style={{ display: 'flex', alignItems: 'center' }}>
                 {/* Fixed width and height (the logo's aspect ratio): some PDF engines
                     squash an image with width:auto. Height equals the wordmark's. */}
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={logoUrl} alt={organisation.name} style={{ width: `${Math.round(47 * (LOGO.width / LOGO.height))}px`, height: '47px', display: 'block', marginRight: '4px' }} />
-                <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'stretch' }}>
-                  <div style={{ fontSize: '26px', fontWeight: 800, color: '#0F172A', letterSpacing: '0.01em', whiteSpace: 'nowrap' }}>{wordmarkTop}</div>
-                  {wordmarkBottom ? (
-                    <div style={{ display: 'flex', alignItems: 'center', marginTop: '4px' }}>
-                      {/* A border, not a background: backgrounds don't print by default.
-                          flex:1 makes it end flush with the line above. */}
-                      <div style={{ flex: 1, borderBottom: `1.25px solid ${accentColor}`, marginRight: '6px' }} />
-                      <span style={{ fontSize: '13px', fontWeight: 600, color: '#334155', whiteSpace: 'nowrap' }}>{wordmarkBottom}</span>
-                    </div>
-                  ) : null}
+                <div style={{ minWidth: 0 }}>
+                  {/* One name, one colour: it wraps only between words, as a whole. */}
+                  <div data-testid="letterhead-name" style={{ fontSize: '20px', lineHeight: 1.2, fontWeight: 800, color: '#0F172A', letterSpacing: '0.01em', whiteSpace: oneLine ? 'nowrap' : 'normal' }}>{wordmark}</div>
+                  {/* A border, not a background: backgrounds don't print by default. */}
+                  <div style={{ width: '48px', borderBottom: `1.25px solid ${accentColor}`, marginTop: '5px' }} />
                 </div>
               </div>
             </td>
-            <td style={{ verticalAlign: 'top', textAlign: 'right', whiteSpace: 'nowrap' }}>
+            <td style={{ verticalAlign: 'top', textAlign: 'right', width: '38%', paddingLeft: '12px' }}>
               {/* The logo red is for lines and rules; titles print in the brand blue. */}
               <div style={{ fontSize: '15px', fontWeight: 700, color: accentColor.toUpperCase() === '#EC3237' ? '#3E4095' : accentColor }}>{documentTitle}</div>
               {divisionName ? <div style={{ fontSize: '12px', fontWeight: 600, color: '#475569', marginTop: '1px' }}>{divisionName}</div> : null}
-              <div style={{ fontSize: '13px', color: '#0F172A', marginTop: '2px' }}>{referenceNumber}</div>
+              <div style={{ fontSize: '13px', color: '#0F172A', marginTop: '2px', whiteSpace: 'nowrap' }}>{referenceNumber}</div>
               {statusLabel ? <div style={{ fontSize: '11px', color: '#475569', marginTop: '2px' }}>{statusLabel}</div> : null}
             </td>
           </tr>

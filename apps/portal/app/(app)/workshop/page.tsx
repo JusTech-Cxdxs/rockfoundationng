@@ -1,5 +1,6 @@
 import { OrgTrail } from '@/components/OrgTrail';
-import { allows, guardRoute } from '@/lib/authz/server';
+import { allows, getPrincipal, guardRoute } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { PageHeader, NavCard, type IconName } from '@/components/ui';
 import { moduleIsOn } from '@/lib/modules';
 
@@ -13,17 +14,19 @@ const allSections: { name: string; href: string; desc: string; icon: IconName }[
   { name: 'Service Tracker', href: '/workshop/service-tracker', icon: 'gauge', desc: 'Next service due for each vehicle after it leaves, and reminders sent.' },
   { name: 'Parts Requests', href: '/workshop/parts-requests', icon: 'package', desc: 'Parts requested from the Store, from approval to release.' },
 ];
-// Parts requests need the Store: no tile while it is switched off.
-const sections = allSections.filter((s) => s.href !== '/workshop/parts-requests' || moduleIsOn('inventory'));
+// Parts requests need the Store, refunds the money module: no tile while it is switched off.
+const sections = allSections.filter((s) => (s.href !== '/workshop/parts-requests' || moduleIsOn('inventory')) && (s.href !== '/workshop/refunds' || moduleIsOn('money')));
 
 /** Workshop landing page: links to each workshop area. */
 export default async function WorkshopPage() {
   await guardRoute('/workshop');
   // Customers live in the Customers (CRM) hub for anyone who can open it; link there directly.
-  const [canCrm, canBookings] = await Promise.all([allows('crm.view'), allows('workshop.appointment.view')]);
+  const [canCrm, canBookings, principal] = await Promise.all([allows('crm.view'), allows('workshop.appointment.view'), getPrincipal()]);
+  // Only the areas this person may open (a technician: their Job Cards, not the customer records).
   const cards = sections
     .filter((s) => s.href !== '/workshop/bookings' || canBookings)
-    .map((s) => (s.href === '/workshop/customers' && canCrm ? { ...s, href: '/crm' } : s));
+    .map((s) => (s.href === '/workshop/customers' && canCrm ? { ...s, href: '/crm' } : s))
+    .filter((s) => routeAllowed(principal, s.href));
   return (
     <div className="w-full p-4 sm:p-8">
       <PageHeader
@@ -32,7 +35,7 @@ export default async function WorkshopPage() {
         icon="wrench"
         eyebrow="Module"
         title="Workshop"
-        description={<>Vehicles from check-in to collection: Job Cards, services, parts, refunds and aftercare. <span className="block text-xs"><OrgTrail /></span></>}
+        description={<>{moduleIsOn('money') ? 'Vehicles from check-in to collection: Job Cards, services, parts, refunds and aftercare.' : 'Vehicles from check-in to collection: Job Cards, services and aftercare.'} <span className="block text-xs"><OrgTrail /></span></>}
       />
 
       <div className="ejo-stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">

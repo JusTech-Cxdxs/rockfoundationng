@@ -4,12 +4,13 @@ import { fmtDate, initials } from '@/lib/customer-portal/format';
 import { Card, KeyValue, PageHero, SectionTitle } from '@/components/customer/ui';
 import { AddressManager, ChangePasswordForm, ContactForm, PreferencesForm } from '@/components/customer/ProfileForms';
 import { Icon } from '@/components/customer/Icon';
+import { yourBranch } from '@/lib/customer-portal/words';
 
 export const metadata = { title: 'Profile & settings' };
 
 const MAX_EXTRA_ADDRESSES = 5;
 
-/** The customer's own details and settings. Name and email are changed by the branch. */
+/** The customer's own details and settings. Name and email are changed by the workshop (the branch, with several). */
 export default async function ProfilePage() {
   const me = await requireCustomer();
   const addresses = await prisma.customerAddress.findMany({
@@ -38,7 +39,7 @@ export default async function ProfilePage() {
             </dl>
             <p className="mt-5 flex gap-2 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-bg)] p-3 text-xs leading-relaxed text-[var(--ejo-text-muted)]">
               <span className="mt-0.5 shrink-0 text-[var(--ejo-info)]"><Icon name="info" size={14} /></span>
-              To change your name or email address, please contact your branch — we confirm these in person to keep your account safe.
+              To change your name or email address, please contact {yourBranch()} — we confirm these in person to keep your account safe.
             </p>
           </Card>
           <Card className="p-5" delay={60}>

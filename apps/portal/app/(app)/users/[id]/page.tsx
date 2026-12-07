@@ -19,7 +19,11 @@ const hintCls = 'mt-1 text-[11px] text-[var(--ejo-text-muted)]';
 
 const STATUS: Record<string, string> = {
   record_saved: 'Staff record saved. The change is on the audit trail.',
-  saved: 'Saved. The change is on the audit trail.',
+  saved: 'Saved. They have been emailed their updated access; the change is on the audit trail.',
+  saved_quiet: 'Saved. The change is on the audit trail.',
+  switched_off: 'Switched off. They can no longer be chosen for work, and anyone signed in is signed out. The change is on the audit trail.',
+  switched_on: 'Switched back on, with the roles they had. They have been emailed that they can sign in again.',
+  switched_on_quiet: 'Switched back on, with the roles they had. They can be chosen for work again.',
   login_given: 'Login given. Their welcome email is on its way, with a link to set their own password (valid 72 hours).',
   analytics_given: 'Workshop analytics given. They see Analytics in their menu from their next page.',
   analytics_removed: 'Workshop analytics removed.',
@@ -132,11 +136,18 @@ export default async function StaffMemberPage({ params, searchParams }: { params
         ) : null}
 
         {!m.isMe && m.canSwitch ? (
-          <SectionCard icon="lock" title={m.isActive ? 'Switch the account off' : 'Switch the account back on'} description={m.isActive ? 'They are signed out everywhere at once and cannot sign in. Nothing they did is changed.' : 'They can sign in again with their password, with the roles they had. They are emailed to say so.'}>
+          <SectionCard
+            icon="lock"
+            // A staff record without a login has no account to sign in to, and is never emailed.
+            title={m.hasLogin ? (m.isActive ? 'Switch the account off' : 'Switch the account back on') : (m.isActive ? 'Switch this staff record off' : 'Switch this staff record back on')}
+            description={m.hasLogin
+              ? (m.isActive ? 'They are signed out everywhere at once and cannot sign in. Nothing they did is changed.' : 'They can sign in again with their password, with the roles they had. They are emailed to say so.')
+              : (m.isActive ? 'They can no longer be chosen for work (for example as the technician on a Job Card). Nothing they did is changed.' : 'They can be chosen for work again, with the roles they had.')}
+          >
             <form action={setStaffActiveFormAction} className="flex flex-wrap items-center gap-2 px-4 pb-5 pt-3 sm:px-5">
               <input type="hidden" name="userId" value={m.id} /><input type="hidden" name="from" value={m.id} /><input type="hidden" name="active" value={m.isActive ? 'false' : 'true'} />
               <input name="reason" required={m.isActive} minLength={m.isActive ? 3 : 0} maxLength={200} aria-label={m.isActive ? 'Reason for switching off' : 'Note'} placeholder={m.isActive ? 'Reason (e.g. left the company)' : 'Note (optional)'} className={`${field} min-w-0 flex-1`} />
-              <SubmitButton label={m.isActive ? 'Switch off and sign out' : 'Switch on'} pendingLabel="…" className={`rounded-[var(--ejo-radius-md)] border px-3 py-2 text-sm font-medium ${m.isActive ? 'border-[var(--ejo-error)]/40 text-[var(--ejo-error)]' : 'border-[var(--ejo-success)]/40 text-[var(--ejo-success)]'}`} />
+              <SubmitButton label={m.isActive ? (m.hasLogin ? 'Switch off and sign out' : 'Switch off') : 'Switch on'} pendingLabel="…" className={`rounded-[var(--ejo-radius-md)] border px-3 py-2 text-sm font-medium ${m.isActive ? 'border-[var(--ejo-error)]/40 text-[var(--ejo-error)]' : 'border-[var(--ejo-success)]/40 text-[var(--ejo-success)]'}`} />
             </form>
           </SectionCard>
         ) : null}
@@ -152,7 +163,7 @@ export default async function StaffMemberPage({ params, searchParams }: { params
 
         {/* Delete to the Recycle bin: the Owner / GMD and the Administrator. */}
         {m.canDelete ? (
-          <SectionCard icon="trash" tone="error" title="Delete" description="They go to the Recycle bin and are hidden from Staff. Job cards, payments, approvals and the audit trail keep their name. Restore them from the Recycle bin if this was a mistake.">
+          <SectionCard icon="trash" tone="error" title="Delete" description={`They go to the Recycle bin and are hidden from Staff. Job cards, ${EDITION.money ? 'payments, ' : ''}approvals and the audit trail keep their name. Restore them from the Recycle bin if this was a mistake.`}>
             {m.deleteBlocked ? (
               <p className="px-4 pb-5 pt-3 text-sm text-[var(--ejo-text-muted)] sm:px-5">{m.deleteBlocked}</p>
             ) : (

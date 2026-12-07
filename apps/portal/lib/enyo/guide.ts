@@ -69,7 +69,9 @@ export const GUIDE: GuideEntry[] = [
     steps: [
       'Open the Job Card and, in "Vehicle inspection", press "Start or skip the inspection".',
       'Work through each section of the checklist, marking the condition and anything that needs doing.',
-      'Press "Complete Inspection". The findings guide the estimate. If no inspection is needed, skip it and give the reason.',
+      moduleIsOn('money')
+        ? 'Press "Complete Inspection". The findings guide the estimate. If no inspection is needed, skip it and give the reason.'
+        : 'Press "Complete Inspection". The findings are recorded on the Job Card. If no inspection is needed, skip it and give the reason.',
     ],
   },
   {
@@ -82,7 +84,8 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'job-card-accept', title: 'Accept or turn down a job (technician)', page: '/dashboard', needs: EVERYONE, does: ['workshop.job.work'], who: 'The assigned technician',
+    // The short job flow (finance off) has no accept / turn down step: the technician is simply assigned.
+    id: 'job-card-accept', module: 'money', title: 'Accept or turn down a job (technician)', page: '/dashboard', needs: EVERYONE, does: ['workshop.job.work'], who: 'The assigned technician',
     keywords: ['accept', 'turn down', 'reject assignment', 'my job', 'technician', 'respond'],
     steps: [
       'Open the Job Card from "My jobs" on your dashboard.',

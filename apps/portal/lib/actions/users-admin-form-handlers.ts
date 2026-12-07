@@ -18,16 +18,19 @@ function back(formData: FormData, error: string, status = 'saved') {
   redirect(`${staffPage(formData) ?? '/users'}?${params.toString()}`);
 }
 
+// "saved": their updated access was emailed to them; "saved_quiet": nothing was emailed (no login, or switched off).
 export async function assignRoleFormAction(formData: FormData): Promise<void> {
   let error = '';
-  try { await assignRole(String(formData.get('userId') ?? ''), String(formData.get('roleId') ?? '')); } catch (err) { error = friendlyError(err, 'Could not give the role.', 'users-admin-form-handlers'); }
-  back(formData, error);
+  let emailed = false;
+  try { emailed = (await assignRole(String(formData.get('userId') ?? ''), String(formData.get('roleId') ?? ''))).emailed; } catch (err) { error = friendlyError(err, 'Could not give the role.', 'users-admin-form-handlers'); }
+  back(formData, error, emailed ? 'saved' : 'saved_quiet');
 }
 
 export async function removeRoleFormAction(formData: FormData): Promise<void> {
   let error = '';
-  try { await removeRole(String(formData.get('userId') ?? ''), String(formData.get('roleId') ?? '')); } catch (err) { error = friendlyError(err, 'Could not remove the role.', 'users-admin-form-handlers'); }
-  back(formData, error);
+  let emailed = false;
+  try { emailed = (await removeRole(String(formData.get('userId') ?? ''), String(formData.get('roleId') ?? ''))).emailed; } catch (err) { error = friendlyError(err, 'Could not remove the role.', 'users-admin-form-handlers'); }
+  back(formData, error, emailed ? 'saved' : 'saved_quiet');
 }
 
 export async function createStaffMemberFormAction(formData: FormData): Promise<void> {
@@ -50,12 +53,15 @@ export async function createStaffMemberFormAction(formData: FormData): Promise<v
 
 export async function setStaffActiveFormAction(formData: FormData): Promise<void> {
   let error = '';
+  const on = formData.get('active') === 'true';
+  let emailed = false;
   try {
-    await setStaffActive(String(formData.get('userId') ?? ''), formData.get('active') === 'true', String(formData.get('reason') ?? ''));
+    emailed = (await setStaffActive(String(formData.get('userId') ?? ''), on, String(formData.get('reason') ?? ''))).emailed;
   } catch (err) {
     error = friendlyError(err, 'Could not change the account.', 'users-admin-form-handlers');
   }
-  back(formData, error);
+  // Switched off: nothing is emailed. Switched on: they are told only when they have a login.
+  back(formData, error, !on ? 'switched_off' : emailed ? 'switched_on' : 'switched_on_quiet');
 }
 
 export async function signOutEverywhereFormAction(formData: FormData): Promise<void> {

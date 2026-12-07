@@ -11,6 +11,7 @@ import { MonthlyBars } from '@/components/customer/Charts';
 import { CountUp } from '@/components/customer/CountUp';
 import { Icon, type IconName } from '@/components/customer/Icon';
 import type { Tone } from '@/lib/customer-portal/status';
+import { yourBranch } from '@/lib/customer-portal/words';
 
 export const metadata = { title: 'Overview' };
 
@@ -65,7 +66,7 @@ export default async function CustomerOverviewPage() {
         key: `${i.id}-ready`, rank: 2, icon: 'parking', tone: gentle ? 'attention' : 'success', href: i.href, cta: 'Collection details',
         title: days === 0 ? `${i.vehicle.label} is ready for collection` : `${i.vehicle.label} has been ready for ${days} day${days === 1 ? '' : 's'}`,
         text: gentle
-          ? `${ref}. Please collect it${i.collectBy ? ` by ${fmtDate(i.collectBy)}` : ' soon'} — after that, storage charges may apply.${finance && outstanding(i) > 0 ? ` Balance to settle: ${naira(outstanding(i))}.` : ''}`
+          ? `${ref}. Please collect it${i.collectBy ? ` by ${fmtDate(i.collectBy)}` : ' soon'}${finance ? ' — after that, storage charges may apply' : ''}.${finance && outstanding(i) > 0 ? ` Balance to settle: ${naira(outstanding(i))}.` : ''}`
           : `${ref}. Come and pick it up whenever suits you${i.collectBy ? ` — before ${fmtDate(i.collectBy)}` : ''}.${finance && outstanding(i) > 0 ? ` Balance to settle: ${naira(outstanding(i))}.` : ''}`,
       });
     }
@@ -90,7 +91,7 @@ export default async function CustomerOverviewPage() {
         attention.push({
           key: `${v.id}-next`, rank: 6, icon: 'calendar', tone: days < 0 ? 'attention' : 'info', href: `/customer-portal/dashboard/vehicles/${v.id}`, cta: 'Vehicle details',
           title: days < 0 ? `${v.label} is due a service` : `Next service for ${v.label} in ${days} day${days === 1 ? '' : 's'}`,
-          text: `Due ${fmtDate(next.date)}${next.odometer ? ` or at ${next.odometer.toLocaleString('en-NG')} km, whichever comes first` : ''}. Call your branch to book.`,
+          text: `Due ${fmtDate(next.date)}${next.odometer ? ` or at ${next.odometer.toLocaleString('en-NG')} km, whichever comes first` : ''}. Call ${yourBranch()} to book.`,
         });
       }
     }
@@ -248,7 +249,7 @@ export default async function CustomerOverviewPage() {
             ))}
           </Card>
         ) : (
-          <EmptyState icon="bell" title="No updates yet" text={finance ? 'Estimates, payments and progress on your vehicle will appear here.' : 'Progress on your vehicle and notices from your branch will appear here.'} />
+          <EmptyState icon="bell" title="No updates yet" text={finance ? 'Estimates, payments and progress on your vehicle will appear here.' : `Progress on your vehicle and notices from ${yourBranch()} will appear here.`} />
         )}
       </section>
     </div>

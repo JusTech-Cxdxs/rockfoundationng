@@ -26,8 +26,13 @@ export type StaffAccessEmailOptions = {
 export const STAFF_RULES = [
   'Your account is personal. Never share your password or let anyone else work under your name. Nobody from IT or administration will ever ask for it.',
   'Everything you do in the platform is recorded in the audit trail with your name and the time.',
-  'You can see and do only what your roles allow, mostly for your own branch. If you need more access, ask your administrator; never use a colleague\'s account.',
-  'Use the proper steps: approvals, cancellations, refunds and stock movements each have their own step, so the history stays complete.',
+  EDITION.multiBranch
+    ? 'You can see and do only what your roles allow, mostly for your own branch. If you need more access, ask your administrator; never use a colleague\'s account.'
+    : 'You can see and do only what your roles allow in the workshop. If you need more access, ask your administrator; never use a colleague\'s account.',
+  // Refunds are money and stock movements the parts store: named only while they are part of this edition.
+  EDITION.money || EDITION.inventory
+    ? 'Use the proper steps: approvals, cancellations, refunds and stock movements each have their own step, so the history stays complete.'
+    : 'Use the proper steps: approvals, cancellations and closing a job each have their own step, so the history stays complete.',
   'Sign out when you leave a shared computer.',
   'Forgot your password? Use "Forgot password" on the sign-in page to get a new link.',
   'If your account is switched off, you are signed out everywhere at once. Any change to your roles or permissions is emailed to you.',

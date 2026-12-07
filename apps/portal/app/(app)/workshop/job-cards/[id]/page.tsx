@@ -1,5 +1,9 @@
 import { prisma } from '@ejo/database';
-import { jobCardVisible, guardAnyPage, can, allows, guardRoute } from '@/lib/authz/server';
+import { jobCardVisible, guardAnyPage, can, allows, guardRoute, getPrincipal } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
+import { currentStep, flowBadgeLabel, flowSteps } from '@/lib/job-flow';
+import { partNeededLine, peopleSetLine } from '@/lib/workshop/history';
+import { hidesCustomerContact } from '@/lib/workshop/customer-contact';
 import { PAYMENT_METHOD_LABEL } from '@/lib/money/rules';
 import { JobCardPhotos } from '@/components/JobCardPhotos';
 import { listJobCardPhotos } from '@/lib/actions/job-card-photos';
@@ -132,6 +136,10 @@ const AUDIT_ACTION_LABEL: Record<string, string> = {
   'close.declined': 'Close declined',
   'job_card.rework_requested': 'Sent back for rework',
   'job_card.technician_assigned': 'Technician assigned',
+  'job_card.people_set': 'Supervisor and technician written on the Job Card',
+  'job_card.part_needed_added': 'Part needed added',
+  'job_card.part_needed_removed': 'Part needed removed',
+  'vehicle_inspection.completed': 'Vehicle inspection completed',
   'refund.recorded': 'Refund recorded',
   'refund.completed': 'Refund completed — all money returned',
   'approval.reminder_sent': 'Approval reminder sent',
@@ -238,6 +246,13 @@ function formatAuditDetailBase(entry: { action: string; metadata: unknown }): st
     }
     case 'job_card.rework_requested':
       return typeof meta.reason === 'string' ? `Reason: ${meta.reason}` : null;
+    // Who was written on the job, and for whom a part was listed.
+    case 'job_card.people_set':
+      return peopleSetLine(meta);
+    case 'job_card.part_needed_added':
+      return partNeededLine(meta);
+    case 'job_card.part_needed_removed':
+      return typeof meta.part === 'string' ? meta.part : null;
     case 'job_card.rejected':
     case 'job_card.supervisor_reassigned':
     case 'assignment.rejected':
@@ -445,7 +460,8 @@ export default async function JobCardDetailPage({
   const isEligibleManager = isMasterAdmin || eligibleManagers.supervisors.some((m: { id: string }) => m.id === viewerId);
   const isEligibleFinance = isMasterAdmin || eligibleFinance.supervisors.some((m: { id: string }) => m.id === viewerId);
   const canRequestCancellation = isCreator || isApprover;
-  const canRequestClose = isCreator || isApprover || mayCover;
+  // Operations-only edition: Front Desk and the Owner close the job themselves (the job flow), so they are never asked to request it.
+  const canRequestClose = FINANCE_ON ? (isCreator || isApprover || mayCover) : (isCreator || isApprover) && !mayCover && !isMasterAdmin;
   const pendingCancellationRequest = cancellationRequests.find((r: (typeof cancellationRequests)[number]) => r.status === 'PENDING');
   const approvedCancellation = cancellationRequests.find((r: (typeof cancellationRequests)[number]) => r.status === 'APPROVED') ?? null;
   const refundedTotal = refunds.reduce((sum: number, r: (typeof refunds)[number]) => sum + Number(r.amount), 0);
@@ -577,20 +593,69 @@ export default async function JobCardDetailPage({
   const opsFlow = !FINANCE_ON;
   const flowPeople = opsFlow && mayCover && !isCancelled ? await listJobPeopleCandidates() : [];
   const loginOf = (id: string | null | undefined) => Boolean(id && flowPeople.find((c) => c.id === id)?.hasLogin);
-  const stepOwner = jobCard.assignedTechnician ?? jobCard.supervisor ?? null;
+  // A reason is asked only where the server asks one (needsOnBehalf) and the step's person has a login,
+  // labelled for whom: the technician's day-to-day steps, their "work done" (which Ready passes through), the supervisor's sign-off.
+  const tech = jobCard.assignedTechnician ?? null;
+  const sup = jobCard.supervisor ?? null;
+  const stepOwner = tech ?? sup;
+  const asksReason = (from: string, to: string) => needsOnBehalf(from as typeof jobCard.status, to as typeof jobCard.status, statusCtx);
+  const whose = (role: string, person: { fullName: string }) => `the ${role} (${person.fullName})`;
   const flowBehalf = {
-    work: mayCover && stepOwner && stepOwner.id !== viewerId && loginOf(stepOwner.id) ? stepOwner.fullName : null,
-    signOff: mayCover && jobCard.supervisor && jobCard.supervisor.id !== viewerId && loginOf(jobCard.supervisor.id) ? jobCard.supervisor.fullName : null,
+    work: stepOwner && stepOwner.id !== viewerId && loginOf(stepOwner.id) && asksReason('IN_PROGRESS', 'AWAITING_PARTS') ? whose(tech ? 'Technician' : 'Workshop Supervisor', stepOwner) : null,
+    technician: tech && tech.id !== viewerId && loginOf(tech.id) && asksReason('IN_PROGRESS', 'QUALITY_CHECK') ? whose('Technician', tech) : null,
+    signOff: sup && sup.id !== viewerId && loginOf(sup.id) && asksReason('QUALITY_CHECK', 'COMPLETED') ? whose('Workshop Supervisor', sup) : null,
   };
+  // The supervisor and technician lists: workshop staff only, and whoever is on the job now stays selectable.
+  const peopleChoices = {
+    supervisors: flowPeople.filter((c) => c.asSupervisor || c.id === sup?.id),
+    technicians: flowPeople.filter((c) => c.asTechnician || c.id === tech?.id),
+  };
+  // Links only to pages this person may open (lib/authz/routes.ts); otherwise plain text.
+  const principal = await getPrincipal();
+  const mayOpen = (path: string) => routeAllowed(principal, path);
+  const vehicleHref = `/workshop/vehicles/${jobCard.vehicle.id}/edit`;
+  const inspectionHref = `/workshop/job-cards/${jobCard.id}/inspection`;
+  // Technicians work on the vehicle, not with the customer: no phone, address or customer messages
+  // (unless they also hold a role that deals with customers). Accounts keeps them.
+  const hideCustomerContact = await hidesCustomerContact();
+  // Collected or cancelled: nothing more to start on the vehicle (inspection, photos).
+  const jobFinished = isCheckedOut || isCancelled;
+  // Once the work is done (ready for collection, closed or gone) an inspection is no longer offered.
+  const inspectionTooLate = jobFinished || jobCard.status === 'READY_FOR_COLLECTION' || jobCard.status === 'CLOSED';
+  // The flow offers the inspection while it is the current step; the inspection card then only reports.
+  const flowJob = { status: jobCard.status, inspection: inspection ? { status: inspection.status } : null, quickbooksInvoiceNo: jobCard.quickbooksInvoiceNo ?? null, completedAt: jobCard.completedAt ?? null };
+  // The job moved past the inspection without one: the stepper shows it as skipped, and so does the panel.
+  const inspectionPassedBy = opsFlow && !inspection && flowSteps(flowJob).some((s) => s.key === 'inspection' && s.state === 'skipped');
+  const flowOffersInspection = opsFlow && currentStep(flowJob) === 'inspection' && (mayCover || (Boolean(viewerId) && (sup?.id === viewerId || tech?.id === viewerId)));
+  // Operations-only edition: the Job Card prints at any stage (the Owner's decision); with Money on, once collected.
+  const printHref = `/print/job-cards/${jobCard.id}`;
+  const mayPrint = (FINANCE_ON ? isCheckedOut : true) && mayOpen(printHref);
+  // The gate pass, once the vehicle has left through the gate (Security confirmed it).
+  const gateExit = isCheckedOut ? await prisma.vehicleGateExit.findUnique({ where: { jobCardId: jobCard.id }, select: { id: true } }) : null;
+  const gatePassHref = gateExit && mayOpen(`/print/vehicle-exit/${jobCard.id}`) ? `/print/vehicle-exit/${jobCard.id}` : null;
 
   const behalfFor = (to: string): string | null =>
     needsOnBehalf(jobCard.status, to as typeof jobCard.status, statusCtx) ? statusStepRole(jobCard.status, to, Boolean(jobCard.assignedTechnician)) : null;
 
   return (
     <div className="p-8">
-      <LoadingLink href="/workshop/job-cards" className="text-sm text-[var(--ejo-text-muted)] hover:text-[var(--ejo-text)]">
-        ← All Job Cards
-      </LoadingLink>
+      {mayOpen('/workshop/job-cards') ? (
+        <LoadingLink href="/workshop/job-cards" className="text-sm text-[var(--ejo-text-muted)] hover:text-[var(--ejo-text)]">
+          ← All Job Cards
+        </LoadingLink>
+      ) : null}
+
+      {/* A request waiting on someone else: said at the top, where the person who asked is looking. */}
+      {pendingCancellationRequest && !isCancelled ? (
+        <div className="mt-4" data-testid="cancellation-pending">
+          <FormFeedbackBanner kind="success" message={`Cancellation requested by ${pendingCancellationRequest.requestedBy.fullName}: waiting for the Owner's decision.`} />
+        </div>
+      ) : null}
+      {pendingCloseRequest && jobCard.status === 'READY_FOR_COLLECTION' ? (
+        <div className="mt-4" data-testid="close-pending">
+          <FormFeedbackBanner kind="success" message={FINANCE_ON ? `Close requested by ${pendingCloseRequest.requestedBy.fullName}: waiting for the Owner's approval.` : `Close requested by ${pendingCloseRequest.requestedBy.fullName}: Front Desk or the Owner closes it when the vehicle is collected.`} />
+        </div>
+      ) : null}
 
       {error ? (
         <div className="mt-4">
@@ -661,7 +726,10 @@ export default async function JobCardDetailPage({
         <div className="ejo-orb pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-[var(--ejo-primary)]/15 blur-3xl" aria-hidden="true" />
         <PageTitle icon="clipboard" className="relative mr-1">{jobCard.jobNumber}</PageTitle>
         <JobTypeBadge jobType={jobCard.jobType} className="relative text-xs" />
-        <StatusChip status={jobCard.status} label={STATUS_LABEL[jobCard.status]} />
+        {/* Operations-only edition: the badge names the step of the flow below, so the two never disagree. */}
+        <span data-testid="job-status" data-status={jobCard.status} className="relative inline-flex">
+          <StatusChip status={jobCard.status} label={opsFlow ? (approvedCancellation && isCheckedOut ? 'Cancelled — handed back' : flowBadgeLabel(flowJob)) : STATUS_LABEL[jobCard.status]} />
+        </span>
         {opsFlow ? null : (
         <StatusChip tone={jobCard.approvalStatus === 'APPROVED' ? 'success' : jobCard.approvalStatus === 'REJECTED' ? 'error' : 'warning'} className="max-w-full whitespace-normal">
           {jobCard.approvalStatus === 'APPROVED'
@@ -695,7 +763,9 @@ export default async function JobCardDetailPage({
           isSupervisor={Boolean(viewerId && jobCard.supervisor?.id === viewerId)}
           isTechnician={Boolean(viewerId && jobCard.assignedTechnician?.id === viewerId)}
           behalf={flowBehalf}
-          people={mayCover && !isCancelled ? { supervisorId: jobCard.supervisor?.id ?? null, technicianId: jobCard.assignedTechnician?.id ?? null, candidates: flowPeople } : null}
+          people={mayCover && !isCancelled ? { supervisorId: jobCard.supervisor?.id ?? null, technicianId: jobCard.assignedTechnician?.id ?? null, ...peopleChoices } : null}
+          partsHref={mayViewParts ? '#parts-needed' : null}
+          invoiceNotes={mayQuickbooks}
           status={status}
         />
       ) : null}
@@ -775,12 +845,13 @@ export default async function JobCardDetailPage({
                   )}
                 </dd>
               </div>
-              {jobCard.customer.address ? (
+              {jobCard.customer.address && !hideCustomerContact ? (
                 <div>
                   <dt className="text-[var(--ejo-text-muted)]">Address</dt>
                   <dd className="mt-0.5 font-medium text-[var(--ejo-text)]">{jobCard.customer.address}</dd>
                 </div>
               ) : null}
+              {hideCustomerContact ? null : (
               <div>
                 <dt className="text-[var(--ejo-text-muted)]">Contact</dt>
                 <dd className="mt-0.5 font-medium text-[var(--ejo-text)]">
@@ -797,12 +868,15 @@ export default async function JobCardDetailPage({
                   ) : null}
                 </dd>
               </div>
+              )}
               <div>
                 <dt className="text-[var(--ejo-text-muted)]">Vehicle</dt>
                 <dd className="mt-0.5 font-medium text-[var(--ejo-text)]">
-                  <LoadingLink href={`/workshop/vehicles/${jobCard.vehicle.id}/edit`} className="hover:underline">
-                    {[jobCard.vehicle.year, jobCard.vehicle.make, jobCard.vehicle.model, jobCard.vehicle.engineType].filter(Boolean).join(' ') || '—'}
-                  </LoadingLink>
+                  {mayOpen(vehicleHref) ? (
+                    <LoadingLink href={vehicleHref} className="hover:underline">
+                      {[jobCard.vehicle.year, jobCard.vehicle.make, jobCard.vehicle.model, jobCard.vehicle.engineType].filter(Boolean).join(' ') || '—'}
+                    </LoadingLink>
+                  ) : ([jobCard.vehicle.year, jobCard.vehicle.make, jobCard.vehicle.model, jobCard.vehicle.engineType].filter(Boolean).join(' ') || '—')}
                 </dd>
               </div>
               <div>
@@ -872,7 +946,8 @@ export default async function JobCardDetailPage({
                 <dd className="mt-0.5 font-medium text-[var(--ejo-text)]">
                   {jobCard.supervisor?.fullName ?? 'Unassigned'}
                   {jobCard.supervisor?.employeeId ? <span className="ml-1.5 font-mono text-xs font-normal text-[var(--ejo-text-muted)]" data-testid="supervisor-employee-id">{jobCard.supervisor.employeeId}</span> : null}
-                  {jobCard.supervisor ? (
+                  {/* Operations-only edition: no approval or acceptance step (the desk writes the names, as on the paper job card). */}
+                  {jobCard.supervisor && !opsFlow ? (
                     <span
                       className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                         jobCard.approvalStatus === 'APPROVED'
@@ -890,7 +965,7 @@ export default async function JobCardDetailPage({
                 <dd className="mt-0.5 font-medium text-[var(--ejo-text)]">
                   {jobCard.assignedTechnician?.fullName ?? 'Unassigned'}
                   {jobCard.assignedTechnician?.employeeId ? <span className="ml-1.5 font-mono text-xs font-normal text-[var(--ejo-text-muted)]" data-testid="technician-employee-id">{jobCard.assignedTechnician.employeeId}</span> : null}
-                  {jobCard.technicianAcceptanceStatus ? (
+                  {jobCard.technicianAcceptanceStatus && !opsFlow ? (
                     <span
                       className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-medium ${
                         jobCard.technicianAcceptanceStatus === 'ACCEPTED'
@@ -946,7 +1021,7 @@ export default async function JobCardDetailPage({
             ) : null}
           </div>
 
-          <JobCardPhotos jobCardId={jobCard.id} photos={photoData.photos} canAdd={photoData.canAdd} myUserId={viewerId} />
+          <JobCardPhotos jobCardId={jobCard.id} photos={photoData.photos} canAdd={photoData.canAdd && !jobFinished} myUserId={viewerId} />
 
           {FINANCE_ON && outsideCosts ? <OutsideCostsCard jobCardId={jobCard.id} rows={outsideCosts} /> : null}
 
@@ -955,7 +1030,7 @@ export default async function JobCardDetailPage({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Vehicle inspection</h2>
               <StatusChip tone={!inspection ? 'neutral' : inspection.status === 'COMPLETED' ? 'success' : inspection.status === 'SKIPPED' ? 'neutral' : 'info'}>
-                {!inspection ? 'Not started' : inspection.status === 'COMPLETED' ? 'Completed' : inspection.status === 'SKIPPED' ? 'Skipped' : 'In progress'}
+                {!inspection ? (inspectionPassedBy ? 'Skipped' : 'Not started') : inspection.status === 'COMPLETED' ? 'Completed' : inspection.status === 'SKIPPED' ? 'Skipped' : 'In progress'}
               </StatusChip>
             </div>
             {inspection && inspection.status !== 'SKIPPED' ? (() => {
@@ -968,13 +1043,18 @@ export default async function JobCardDetailPage({
               );
             })() : inspection?.status === 'SKIPPED' ? (
               <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">Skipped{inspection.skipReason ? `: ${inspection.skipReason}` : '.'}</p>
+            ) : inspectionTooLate || inspectionPassedBy ? (
+              <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">No inspection was recorded{inspectionPassedBy && !inspectionTooLate ? ': the job moved on without one. It can still be done now.' : '.'}</p>
             ) : (
-              <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">Check the vehicle at check-in and record what you find, or skip it with a reason.</p>
+              <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">{flowOffersInspection ? 'Do it or skip it from the job flow at the top.' : 'Check the vehicle at check-in and record what you find, or skip it with a reason.'}</p>
             )}
             <div className="mt-3 flex flex-wrap gap-3 text-sm">
-              <LoadingLink href={`/workshop/job-cards/${jobCard.id}/inspection`} className="inline-flex min-h-10 items-center rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 font-medium text-white hover:opacity-90">
+              {/* One way in: the job flow's button while the inspection is the current step; here otherwise. */}
+              {!flowOffersInspection && mayOpen(inspectionHref) && (inspection || !inspectionTooLate) ? (
+              <LoadingLink href={inspectionHref} className="inline-flex min-h-10 items-center rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 font-medium text-white hover:opacity-90">
                 {!inspection ? 'Start or skip the inspection' : 'Open the inspection'}
               </LoadingLink>
+              ) : null}
               {inspection && inspection.status !== 'SKIPPED' ? (
                 <a href={`/print/vehicle-inspections/${jobCard.id}`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-4 py-2 font-medium text-[var(--ejo-text)] hover:bg-[var(--ejo-bg)]">
                   Print the report
@@ -1013,7 +1093,7 @@ export default async function JobCardDetailPage({
           ) : null}
 
           {mayViewParts ? (
-            <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6" data-testid="parts-needed-panel">
+            <div id="parts-needed" className="scroll-mt-20 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6" data-testid="parts-needed-panel">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Parts needed</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
                 {mayEditParts ? 'List what this job needs. No prices: Accounts writes the estimate in QuickBooks from this list.' : 'Listed by the technician or the advisor. Prices and stock are kept in QuickBooks.'}
@@ -1723,8 +1803,10 @@ export default async function JobCardDetailPage({
                     <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">Requested by {r.requestedBy.fullName}</p>
                     {r.decidedBy ? (
                       <p className="text-xs text-[var(--ejo-text-muted)]">
-                        {r.status === 'APPROVED' ? 'Approved' : 'Declined'} by {r.decidedBy.fullName}
-                        {r.decisionNotes ? ` — ${r.decisionNotes}` : ''}
+                        {/* A request left open when the Job Card was closed or cancelled was set aside by the system, not declined by that person. */}
+                        {r.status === 'DECLINED' && r.decisionNotes?.startsWith('Superseded') ? `Closed automatically when the Job Card was ${/cancelled/.test(r.decisionNotes) ? 'cancelled' : 'closed'} by ${r.decidedBy.fullName}` : `${r.status === 'APPROVED' ? 'Approved' : 'Declined'} by ${r.decidedBy.fullName}`}
+                        {/* Old notes that speak of refunds or deposits stay in the database and show only with Money on. */}
+                        {r.decisionNotes && !r.decisionNotes.startsWith('Superseded') && (FINANCE_ON || !/refund|deposit|paid|payment|₦/i.test(r.decisionNotes)) ? ` — ${r.decisionNotes}` : ''}
                       </p>
                     ) : null}
                   </div>
@@ -2158,10 +2240,14 @@ export default async function JobCardDetailPage({
                   name="reason"
                   required
                   rows={2}
-                  placeholder="Reason — e.g. customer called to cancel, could not afford repair"
+                  placeholder="Reason — e.g. customer called to cancel, changed their mind"
                   className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-2 text-xs text-[var(--ejo-text)]"
                 />
                 <RefineTextButton targetId="jc-cancel-reason" />
+                <label className="flex items-start gap-2 text-xs text-[var(--ejo-text)]">
+                  <input type="checkbox" name="confirmRequest" required className="mt-0.5 h-4 w-4" />
+                  Yes, send this cancellation request to the Owner. It cannot be withdrawn.
+                </label>
                 <SubmitButton
                   label="Request cancellation"
                   pendingLabel="Requesting…"
@@ -2265,14 +2351,19 @@ export default async function JobCardDetailPage({
 
           {jobCard.status === 'CHECKED_OUT' ? <JobCardRatingCard jobCardId={jobCard.id} /> : null}
 
-          {jobCard.status === 'CHECKED_OUT' ? (
-            <div className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5 print:hidden">
-              <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Vehicle Collection Receipt</h2>
+          {mayPrint ? (
+            <div className="h-fit rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5 print:hidden" data-testid="job-card-print">
+              <h2 className="text-sm font-semibold text-[var(--ejo-text)]">{isCheckedOut ? 'Vehicle Collection Receipt' : 'Print the Job Card'}</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
-                The vehicle has been checked out. The final record is ready to print.
+                {isCheckedOut ? 'The vehicle has been checked out. The final record is ready to print.' : 'The Job Card as it stands now. Who released and collected the vehicle is filled in once it is collected.'}
               </p>
-              <div className="mt-3">
-                <PrintMenu orgHref={`/print/job-cards/${jobCard.id}`} clientHref={`/print/job-cards/${jobCard.id}?variant=client`} clientLabel="Customer Copy" />
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                <PrintMenu orgHref={printHref} clientHref={`${printHref}?variant=client`} clientLabel="Customer Copy" />
+                {gatePassHref ? (
+                  <a href={gatePassHref} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-[var(--ejo-primary)] hover:underline" data-testid="gate-pass-link">
+                    Gate pass
+                  </a>
+                ) : null}
               </div>
             </div>
           ) : null}

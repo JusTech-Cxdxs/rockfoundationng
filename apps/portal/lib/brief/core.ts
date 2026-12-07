@@ -11,8 +11,10 @@ export const BRIEF_SCOPE_LABEL: Record<BriefScope, string> = {
   now: 'Everything waiting now', today: 'Today', since_last: 'Since my last brief', week: 'This week', custom: 'Choose dates',
 };
 
-export type BriefItem = { title: string; detail?: string; href: string; when?: string; overdue?: boolean };
-export type BriefSection = { key: string; title: string; count: number; overdue?: number; items: BriefItem[]; href: string; /** "60+" when the list was capped. */ countLabel?: string };
+/** `href` is left out when the person may not open that page (lib/authz/routes.ts): the item is then shown as text only. */
+export type BriefItem = { title: string; detail?: string; href?: string; when?: string; overdue?: boolean };
+/** `href` opens the list with exactly `count` items; left out when there is no such list this person may open. */
+export type BriefSection = { key: string; title: string; count: number; overdue?: number; items: BriefItem[]; href?: string; /** "60+" when the list was capped. */ countLabel?: string };
 export type BriefData = {
   name: string;
   greeting: string;
@@ -76,8 +78,8 @@ export function plainBrief(d: BriefData): string {
   const lines = [`${d.greeting}, ${d.name}. Here is what is waiting ${d.periodLabel === 'right now' ? 'for you' : d.periodLabel}:`, ''];
   for (const s of busy) {
     lines.push(`**${s.title}** — ${countText(s)}${s.overdue ? ` (${s.overdue} overdue)` : ''}`);
-    for (const i of s.items.slice(0, 4)) lines.push(`- [${mdText(i.title)}](${i.href})${i.detail ? ` — ${mdText(i.detail)}` : ''}${i.overdue ? ' (overdue)' : ''}`);
-    if (s.count > 4) lines.push(`- [See all ${countText(s)}](${s.href})`);
+    for (const i of s.items.slice(0, 4)) lines.push(`- ${i.href ? `[${mdText(i.title)}](${i.href})` : mdText(i.title)}${i.detail ? ` — ${mdText(i.detail)}` : ''}${i.overdue ? ' (overdue)' : ''}`);
+    if (s.count > 4 && s.href) lines.push(`- [See all ${countText(s)}](${s.href})`);
     lines.push('');
   }
   return lines.join('\n').trim();
@@ -86,8 +88,8 @@ export function plainBrief(d: BriefData): string {
 /** What the model gets: the facts only, with the links it may use. */
 export function briefMessages(d: BriefData, assistant: string, wrap: (label: string, text: string) => string): { role: 'system' | 'user'; content: string }[] {
   const facts = d.sections.filter((s) => s.count > 0).map((s) => [
-    `${s.title}: ${countText(s)}${s.overdue ? `, ${s.overdue} overdue` : ''} (all: ${s.href})`,
-    ...s.items.slice(0, 6).map((i) => `  - ${i.title}${i.detail ? ` — ${i.detail}` : ''}${i.when ? ` (${i.when})` : ''}${i.overdue ? ' [overdue]' : ''} → ${i.href}`),
+    `${s.title}: ${countText(s)}${s.overdue ? `, ${s.overdue} overdue` : ''}${s.href ? ` (all: ${s.href})` : ''}`,
+    ...s.items.slice(0, 6).map((i) => `  - ${i.title}${i.detail ? ` — ${i.detail}` : ''}${i.when ? ` (${i.when})` : ''}${i.overdue ? ' [overdue]' : ''}${i.href ? ` → ${i.href}` : ''}`),
   ].join('\n')).join('\n');
   return [
     {
@@ -109,13 +111,20 @@ export function onlyKnownLinks(text: string, allowed: Set<string>): string {
 }
 
 export function allowedLinks(d: BriefData): Set<string> {
-  return new Set(d.sections.flatMap((s) => [s.href, ...s.items.map((i) => i.href)]).filter((h) => h.startsWith('/') && !h.startsWith('//')));
+  return new Set(d.sections.flatMap((s) => [s.href, ...s.items.map((i) => i.href)]).filter((h): h is string => typeof h === 'string' && h.startsWith('/') && !h.startsWith('//')));
 }
 
 export const briefCount = (d: BriefData) => d.sections.reduce((n, s) => n + s.count, 0);
 
 /** What needs the person, in order: things they must decide or answer first, notifications last. */
-const ORDER = ['decisions', 'support', 'reminders', 'appointments', 'steps', 'mail', 'jobs', 'waiting', 'broadcasts', 'activity'];
+const ORDER = ['decisions', 'support', 'reminders', 'appointments', 'steps', 'mail', 'jobs', 'supervising', 'waiting', 'broadcasts', 'activity'];
+
+/** "1 appointment today", "2 appointments today", "1 job assigned to you": a count with its section's words, in the right number. */
+export function countWithTitle(s: BriefSection): string {
+  const t = s.title.toLowerCase();
+  const words = s.count === 1 && !s.countLabel ? t.replace(/\b(appointments|reminders|decisions|requests|steps|jobs|announcements|notifications)\b/, (w) => w.slice(0, -1)) : t;
+  return `${countText(s)} ${words}`;
+}
 export function orderedSections(d: BriefData): BriefSection[] {
   const rank = (k: string) => { const i = ORDER.indexOf(k); return i < 0 ? ORDER.length : i; };
   return d.sections.filter((s) => s.count > 0).sort((a, b) => (b.overdue ? 1 : 0) - (a.overdue ? 1 : 0) || rank(a.key) - rank(b.key));
@@ -123,7 +132,7 @@ export function orderedSections(d: BriefData): BriefSection[] {
 
 /** "2 decisions (1 overdue) · 3 support requests · 5 reminders due": the line on the closed card. */
 export function briefHeadline(d: BriefData): string {
-  const parts = orderedSections(d).filter((s) => s.key !== 'activity').slice(0, 4).map((s) => `${countText(s)} ${s.title.toLowerCase()}${s.overdue ? ` (${s.overdue} overdue)` : ''}`);
+  const parts = orderedSections(d).filter((s) => s.key !== 'activity').slice(0, 4).map((s) => `${countWithTitle(s)}${s.overdue ? ` (${s.overdue} overdue)` : ''}`);
   if (!parts.length) return d.sections.some((s) => s.key === 'activity' && s.count) ? 'Nothing needs you — only new notifications.' : 'Nothing is waiting for you.';
   return parts.join(' · ');
 }

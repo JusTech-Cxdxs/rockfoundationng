@@ -91,7 +91,8 @@ test('the person whose step it now is gets an email, end to end', () => {
   assert.match(body(sup, 'moveSupportTicket'), /nextAssignee\(t\.organisationId, target\.id\)/);
   assert.match(body(sup, 'moveSupportTicket'), /nobody_free_alerted/);
   assert.match(sup, /where: 'support\.reassigned'/);
-  assert.match(read('lib/actions/users-admin.ts'), /if \(active\) after\(\(\) => tellReactivated\(user\.id\)\)/);
+  // Switched back on: told only when they have a login (a staff record without one is never emailed).
+  assert.match(read('lib/actions/users-admin.ts'), /const emailed = active && hasLogin\(user\.email\);\s*if \(emailed\) after\(\(\) => tellReactivated\(user\.id\)\)/);
   assert.match(read('lib/auth.ts'), /onPasswordReset: async/);
   assert.match(read('lib/auth.ts'), /ctx\.path === '\/change-password'[\s\S]*sendPasswordChangedNotice/);
   // One helper: never the person who acted, active colleagues of the same organisation only, never throws.

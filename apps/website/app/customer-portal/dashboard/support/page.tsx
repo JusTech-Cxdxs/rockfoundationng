@@ -7,22 +7,23 @@ import { Badge, Card, EmptyState, KeepCodes, PageHero, SectionTitle } from '@/co
 import { Icon } from '@/components/customer/Icon';
 import { SupportReplyForm } from '@/components/customer/SupportReplyForm';
 import { NewSupportRequestForm } from '@/components/customer/NewSupportRequestForm';
+import { yourBranch, multiBranchInEdition } from '@/lib/customer-portal/words';
 import { APPROVAL_DEADLINE_WORKING_DAYS, READY_FOR_COLLECTION_GRACE_WORKING_DAYS } from '@/lib/customer-portal/format';
 
 export const metadata = { title: 'Help & support' };
 
 /** `money`: only while finance is on (the operations-only edition leaves estimates and payments to the workshop). */
 const ALL_FAQS: { q: string; a: string; money?: boolean; operations?: boolean }[] = [
-  { money: true, q: 'How do I approve my estimate?', a: `When your estimate is ready we’ll email you and it appears under My services. Open it and press “Approve the estimate”, use the secure link in our email, or call your branch. If a deposit is shown on your estimate, the work starts once it is paid too. Please approve within ${APPROVAL_DEADLINE_WORKING_DAYS} working days so we can keep your slot.` },
+  { money: true, q: 'How do I approve my estimate?', a: `When your estimate is ready we’ll email you and it appears under My services. Open it and press “Approve the estimate”, use the secure link in our email, or call ${yourBranch()}. If a deposit is shown on your estimate, the work starts once it is paid too. Please approve within ${APPROVAL_DEADLINE_WORKING_DAYS} working days so we can keep your slot.` },
   { money: true, q: 'How do I pay?', a: 'By bank transfer to the account shown on your estimate (use your Job Card number as the reference), or in person at our office. Payments show here as soon as our cashier records them.' },
   { q: 'What does “Waiting for parts” mean?', a: 'We’re waiting for a part to arrive. Nothing is needed from you — work carries on the moment it’s here, and you’ll see the status change.' },
   { money: true, q: 'When should I collect my vehicle?', a: `As soon as it’s ready. Please collect within ${READY_FOR_COLLECTION_GRACE_WORKING_DAYS} working days of the ready-for-collection notice — after that, storage charges may apply. Any balance must be settled before collection.` },
-  { operations: true, q: 'Where are my estimate and invoice?', a: 'Your workshop sends the estimate and the invoice to you directly; they are not shown in this portal. For any question about them, please call your branch and quote your Job Card number.' },
-  { operations: true, q: 'When should I collect my vehicle?', a: `As soon as it’s ready. Please collect within ${READY_FOR_COLLECTION_GRACE_WORKING_DAYS} working days of the ready-for-collection notice — after that, storage charges may apply.` },
-  { q: 'Someone else is collecting my vehicle — is that OK?', a: 'Yes. Let your branch know their name in advance; they’ll need to show ID at the gate.' },
-  { q: 'I didn’t get an email from you.', a: 'Check your spam or junk folder, and make sure “Email me updates too” is on in Profile & settings. Everything we send also appears here under Notifications.' },
-  { q: 'How do I change my name or email?', a: 'Please contact your branch — we confirm these in person to keep your account safe. You can change your phone numbers and addresses yourself in Profile & settings.' },
+  { operations: true, q: 'When should I collect my vehicle?', a: `As soon as it’s ready. Please collect within ${READY_FOR_COLLECTION_GRACE_WORKING_DAYS} working days of the ready-for-collection notice. If you need longer, call ${yourBranch()}.` },
+  { q: 'Someone else is collecting my vehicle — is that OK?', a: `Yes. Let ${yourBranch()} know their name in advance; they’ll need to show ID at the gate.` },
+  { q: 'I didn’t get an email from you.', a: 'Check your spam or junk folder. Emails about your own vehicle always come; for news and announcements by email too, make sure “Email me announcements too” is on in Profile & settings. Everything we send also appears here under Notifications.' },
+  { q: 'How do I change my name or email?', a: `Please contact ${yourBranch()} — we confirm these in person to keep your account safe. You can change your phone numbers and addresses yourself in Profile & settings.` },
 ];
+const VISIT_US = multiBranchInEdition() ? 'Visit or call the branch that serviced your vehicle — their details are on your Job Card.' : 'Visit or call the workshop — our details are on your Job Card.';
 const FAQS = ALL_FAQS.filter((f) => (financeInEdition() ? !f.operations : !f.money));
 
 
@@ -34,7 +35,7 @@ export default async function SupportPage() {
   const emails = c ? [...new Set([c.email, c.orgEmail].filter((x): x is string => Boolean(x)))] : [];
   return (
     <div className="space-y-6">
-      <PageHero eyebrow="Help & support" icon="help" title="We’re here to help" subtitle={financeInEdition() ? 'Ask the assistant any time, follow your support requests, or talk to your branch about anything — your vehicle, an estimate or a payment.' : 'Ask the assistant any time, follow your support requests, or talk to your branch about anything to do with your vehicle.'} />
+      <PageHero eyebrow="Help & support" icon="help" title="We’re here to help" subtitle={financeInEdition() ? `Ask the assistant any time, follow your support requests, or talk to ${yourBranch()} about anything — your vehicle, an estimate or a payment.` : `Ask the assistant any time, follow your support requests, or talk to ${yourBranch()} about anything to do with your vehicle.`} />
 
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-6">
@@ -76,7 +77,7 @@ export default async function SupportPage() {
                           </li>
                         ))}
                       </ol>
-                      {t.status !== 'CLOSED' ? <SupportReplyForm ticketId={t.id} number={t.number} /> : <p className="mt-3 text-xs text-[var(--ejo-text-muted)]">{info.explain} Ask the assistant or call your branch if you need anything else.</p>}
+                      {t.status !== 'CLOSED' ? <SupportReplyForm ticketId={t.id} number={t.number} /> : <p className="mt-3 text-xs text-[var(--ejo-text-muted)]">{info.explain} Ask the assistant or call {yourBranch()} if you need anything else.</p>}
                     </li>
                   );
                 })}
@@ -117,10 +118,10 @@ export default async function SupportPage() {
                     <li key={e}><a href={`mailto:${e}`} className="flex items-center gap-3 break-all rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2.5 text-sm font-medium text-[var(--ejo-text)] hover:border-[var(--ejo-primary)]/40"><span className="shrink-0 text-[var(--ejo-primary)]"><Icon name="mail" size={16} /></span>{e}</a></li>
                   ))}
                 </ul>
-                {!lines.length && !emails.length ? <p className="mt-3 text-sm text-[var(--ejo-text-muted)]">Visit or call the branch that serviced your vehicle — their details are on your Job Card.</p> : null}
+                {!lines.length && !emails.length ? <p className="mt-3 text-sm text-[var(--ejo-text-muted)]">{VISIT_US}</p> : null}
               </>
             ) : (
-              <p className="text-sm text-[var(--ejo-text-muted)]">Visit or call the branch that serviced your vehicle — their details are on your Job Card.</p>
+              <p className="text-sm text-[var(--ejo-text-muted)]">{VISIT_US}</p>
             )}
           </Card>
           <Card className="p-5" delay={140}>
@@ -128,7 +129,7 @@ export default async function SupportPage() {
             <ul className="space-y-2 text-sm text-[var(--ejo-text-muted)]">
               <li className="flex gap-2"><span className="mt-0.5 text-[var(--ejo-primary)]"><Icon name="check" size={14} strokeWidth={2.4} /></span>We will never ask for your password.</li>
               {financeInEdition() ? <li className="flex gap-2"><span className="mt-0.5 text-[var(--ejo-primary)]"><Icon name="check" size={14} strokeWidth={2.4} /></span>Only pay into the account shown in this portal or on our estimate.</li> : null}
-              <li className="flex gap-2"><span className="mt-0.5 text-[var(--ejo-primary)]"><Icon name="check" size={14} strokeWidth={2.4} /></span>Unsure about a message? Call your branch first.</li>
+              <li className="flex gap-2"><span className="mt-0.5 text-[var(--ejo-primary)]"><Icon name="check" size={14} strokeWidth={2.4} /></span>Unsure about a message? Call {yourBranch()} first.</li>
             </ul>
           </Card>
         </aside>

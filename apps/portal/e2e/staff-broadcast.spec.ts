@@ -21,7 +21,14 @@ async function send(page: import('@playwright/test').Page, opts: { start: 'Messa
   // An announcement, now, by email: already chosen.
   await expect(form.locator('select[name="sendEmail"]')).toHaveValue('yes');
   await expect(form.locator('select[name="audience"]')).toHaveValue(opts.start === 'Message all staff' ? 'ALL' : 'DEPARTMENT');
-  if (opts.department) await form.getByRole('checkbox', { name: opts.department, exact: true }).check();
+  if (opts.department) {
+    // While the page is still loading the box can move under the click: tick it again until it stays ticked.
+    const box = form.getByRole('checkbox', { name: opts.department, exact: true });
+    await expect(async () => {
+      await box.check({ timeout: 2_000 });
+      await expect(box).toBeChecked({ timeout: 1_000 });
+    }).toPass({ timeout: 20_000 });
+  }
   await form.locator('input[name="title"]').fill(opts.title);
   await form.locator('textarea[name="message"]').fill(opts.message);
   await form.locator('select[name="duration"]').selectOption('h4');

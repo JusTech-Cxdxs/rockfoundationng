@@ -10,6 +10,7 @@ import {
   type EligibleSupervisor,
 } from '@/lib/actions/workshop';
 import { listComebackOptions, type ComebackOption } from '@/lib/actions/warranty';
+import { financeOn } from '@/lib/modules';
 
 type AsyncState = 'idle' | 'loading' | 'success' | 'error';
 
@@ -201,10 +202,10 @@ export function CustomerVehiclePicker({
         <div className="rounded-[var(--ejo-radius-md)] border border-[var(--ejo-warning)]/40 bg-[var(--ejo-warning)]/5 p-3" data-testid="comeback-choice">
           <label htmlFor="comebackOfId" className="mb-1 block text-xs font-medium text-[var(--ejo-text)]">This vehicle is still under the workshop&apos;s guarantee</label>
           <select id="comebackOfId" name="comebackOfId" defaultValue="" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]">
-            <option value="">No — a new job, charged as usual</option>
+            <option value="">{financeOn() ? 'No — a new job, charged as usual' : 'No — a new job'}</option>
             {comebacks.map((c) => <option key={c.id} value={c.id}>Under warranty (comeback) on {c.jobNumber} — {c.jobType}, {c.guarantee}</option>)}
           </select>
-          <p className="mt-1 text-[11px] text-[var(--ejo-text-muted)]">A comeback puts the earlier work right: its lines are not charged and the Owner approves the estimate.</p>
+          <p className="mt-1 text-[11px] text-[var(--ejo-text-muted)]">{financeOn() ? 'A comeback puts the earlier work right: its lines are not charged and the Owner approves the estimate.' : 'A comeback puts the earlier work right, under the workshop’s guarantee.'}</p>
         </div>
       ) : null}
     </>

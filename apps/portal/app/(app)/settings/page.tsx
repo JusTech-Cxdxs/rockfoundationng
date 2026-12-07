@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { jobIsLate, jobStatuses } from '@/lib/job-runs';
 import { schemaHealth } from '@/lib/schema-health';
 import { getPrincipal, guardPage, guardRoute } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { decide, type PermissionKey } from '@/lib/authz/catalogue';
 import { formatDateTime, formatRelative } from '@/lib/utils/format-date';
 import { Icon, PageHeader, type IconName } from '@/components/ui';
@@ -29,7 +30,10 @@ const GROUPS: Group[] = [
         : { href: '/settings/money', icon: 'shield', title: 'Workshop guarantee', text: 'How long the workshop guarantees its own work, per kind of job.', needs: 'admin.organisation.manage' },
       { href: '/settings/bookings', icon: 'calendar', title: 'Bookings', text: 'The days and times customers can book on the website, and how many vehicles of each kind the workshop takes a day.', needs: 'admin.organisation.manage' },
       { href: '/settings/quickbooks', icon: 'layers', title: 'QuickBooks', text: 'The account and item names in your QuickBooks company file, and the QuickBooks Online connection.', needs: 'money.quickbooks.export' },
-      { href: '/branches', icon: EDITION.multiBranch ? 'branch' : 'building', title: 'Workshop and bank account', text: 'The workshop’s address, phones and the bank account customers pay into.', needs: 'admin.structure.manage' },
+      // The bank account customers pay into is a money matter (estimates, invoices): named only while money is on.
+      financeOn()
+        ? { href: '/branches', icon: EDITION.multiBranch ? 'branch' : 'building', title: 'Workshop and bank account', text: 'The workshop’s address, phones and the bank account customers pay into.', needs: 'admin.structure.manage' }
+        : { href: '/branches', icon: EDITION.multiBranch ? 'branch' : 'building', title: 'Workshop', text: 'The workshop’s address and phones.', needs: 'admin.structure.manage' },
       { href: '/structure', icon: 'sitemap', title: 'Departments', text: 'Departments, teams and reporting lines.', needs: 'admin.structure.manage' },
     ],
   },
@@ -79,7 +83,7 @@ export default async function SettingsPage() {
   // One workshop (EDITION.multiBranch off): no list of branches — straight to the workshop's own details.
   const workshopId = EDITION.multiBranch ? null : await getWorkshopBranchId().catch(() => null);
   const place = (a: Area): Area | null => (a.href !== '/branches' || EDITION.multiBranch ? a : workshopId ? { ...a, href: `/branches/${workshopId}` } : null);
-  const groups = GROUPS.map((g) => ({ ...g, areas: g.areas.filter((a) => decide(p, a.needs).allowed).map(place).filter((a): a is Area => a !== null) })).filter((g) => g.areas.length);
+  const groups = GROUPS.map((g) => ({ ...g, areas: g.areas.filter((a) => decide(p, a.needs).allowed).map(place).filter((a): a is Area => a !== null && routeAllowed(p, a.href)) })).filter((g) => g.areas.length);
   const late = jobs.filter((j) => jobIsLate(j));
   // The demo console: the platform team only (Sample data for showing the system).
   const demo = p.isSuperAdmin ? await getDemoConsoleState() : null;

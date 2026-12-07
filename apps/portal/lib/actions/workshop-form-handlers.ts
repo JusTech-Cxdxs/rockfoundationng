@@ -472,7 +472,7 @@ export async function runJobFlowStepFormAction(formData: FormData) {
   const jobCardId = str(formData, 'jobCardId');
   const action = str(formData, 'flowAction') as JobFlowAction;
   try {
-    await runJobFlowStep(jobCardId, action, { reason: str(formData, 'reason') || undefined, collectedBy: str(formData, 'collectedBy') || undefined });
+    await runJobFlowStep(jobCardId, action, { reason: str(formData, 'reason') || undefined, technicianReason: str(formData, 'technicianReason') || undefined, collectedBy: str(formData, 'collectedBy') || undefined });
   } catch (err) {
     const message = friendlyError(err, 'Could not move the job on.', 'workshop-form-handlers');
     redirect(`/workshop/job-cards/${jobCardId}?error=${encodeURIComponent(message)}#job-flow`);

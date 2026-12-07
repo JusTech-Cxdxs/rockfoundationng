@@ -1,4 +1,5 @@
 import { renderEmailLayout, html, greeting, para, list, strong, plural } from './layout';
+import { yourBranch } from '../customer-portal/words';
 
 export type CustomerPasswordResetEmailOptions = {
   fullName: string;
@@ -21,7 +22,7 @@ export function renderCustomerPasswordResetEmail(o: CustomerPasswordResetEmailOp
       'Choosing a new password signs you out of the portal on every other device.',
       `${o.companyName} staff will never ask you for your password.`,
     ])}
-    ${para(html`If you did not ask for this, you can ignore this email and your password will not change. If you keep receiving these emails, contact the branch.`, 'small')}`;
+    ${para(html`If you did not ask for this, you can ignore this email and your password will not change. If you keep receiving these emails, contact ${yourBranch()}.`, 'small')}`;
   return {
     subject: 'Reset your customer portal password',
     html: renderEmailLayout({

@@ -5,7 +5,7 @@ import { OUTCOME_FILTERS, type OutcomeFilter } from '@/lib/visit-outcome';
  * How visits ended — works together with the Passenger / Commercial tabs
  * (it keeps the current type and search), never replacing them.
  */
-export function OutcomeFilterTabs({ basePath, current, preserveParams, counts }: { basePath: string; current?: OutcomeFilter; preserveParams: Record<string, string | undefined>; counts: Record<string, number> }) {
+export function OutcomeFilterTabs({ basePath, current, preserveParams, counts, filters = OUTCOME_FILTERS }: { basePath: string; current?: OutcomeFilter; preserveParams: Record<string, string | undefined>; counts: Record<string, number>; /** Which filters to offer (lib/visit-outcome.ts outcomeFilters): none about refunds without Money. */ filters?: { key: OutcomeFilter; label: string }[] }) {
   const href = (key?: OutcomeFilter) => {
     const params = Object.entries({ ...preserveParams, outcome: key }).filter(([, v]) => v);
     return params.length ? `${basePath}?${params.map(([k, v]) => `${k}=${encodeURIComponent(v as string)}`).join('&')}` : basePath;
@@ -15,7 +15,7 @@ export function OutcomeFilterTabs({ basePath, current, preserveParams, counts }:
     <div className="mb-4 flex flex-wrap items-center gap-2">
       <span className="text-xs text-[var(--ejo-text-muted)]">Outcome:</span>
       <LoadingLink href={href()} className={pill(!current)}>All</LoadingLink>
-      {OUTCOME_FILTERS.map((f) => (
+      {filters.map((f) => (
         <LoadingLink key={f.key} href={href(f.key)} className={pill(current === f.key)}>
           {f.label} ({counts[f.key] ?? 0})
         </LoadingLink>

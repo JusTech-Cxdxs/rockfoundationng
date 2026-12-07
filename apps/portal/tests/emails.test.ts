@@ -40,9 +40,12 @@ test('realistic data: complete, specific, readable in HTML and plain text', () =
     assert.match(out, /^<!DOCTYPE html>/, `${where}: full document`);
     assert.doesNotMatch(text, /\bundefined\b|\bnull\b|\bNaN\b|\[object Object\]/, `${where}: placeholder text leaked`);
     assert.doesNotMatch(out, /\bundefined\b|\bNaN\b|\[object Object\]/, `${where}: placeholder in markup`);
-    // The organisation is real text in the header, laid out like the portal wordmark.
+    // The organisation is real text in the header: its whole name in one piece (never "Lagos" / "Fleet Services").
     const head = header(out);
-    assert.ok(head.includes('>Lagos<') && head.includes('>Fleet Services<'), `${where}: wordmark`);
+    assert.ok(head.includes('>Lagos Fleet Services<'), `${where}: wordmark`);
+    assert.ok(!head.includes('>Lagos<'), `${where}: the name is not split on its first word`);
+    // Nothing of Outlook's settings block can show as stray text ("96").
+    assert.ok(!out.includes('PixelsPerInch'), `${where}: no Outlook settings block`);
     assert.ok(head.includes('alt="Lagos Fleet Services logo"'), `${where}: logo alt text`);
     assert.ok(out.includes('Powered by EJO · JusTech'), `${where}: footer`);
     assert.ok(!out.includes('EJO 100'), `${where}: no old platform name`);

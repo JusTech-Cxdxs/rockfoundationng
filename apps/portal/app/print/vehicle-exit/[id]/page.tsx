@@ -1,13 +1,31 @@
 import { portalConfig } from '@/lib/site-config';
 import { notFound } from 'next/navigation';
-import { getVehicleGateExit } from '@/lib/actions/security';
+import { prisma } from '@ejo/database';
 import { getOrganisation } from '@/lib/actions/organisation';
 import { PrintOnLoad } from '@/components/print/PrintOnLoad';
 import { PassSheet, PassLine } from '@/components/print/PassSheet';
 import { formatDateTime } from '@/lib/utils/format-date';
 import { qrSvgPath } from '@/lib/barcode/qr';
 import { portalBaseUrl } from '@/lib/portal-url';
-import { guardRoute } from '@/lib/authz/server';
+import { allows, guardRoute, jobCardVisible } from '@/lib/authz/server';
+
+/**
+ * The gate exit, by its own id (from the gate's records) or by its Job Card's
+ * id (from the Job Card, once the vehicle has left). Security sees it; so does
+ * anyone who may see the Job Card it released (the desk), never anyone else.
+ */
+async function gateExitFor(id: string) {
+  const include = {
+    branch: true,
+    exitedBy: { select: { fullName: true } },
+    vehicle: { select: { make: true, model: true, plateNumber: true, chassisNumber: true } },
+    jobCard: { select: { jobNumber: true, checkedOutAt: true, collectedByName: true, customer: { select: { fullName: true } } } },
+  } as const;
+  const x = (await prisma.vehicleGateExit.findUnique({ where: { id }, include })) ?? (await prisma.vehicleGateExit.findUnique({ where: { jobCardId: id }, include }));
+  if (!x) return null;
+  if (await allows('security.view', { branchId: x.branchId })) return x;
+  return x.jobCardId && (await jobCardVisible(x.jobCardId, 'print-vehicle-exit')) ? x : null;
+}
 
 /** The gate pass for a vehicle released by the Workshop: the workshop keeps
  * one copy, the customer signs the acknowledgement. Its QR code opens the
@@ -17,7 +35,7 @@ export default async function VehicleExitSlip({ params, searchParams }: { params
   const { id } = await params;
   const { variant } = await searchParams;
   const isOrg = variant !== 'client';
-  const [x, org] = await Promise.all([getVehicleGateExit(id), getOrganisation()]);
+  const [x, org] = await Promise.all([gateExitFor(id), getOrganisation()]);
   if (!x) notFound();
   const rec = x.jobCard ? { number: x.jobCard.jobNumber, released: x.jobCard.checkedOutAt, collector: x.jobCard.collectedByName, customer: x.jobCard.customer.fullName } : null;
   const qr = qrSvgPath(`${portalBaseUrl()}/security/vehicles/exits/${x.id}`);

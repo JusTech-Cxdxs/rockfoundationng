@@ -1,4 +1,6 @@
 import { renderEmailLayout, html, greeting, para, details, list, sectionTitle, strong, link, plural, primaryButton, type BranchContact } from './layout';
+import { financeInEdition } from '@ejo/utils/edition';
+import { theBranch } from '../customer-words';
 
 export type CustomerWelcomeEmailOptions = {
   /** welcome: just registered · access: a new set-password link sent from the CRM. */
@@ -18,13 +20,24 @@ export type CustomerWelcomeEmailOptions = {
   branchContact?: BranchContact;
 };
 
-/** What a customer can do in the portal — kept true to what the portal offers. */
-export const CUSTOMER_PORTAL_FEATURES = [
-  'Follow each visit as it moves from check-in to estimate, work and collection.',
-  'See your estimates, what you have paid and what is still due.',
-  'Keep track of your vehicles, their service history and when the next service is due.',
-  'Read messages from the branch and keep your contact details up to date.',
-];
+/**
+ * What a customer can do in the portal — kept true to what the portal
+ * offers. Finance off (this edition): their vehicle's progress, their
+ * vehicles and service history, messages and support; nothing about money.
+ */
+export const CUSTOMER_PORTAL_FEATURES: string[] = financeInEdition()
+  ? [
+    'Follow each visit as it moves from check-in to estimate, work and collection.',
+    'See your estimates, what you have paid and what is still due.',
+    'Keep track of your vehicles, their service history and when the next service is due.',
+    `Read messages from ${theBranch()} and keep your contact details up to date.`,
+  ]
+  : [
+    'Follow each visit step by step: checked in, inspection, work in progress, ready for collection and collected.',
+    'Keep track of your vehicles, their service history and when the next service is due.',
+    `Read messages from ${theBranch()} and keep your contact details up to date.`,
+    'Ask a question or get help from our customer care team, and follow their replies.',
+  ];
 
 /**
  * The customer's welcome / portal-access email: a "Set my password" button
@@ -53,7 +66,7 @@ export function renderCustomerWelcomeEmail(o: CustomerWelcomeEmailOptions): { su
       html`Sign in to the customer portal with ${strong(o.email)} and that password.`,
     ], true)}
     ${primaryButton('Set my password', o.setPasswordUrl)}
-    ${para(html`If the link has expired, use ${strong('Forgot password')} on the customer portal sign-in page, or ask the branch to send a new one.`, 'small')}
+    ${para(html`If the link has expired, use ${strong('Forgot password')} on the customer portal sign-in page, or ask ${theBranch()} to send a new one.`, 'small')}
     ${welcome ? html`${sectionTitle('What you can do in the portal')}${list(CUSTOMER_PORTAL_FEATURES)}` : ''}`;
 
   const html_ = renderEmailLayout({

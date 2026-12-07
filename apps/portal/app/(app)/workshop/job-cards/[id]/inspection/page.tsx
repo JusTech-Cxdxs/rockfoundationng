@@ -6,6 +6,9 @@ import { InspectionWorkspace } from '@/components/InspectionWorkspace';
 import { FormFeedbackBanner } from '@/components/FormFeedbackBanner';
 import { getApplicableTemplate } from '@/lib/vehicle-inspection-template';
 import { BackLink } from '@/components/ui';
+import { routeAllowed } from '@/lib/authz/routes';
+import { prisma } from '@ejo/database';
+import { hasLogin } from '@/lib/staff-rules';
 
 /** The Job Card's check-in inspection. Loads the data; the interactive checklist is InspectionWorkspace. */
 export default async function VehicleInspectionPage({
@@ -27,11 +30,16 @@ export default async function VehicleInspectionPage({
   ]);
   if (!jobCard) notFound();
 
-  // Front Desk inspecting someone else's job does it on their behalf (a reason is asked for).
+  // Front Desk inspecting someone else's job does it on their behalf: a reason
+  // is asked for when that person has a login (without one, the desk records it for them).
   const me = await getPrincipal();
   const stepOwner = jobCard.assignedTechnician ?? jobCard.supervisor;
   const ownStep = me.isSuperAdmin || [jobCard.supervisor?.id, jobCard.assignedTechnician?.id].includes(me.userId);
-  const onBehalfOf = !ownStep && stepOwner ? `the ${jobCard.assignedTechnician ? 'Technician' : 'Workshop Supervisor'} (${stepOwner.fullName})` : null;
+  const ownerLogin = stepOwner ? hasLogin((await prisma.user.findUnique({ where: { id: stepOwner.id }, select: { email: true } }))?.email) : false;
+  const onBehalfOf = !ownStep && stepOwner && ownerLogin ? `the ${jobCard.assignedTechnician ? 'Technician' : 'Workshop Supervisor'} (${stepOwner.fullName})` : null;
+  // Collected or cancelled: the inspection is history (nothing to start, change or cancel).
+  const finished = jobCard.status === 'CHECKED_OUT' ? 'checked out' : jobCard.status === 'CANCELLED' ? 'cancelled' : jobCard.status === 'CLOSED' ? 'closed' : null;
+  const vehicleHref = routeAllowed(me, `/workshop/vehicles/${jobCard.vehicle.id}/edit`) ? `/workshop/vehicles/${jobCard.vehicle.id}/edit` : null;
 
   // A vehicle with no type on file is checked as a car (the passenger checklist).
   const vehicleType = jobCard.vehicle.vehicleType ?? 'PASSENGER';
@@ -39,7 +47,7 @@ export default async function VehicleInspectionPage({
 
   return (
     <div className="p-4 sm:p-8">
-      <BackLink href={`/workshop/job-cards/${jobCardId}`} label={<>Back to {jobCard.jobNumber}</>} className="mb-4" />
+      <BackLink href={`/workshop/job-cards/${jobCardId}`} label="Back to the Job Card" className="mb-4" />
 
       {error ? (
         <div className="mb-6 max-w-xl">
@@ -69,7 +77,8 @@ export default async function VehicleInspectionPage({
 
       <InspectionWorkspace
           jobCardId={jobCardId}
-          vehicleId={jobCard.vehicle.id}
+          vehicleHref={vehicleHref}
+          finished={finished}
           jobNumber={jobCard.jobNumber}
           vehicleDescription={[jobCard.vehicle.year, jobCard.vehicle.make, jobCard.vehicle.model].filter(Boolean).join(' ') || 'Vehicle'}
           vehicleType={vehicleType}

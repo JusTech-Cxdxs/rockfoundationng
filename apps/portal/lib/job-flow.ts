@@ -78,8 +78,25 @@ export function flowSteps(j: FlowJob): { key: FlowStepKey; label: string; state:
     if (s.key === 'inspection' && i < at && inspectionSettled(j) !== 'done') state = 'skipped';
     // Collected before the QuickBooks invoice number was put on: still on Accounts' list.
     if (s.key === 'invoice' && closed && !j.quickbooksInvoiceNo) state = 'skipped';
+    // Closed but the vehicle not yet collected: the last step is where it is now, as its badge says.
+    if (s.key === 'closed' && j.status === 'CLOSED') state = 'current';
     return { key: s.key, label: s.label, state };
   });
+}
+
+/**
+ * The Job Card's status badge in this edition: the name of the step the job
+ * is at in the flow (so the badge and the stepper never disagree), with the
+ * vehicle's own state where the step alone would mislead (closed but not yet
+ * collected; ready and waiting for Accounts).
+ */
+export function flowBadgeLabel(j: FlowJob): string {
+  if (j.status === 'CANCELLED') return 'Cancelled';
+  if (j.status === 'CHECKED_OUT') return 'Collected and closed';
+  if (j.status === 'CLOSED') return 'Closed: waiting to be collected';
+  if (j.status === 'READY_FOR_COLLECTION') return 'Ready for collection';
+  const now = currentStep(j);
+  return FLOW_STEPS.find((s) => s.key === now)?.label ?? 'Check in';
 }
 
 /** Stage filters for the Job Cards list ("?stage="), with what each shows. */

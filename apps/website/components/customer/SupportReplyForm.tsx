@@ -1,22 +1,21 @@
 'use client';
 
-import { useActionState, useEffect, useRef } from 'react';
+import { useEffect, useRef } from 'react';
+import { useSave } from './useSave';
 import { Icon } from './Icon';
 import { Spinner } from '@/components/Spinner';
 import { replyToSupportTicket } from '@/lib/customer-portal/support';
-import type { ActionState } from '@/lib/customer-portal/actions';
 
-const initial: ActionState = { ok: false };
 
 /** Reply box under one of the customer's own support requests. */
 export function SupportReplyForm({ ticketId, number }: { ticketId: string; number: string }) {
-  const [state, action, pending] = useActionState(replyToSupportTicket, initial);
+  const { state, onSubmit, pending } = useSave(replyToSupportTicket);
   const form = useRef<HTMLFormElement>(null);
   useEffect(() => { if (state.ok && state.at) form.current?.reset(); }, [state.ok, state.at]);
   const id = `reply-${ticketId}`;
   const bad = state.fieldErrors?.body;
   return (
-    <form ref={form} action={action} className="mt-3 space-y-2" noValidate>
+    <form ref={form} onSubmit={onSubmit} className="mt-3 space-y-2" noValidate>
       <input type="hidden" name="ticketId" value={ticketId} />
       <label htmlFor={id} className="block text-sm font-medium text-[var(--ejo-text)]">Reply on {number}</label>
       <textarea

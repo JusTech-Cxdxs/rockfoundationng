@@ -1,4 +1,5 @@
 import { renderEmailLayout, html, greeting, para, details } from './layout';
+import { EDITION } from '@ejo/utils/edition';
 
 export type VehicleCheckedOutStaffEmailOptions = {
   recipientName: string;
@@ -15,7 +16,7 @@ export type VehicleCheckedOutStaffEmailOptions = {
 export function renderVehicleCheckedOutStaffEmail(o: VehicleCheckedOutStaffEmailOptions): string {
   const bodyHtml = html`
     ${greeting(o.recipientName)}
-    ${para(`The vehicle on Job Card ${o.jobNumber} for ${o.customerName} has been checked out and has left the branch.`)}
+    ${para(`The vehicle on Job Card ${o.jobNumber} for ${o.customerName} has been checked out and has left the ${EDITION.multiBranch ? 'branch' : 'workshop'}.`)}
     ${details([
       ['Job Card', o.jobNumber],
       ['Customer', o.customerName],

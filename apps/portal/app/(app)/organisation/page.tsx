@@ -34,7 +34,7 @@ export default async function OrganisationPage({ searchParams }: { searchParams:
       </div>
       <p className="mb-6 max-w-2xl text-sm text-[var(--ejo-text-muted)]">
         The organisation&apos;s name, legal name, contact and registration details. These appear in the header of
-        every printed document (Job Cards, estimates, invoices, parts requests, receipts).
+        every printed document ({financeOn() ? 'Job Cards, estimates, invoices, parts requests, receipts' : 'Job Cards, inspection reports, gate passes'}).
       </p>
 
       {error ? (
@@ -201,7 +201,8 @@ export default async function OrganisationPage({ searchParams }: { searchParams:
 
       {/* Operations-only edition: VAT, deposits and discounts are QuickBooks' (lib/modules.ts). */}
       {organisation && financeOn() ? <BillingAndTax organisation={organisation} isEditing={isEditingBilling} /> : null}
-      {organisation ? <WhereCustomersPay organisationId={organisation.id} /> : null}
+      {/* The bank account is printed on estimates, invoices and payment requests: money documents, kept in QuickBooks in this edition. */}
+      {organisation && financeOn() ? <WhereCustomersPay organisationId={organisation.id} /> : null}
     </div>
   );
 }

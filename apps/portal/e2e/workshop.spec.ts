@@ -66,6 +66,7 @@ test('cancellation: front desk asks, the Owner approves', async ({ page }) => {
   await open(page, S.url);
   const req = jcForm(page, 'Request cancellation');
   await req.locator('textarea[name="reason"]').fill('Customer called to cancel');
+  await req.locator('input[name="confirmRequest"]').check();
   await req.getByRole('button', { name: 'Request cancellation' }).click();
   await expect(page.getByRole('button', { name: 'Request cancellation' })).toHaveCount(0);
 

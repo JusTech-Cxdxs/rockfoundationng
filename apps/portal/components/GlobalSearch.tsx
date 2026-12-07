@@ -4,7 +4,8 @@ import { Fragment, useCallback, useEffect, useId, useRef, useState } from 'react
 import { useRouter } from 'next/navigation';
 import type { SearchGroup } from '@/lib/actions/search';
 import { Icon, type IconName } from '@/components/ui/Icon';
-import { matchRanges, REFERENCE_PREFIXES } from '@/lib/search-plan';
+import { matchRanges, searchablePrefixes } from '@/lib/search-plan';
+import { moduleIsOn } from '@/lib/modules';
 import { pluralize } from '@/lib/utils/pluralize';
 import { isVin, vehiclePagePath } from '@/lib/vin';
 
@@ -33,7 +34,8 @@ function Highlight({ text, q }: { text: string; q: string }) {
 
 type Status = 'idle' | 'busy' | 'done' | 'error';
 
-const SEARCH_PREFIXES = REFERENCE_PREFIXES.join(', ');
+// Only the references of areas that are on (no invoices, receipts or QuickBooks exports without money).
+const SEARCH_PREFIXES = searchablePrefixes(moduleIsOn).join(', ');
 
 /**
  * The header's master search — results appear as you type (after a short

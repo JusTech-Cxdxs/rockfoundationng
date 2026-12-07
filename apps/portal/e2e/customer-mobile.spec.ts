@@ -4,7 +4,7 @@ import { as, open, uniq } from './helpers';
 import { WEB, customerSignedIn, portal, websiteUp } from './customer';
 import { freshVehicle } from './db';
 import {
-  addLine, jobCardReadyForEstimate, jobNumber, managerApprovesEstimate, notifyCustomer, submitEstimate, supervisorApprovesEstimate,
+  addLine, jobCardReadyForEstimate, jobNumber, managerApprovesEstimate, notifyCustomer, openJobCard, submitEstimate, supervisorApprovesEstimate,
 } from './workflows';
 import { FINANCE_ON, FINANCE_OFF } from './edition';
 
@@ -118,6 +118,35 @@ test.describe('a Job Card estimate on a phone', () => {
       }
     }
   });
+});
+
+test('phone: a Job Card in progress names every step, and the badge is the current step', async ({ page }) => {
+  test.skip(FINANCE_ON, 'The finance-on steps are checked with the estimate (customer-portal.spec.ts)');
+  test.setTimeout(180_000);
+  // Staff pages are desktop pages; this part only prepares the data.
+  await page.setViewportSize({ width: 1366, height: 860 });
+  const { plate } = await freshVehicle('STP', { customerEmail: PORTAL_CUSTOMER.email, make: 'Toyota', model: 'Corolla' });
+  await as(page, 'front-desk');
+  const id = (await openJobCard(page, { plate, customer: PORTAL_CUSTOMER.name, complaint: `Phone stepper check ${uniq()}` })).split('/').pop()!;
+
+  await page.context().clearCookies();
+  await page.setViewportSize({ width: 375, height: 812 });
+  await customerSignedIn(page, PORTAL_CUSTOMER);
+  await open(page, portal(`/dashboard/services/jc/${id}`));
+  const stepper = page.getByTestId('progress-stepper').first();
+  await expect(stepper).toBeVisible();
+  // The one list of steps, each with its name on screen (not bare circles).
+  const STEPS = ['Checked in', 'Inspection', 'Work in progress', 'Ready for collection', 'Collected'];
+  await expect(stepper.getByRole('listitem')).toHaveCount(STEPS.length);
+  for (const [i, step] of STEPS.entries()) await expect(stepper.getByRole('listitem').nth(i)).toContainText(step);
+  for (const step of STEPS) await expect(stepper.getByText(step, { exact: true })).toBeVisible();
+  // Just checked in: Inspection is the current step, and the status badge says the same.
+  await expect(stepper.locator('[aria-current="step"]')).toContainText('Inspection');
+  await expect(page.getByTestId('job-status')).toHaveText('Inspection');
+  await noSidewaysScroll(page, 'Job Card on a phone');
+  // The timeline uses the same names: nothing else (no "Work started", "Signed off").
+  const main = (await page.locator('main').textContent()) ?? '';
+  expect(main).not.toMatch(/Work started|Work completed|Signed off|Quality check|Ready to collect\b/);
 });
 
 test('phone: the profile form saves', async ({ page }) => {

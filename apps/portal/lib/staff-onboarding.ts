@@ -10,6 +10,7 @@ import { renderStaffAccessEmail } from '@/lib/email-templates/staff-access';
 import { nextEmployeeIdIn } from '@/lib/staff-ids';
 import { portalConfig } from '@/lib/site-config';
 import { portalBaseUrl } from '@/lib/portal-url';
+import { hasLogin } from '@/lib/staff-rules';
 
 /**
  * Server-only (NOT a 'use server' file): staff onboarding — employee IDs,
@@ -66,7 +67,8 @@ async function accessOf(userId: string) {
 export async function sendStaffAccessEmail(userId: string, kind: 'welcome' | 'updated', changeNote?: string): Promise<boolean> {
   try {
     const a = await accessOf(userId);
-    if (!a || !a.user.isActive) return false;
+    // A staff record without a login (nologin-…@staff.invalid) is never emailed.
+    if (!a || !a.user.isActive || !hasLogin(a.user.email)) return false;
     const setPasswordUrl = kind === 'welcome' ? await issueSetPasswordLink(userId) : undefined;
     const base = portalUrl();
     const { subject, html } = renderStaffAccessEmail({

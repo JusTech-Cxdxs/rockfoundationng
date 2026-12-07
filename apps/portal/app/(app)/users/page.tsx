@@ -62,6 +62,11 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
   const notice: Notice | null = error ? { kind: 'error', title: 'That didn’t work', text: error }
     : status === 'saved' ? { kind: 'success', title: 'Saved', text: 'The person has been emailed their updated access.' }
+    // Nothing emailed: a staff record without a login, or someone switched off.
+    : status === 'saved_quiet' ? { kind: 'success', title: 'Saved', text: 'The change is on the audit trail.' }
+    : status === 'switched_off' ? { kind: 'success', title: 'Switched off', text: 'They can no longer be chosen for work, and anyone signed in is signed out. Nothing they did is changed; the change is on the audit trail.' }
+    : status === 'switched_on' ? { kind: 'success', title: 'Switched back on', text: 'They have been emailed that they can sign in again, with the roles they had.' }
+    : status === 'switched_on_quiet' ? { kind: 'success', title: 'Switched back on', text: 'They can be chosen for work again, with the roles they had.' }
     : status === 'added' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: EDITION.multiBranch ? 'Their welcome email is on its way: employee ID, role, branch, what they can do, the rules, and a link to set their own password (valid 72 hours).' : 'Their welcome email is on its way: employee ID, role, what they can do, the rules, and a link to set their own password (valid 72 hours).' }
     : status === 'added_no_login' ? { kind: 'success', title: `Staff member added${id ? ` — employee ID ${id}` : ''}`, text: 'They are on the staff list without a login: they can be named on job cards but cannot sign in and are not emailed. Give them a login from their page when they need one.' }
     : status === 'added_no_email' ? { kind: 'warning', title: `Staff member added${id ? ` — employee ID ${id}` : ''}, but the welcome email was not sent`, text: 'The mail server refused it — see Settings → Email delivery for the reason. Use “Send the welcome email again” on their card once mail is working.' }
@@ -178,7 +183,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 {u.id !== me ? (
                   <form action={assignRoleFormAction} className="mt-2 flex items-center gap-1.5">
                     <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="q" value={q ?? ''} />
-                    <FilterSelect name="roleId" required ariaLabel={`Give ${u.fullName} a role`} placeholder="Give a role…" className="min-w-0 flex-1" options={roles.filter((r) => !u.roles.some((x) => x.id === r.id)).map((r) => ({ value: r.id, label: r.isPlatform ? `${r.name} (platform team)` : r.name }))} />
+                    <FilterSelect name="roleId" required ariaLabel={`Give ${u.fullName} a role`} placeholder="Give a role…" className="min-w-0 flex-1" options={roles.filter((r) => r.assignable !== false && !u.roles.some((x) => x.id === r.id)).map((r) => ({ value: r.id, label: r.isPlatform ? `${r.name} (platform team)` : r.name }))} />
                     <SubmitButton label="Give" pendingLabel="…" className={ghost} />
                   </form>
                 ) : <p className="mt-2 text-[11px] text-[var(--ejo-text-muted)]">Your own roles are changed by another administrator.</p>}
@@ -195,7 +200,8 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                         <SubmitButton label="Send the welcome email again" pendingLabel="Sending…" className={ghost} />
                       </form>
                     ) : null}
-                    {u.isActive ? (
+                    {/* Only someone who can sign in has phones and computers to be signed out of. */}
+                    {u.isActive && hasLogin(u.email) ? (
                       <form action={signOutEverywhereFormAction}>
                         <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="q" value={q ?? ''} />
                         <SubmitButton label="Sign out on every phone and computer" pendingLabel="Signing out…" className={ghost} />
@@ -204,7 +210,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                     <form action={setStaffActiveFormAction} className="flex flex-wrap items-center gap-1.5">
                       <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="active" value={u.isActive ? 'false' : 'true'} /><input type="hidden" name="q" value={q ?? ''} />
                       <input name="reason" required={u.isActive} minLength={u.isActive ? 3 : 0} maxLength={200} aria-label={u.isActive ? 'Reason for switching off' : 'Note'} placeholder={u.isActive ? 'Reason (e.g. left the company)' : 'Note (optional)'} className="min-w-0 flex-1 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-1 text-xs text-[var(--ejo-text)]" />
-                      <SubmitButton label={u.isActive ? 'Switch off and sign out' : 'Switch on'} pendingLabel="…" className={`rounded-[var(--ejo-radius-md)] border px-2 py-1 text-xs font-medium ${u.isActive ? 'border-[var(--ejo-error)]/40 text-[var(--ejo-error)]' : 'border-[var(--ejo-success)]/40 text-[var(--ejo-success)]'}`} />
+                      <SubmitButton label={u.isActive ? (hasLogin(u.email) ? 'Switch off and sign out' : 'Switch off') : 'Switch on'} pendingLabel="…" className={`rounded-[var(--ejo-radius-md)] border px-2 py-1 text-xs font-medium ${u.isActive ? 'border-[var(--ejo-error)]/40 text-[var(--ejo-error)]' : 'border-[var(--ejo-success)]/40 text-[var(--ejo-success)]'}`} />
                     </form>
                     {/* Delete (to the Recycle bin): the Owner / GMD and the Administrator, once the person is switched off. */}
                     {canDelete && !u.isActive && !u.roles.some((r) => r.isPlatform) ? (

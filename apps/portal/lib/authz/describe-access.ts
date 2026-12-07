@@ -12,9 +12,10 @@ export type AccessLine = { key: PermissionKey; label: string; where: string; add
 export type AccessGroup = { module: string; lines: AccessLine[] };
 
 const WHERE: Record<Scope, string> = {
-  ALL: 'across the whole organisation',
-  // One workshop (EDITION.multiBranch off): the branch is the workshop.
-  BRANCH: EDITION.multiBranch ? 'in your branch' : 'in the workshop',
+  // One workshop (EDITION.multiBranch off): the branch and the whole organisation are the workshop, so no
+  // line repeats "(in the workshop)"; only a narrower reach (department, assigned work, yourself) is said.
+  ALL: EDITION.multiBranch ? 'across the whole organisation' : '',
+  BRANCH: EDITION.multiBranch ? 'in your branch' : '',
   DEPARTMENT: 'in your department',
   ASSIGNED: 'on work assigned to you',
   OWN: 'for yourself',

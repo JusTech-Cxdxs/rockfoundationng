@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { getMyBrief, summariseMyBrief, type MyBrief } from '@/lib/actions/brief';
-import { BRIEF_SCOPES, BRIEF_SCOPE_LABEL, orderedSections, partOfDay, type BriefScope, type BriefSection } from '@/lib/brief/core';
+import { BRIEF_SCOPES, BRIEF_SCOPE_LABEL, countWithTitle, orderedSections, partOfDay, type BriefScope, type BriefSection } from '@/lib/brief/core';
 import { Icon, type IconName } from '@/components/ui';
 import { createMouthDriver, speakable, useSpeechOutput } from './voice';
 import { readPrefs } from './prefs';
@@ -126,11 +126,16 @@ export function EnyoBriefCard({ userKey }: { userKey: string }) {
       {/* Counts at a glance (also when closed). */}
       {brief && needs.length ? (
         <div className="relative flex flex-wrap gap-2 px-4 pb-3 sm:px-5">
-          {needs.slice(0, 6).map((s) => (
-            <Link key={s.key} href={s.href} className={`inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium transition hover:-translate-y-px ${s.overdue ? 'border-[var(--ejo-error)]/30 bg-[var(--ejo-error)]/8 text-[var(--ejo-error)]' : 'border-[var(--ejo-border)] bg-[var(--ejo-surface)] text-[var(--ejo-text)]'}`}>
-              <Icon name={ICON[s.key] ?? 'list'} size={14} /> <span className="font-semibold">{s.countLabel ?? s.count}</span> {s.title.toLowerCase()}
-            </Link>
-          ))}
+          {needs.slice(0, 6).map((s) => {
+            // A chip opens its list only when this person may open it (lib/brief/collect.ts); otherwise it is a plain count.
+            const cls = `inline-flex min-h-9 items-center gap-1.5 rounded-full border px-3 text-xs font-medium ${s.overdue ? 'border-[var(--ejo-error)]/30 bg-[var(--ejo-error)]/8 text-[var(--ejo-error)]' : 'border-[var(--ejo-border)] bg-[var(--ejo-surface)] text-[var(--ejo-text)]'}`;
+            const words = countWithTitle(s);
+            const count = String(s.countLabel ?? s.count);
+            const inner = <><Icon name={ICON[s.key] ?? 'list'} size={14} /> <span className="font-semibold">{count}</span> {words.slice(count.length + 1)}</>;
+            return s.href
+              ? <Link key={s.key} href={s.href} className={`${cls} transition hover:-translate-y-px`}>{inner}</Link>
+              : <span key={s.key} className={cls}>{inner}</span>;
+          })}
         </div>
       ) : null}
 
@@ -179,18 +184,22 @@ function SectionTile({ s }: { s: BriefSection }) {
         </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {s.overdue ? <span className="rounded-full bg-[var(--ejo-error)]/12 px-1.5 text-[10px] font-semibold text-[var(--ejo-error)]">{s.overdue} overdue</span> : null}
-          <Link href={s.href} className="text-sm font-bold text-[var(--ejo-text)] hover:text-[var(--ejo-primary)] hover:underline" aria-label={`${s.title}: ${s.countLabel ?? s.count}, open the list`}>{s.countLabel ?? s.count}</Link>
+          {s.href
+            ? <Link href={s.href} className="text-sm font-bold text-[var(--ejo-text)] hover:text-[var(--ejo-primary)] hover:underline" aria-label={`${s.title}: ${s.countLabel ?? s.count}, open the list`}>{s.countLabel ?? s.count}</Link>
+            : <span className="text-sm font-bold text-[var(--ejo-text)]">{s.countLabel ?? s.count}</span>}
         </span>
       </p>
       <ul className="mt-2 space-y-1.5">
         {s.items.slice(0, info ? 3 : 4).map((i, n) => (
           <li key={`${s.key}-${n}`} className="text-xs leading-snug">
-            <Link href={i.href} className={`font-medium hover:underline ${i.overdue ? 'text-[var(--ejo-error)]' : 'text-[var(--ejo-text)]'}`}>{i.title}</Link>
+            {i.href
+              ? <Link href={i.href} className={`font-medium hover:underline ${i.overdue ? 'text-[var(--ejo-error)]' : 'text-[var(--ejo-text)]'}`}>{i.title}</Link>
+              : <span className={`font-medium ${i.overdue ? 'text-[var(--ejo-error)]' : 'text-[var(--ejo-text)]'}`}>{i.title}</span>}
             {i.detail || i.when ? <span className="block truncate text-[var(--ejo-text-muted)]">{[i.detail, i.when].filter(Boolean).join(' · ')}</span> : null}
           </li>
         ))}
       </ul>
-      {s.count > (info ? 3 : 4) ? <Link href={s.href} className="mt-2 inline-flex min-h-8 items-center text-xs font-medium text-[var(--ejo-primary)] hover:underline">See all {s.countLabel ?? s.count} →</Link> : null}
+      {s.count > (info ? 3 : 4) && s.href ? <Link href={s.href} className="mt-2 inline-flex min-h-8 items-center text-xs font-medium text-[var(--ejo-primary)] hover:underline">See all {s.countLabel ?? s.count} →</Link> : null}
     </div>
   );
 }

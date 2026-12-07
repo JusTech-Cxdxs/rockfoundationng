@@ -34,7 +34,7 @@ export async function createBroadcastFormAction(f: FormData) {
     const startsAt = when === 'LATER' ? new Date(`${str(f, 'startsAt')}:00+01:00`) : new Date();
     if (when === 'LATER' && Number.isNaN(startsAt.getTime())) throw new Error('Choose the start date and time.');
     if (!str(f, 'sendEmail')) throw new Error('Choose whether to email it too.');
-    id = (await createBroadcast({ category: str(f, 'category'), title: str(f, 'title'), message: str(f, 'message'), audience: str(f, 'audience'), audienceIds: f.getAll('audienceIds').map(String), startsAt, duration: str(f, 'duration'), sendEmail: str(f, 'sendEmail') === 'yes' })).id;
+    id = (await createBroadcast({ category: str(f, 'category'), title: str(f, 'title'), message: str(f, 'message'), audience: str(f, 'audience'), audienceIds: f.getAll('audienceIds').map(String), startsAt, duration: str(f, 'duration'), sendEmail: str(f, 'sendEmail') === 'yes', confirmedCustomers: str(f, 'confirmCustomers') ? Number(str(f, 'confirmCustomers')) : undefined })).id;
   } catch (err) {
     back('/notifications/broadcasts/new', err, 'Could not create the broadcast.');
   }

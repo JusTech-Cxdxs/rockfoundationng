@@ -7,6 +7,8 @@ import { getOrganisation } from '@/lib/actions/organisation';
 import { DocumentHeader, SignatureBlock, DocumentFooter } from '@/components/print/DocumentHeader';
 import { PrintOnLoad } from '@/components/print/PrintOnLoad';
 import { formatDateTime } from '@/lib/utils/format-date';
+import { prisma } from '@ejo/database';
+import { hidesCustomerContact } from '@/lib/workshop/customer-contact';
 
 const SEVERITY_LABEL: Record<string, string> = {
   GOOD: 'Good',
@@ -123,6 +125,13 @@ export default async function PrintVehicleInspectionPage({
   const vehicleSummary = [jobCard.vehicle.year, jobCard.vehicle.make, jobCard.vehicle.model].filter(Boolean).join(' ') || '—';
   const statusLabel = inspection.status === 'COMPLETED' ? 'Completed' : 'In Progress';
 
+  // Done by Front Desk for the technician (or supervisor): both names, from the inspection's history.
+  const covered = await prisma.auditLog.findMany({ where: { entityType: 'VehicleInspection', entityId: inspection.id, action: { in: ['vehicle_inspection.started', 'vehicle_inspection.completed'] } }, orderBy: { createdAt: 'desc' }, select: { metadata: true } });
+  const forWhom = covered.map((c) => (c.metadata as { onBehalf?: { ofRole?: unknown; ofName?: unknown } } | null)?.onBehalf).find((o) => o && typeof o.ofRole === 'string');
+  const inspectedBy = forWhom ? `${inspection.inspectedBy.fullName}, for the ${String(forWhom.ofRole)}${typeof forWhom.ofName === 'string' && forWhom.ofName ? ` (${forWhom.ofName})` : ''}` : inspection.inspectedBy.fullName;
+  // Technicians see no customer address (lib/workshop/customer-contact.ts).
+  const hideContact = await hidesCustomerContact();
+
   const reviewedItems = inspection.items.filter((i: InspectionItem) => i.severity);
   const notReviewedItems = inspection.items.filter((i: InspectionItem) => !i.severity);
 
@@ -141,14 +150,14 @@ export default async function PrintVehicleInspectionPage({
 
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px 24px', marginTop: '20px' }}>
         <Field label="CUSTOMER" value={jobCard.customer.fullName} />
-        {jobCard.customer.address ? <Field label="CUSTOMER ADDRESS" value={jobCard.customer.address} /> : null}
+        {jobCard.customer.address && !hideContact ? <Field label="CUSTOMER ADDRESS" value={jobCard.customer.address} /> : null}
         <Field label="VEHICLE" value={vehicleSummary} />
         <Field label="PLATE NO." value={jobCard.vehicle.plateNumber ?? '—'} />
         <Field label="VIN / CHASSIS" value={jobCard.vehicle.chassisNumber ?? '—'} />
         <Field label="MILEAGE AT CHECK-IN" value={jobCard.mileageAtCheckIn != null ? `${jobCard.mileageAtCheckIn.toLocaleString('en-NG')} km` : '—'} />
         <Field label="DEPARTMENT" value={jobCard.department?.name ?? '—'} />
         <Field label="SUPERVISOR IN CHARGE" value={jobCard.supervisor?.fullName ?? 'Not yet assigned'} />
-        <Field label="INSPECTED BY" value={inspection.inspectedBy.fullName} />
+        <Field label="INSPECTED BY" value={inspectedBy} />
         <Field label="TECHNICIAN IN CHARGE" value={jobCard.assignedTechnician?.fullName ?? 'Not yet assigned'} />
         <Field
           label={inspection.status === 'COMPLETED' ? 'COMPLETED ON' : 'STARTED ON'}
@@ -177,7 +186,7 @@ export default async function PrintVehicleInspectionPage({
 
       <SignatureBlock
         issuerLabel="Inspected By"
-        issuerName={inspection.inspectedBy.fullName}
+        issuerName={inspectedBy}
         collectorLabel="Customer / Supervisor Acknowledgement"
         collectorName={null}
       />

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { as, open, uniq, waitOutcome } from './helpers';
+import { as, expectNoUrlError, open, uniq, waitOutcome } from './helpers';
 import { PORTAL_CUSTOMER, who } from './people';
 import { openJobCard, supervisorApproves, assignTechnician, technicianAccepts, expectStatus, jobNumber, jcForm, flowStep, setJobPeople, skipInspection } from './workflows';
 import { websiteUp, customerSignedIn, portal } from './customer';
@@ -60,6 +60,8 @@ for (const role of ROLES) {
     // The edition's own wording: switched off, kept in QuickBooks.
     await page.goto('/money/statements');
     await expect(page.getByText(/kept in QuickBooks Desktop/)).toBeVisible();
+    // …without naming the money feature itself.
+    await expect(page.getByText(/what customers owe/)).toHaveCount(0);
     // Downloads carry no file: a refusal, a 404 or the sign-in, never a 200 with a document.
     for (const url of MONEY_DOWNLOADS) {
       const res = await page.request.get(url, { maxRedirects: 0 });
@@ -108,6 +110,9 @@ test.describe.serial('the Job Card and QuickBooks', () => {
     await supervisorApproves(page, S.url);
     await assignTechnician(page);
     await technicianAccepts(page, S.url);
+    // The technician works on the vehicle: no customer phone, address or customer messages.
+    await expect(page.locator('main dt', { hasText: /^Contact$/ })).toHaveCount(0);
+    await expect(page.getByTestId('job-card-notice-whatsapp')).toHaveCount(0);
     const parts = page.getByTestId('parts-needed-panel');
     await expect(parts).toBeVisible();
     const name = `Front brake pads ${uniq()}`;
@@ -121,6 +126,10 @@ test.describe.serial('the Job Card and QuickBooks', () => {
     await expect(page.getByTestId('flow-step').and(page.locator('[data-key="inspection"]'))).toHaveAttribute('data-state', 'current');
     await skipInspection(page, 'Brake noise only: no inspection needed');
     await expect(page.locator('[data-testid="flow-step"][data-key="inspection"]')).toHaveAttribute('data-state', 'skipped');
+    // "Parts needed (1)" goes to the list on the page; the badge names the flow's step.
+    await expect(page.getByTestId('job-status')).toContainText('Parts needed');
+    await page.getByTestId('flow-parts-link').click();
+    await expect(page).toHaveURL(/#parts-needed$/);
     await flowStep(page, 'Start the work', { status: 'In Progress' });
     await expect(page.locator('[data-testid="flow-step"][data-key="work"]')).toHaveAttribute('data-state', 'current');
     await expect(page.locator('main')).not.toContainText(AMOUNT);
@@ -211,6 +220,7 @@ test('a cancellation: the Owner approves with no refund to authorise; the vehicl
   await open(page, url);
   const req = jcForm(page, 'Request cancellation');
   await req.locator('textarea[name="reason"]').fill('Customer decided to repair elsewhere');
+  await req.locator('input[name="confirmRequest"]').check();
   await req.getByRole('button', { name: 'Request cancellation' }).click();
   await expect(page.getByRole('button', { name: 'Request cancellation' })).toHaveCount(0);
   await as(page, 'owner');
@@ -235,11 +245,13 @@ test('the customer portal shows progress, never an amount', async ({ page, reque
   test.skip(!(await websiteUp(request)), 'The customer website is not running');
   test.setTimeout(180_000);
   await customerSignedIn(page, PORTAL_CUSTOMER);
-  for (const path of ['/dashboard', '/dashboard/services', '/dashboard/vehicles', '/dashboard/notifications', '/dashboard/support', '/dashboard/fleet-report']) {
+  for (const path of ['/dashboard', '/dashboard/services', '/dashboard/vehicles', '/dashboard/notifications', '/dashboard/support', '/dashboard/fleet-report', '/dashboard/profile']) {
     await page.goto(portal(path));
     const body = (await page.locator('body').textContent()) ?? '';
     expect(body, path).not.toMatch(AMOUNT);
     expect(body, path).not.toMatch(/\b(Pay now|Balance due|Amount paid|Approve the estimate)\b/i);
+    // Progress and support only: no money notes, and one workshop (never "your branch").
+    expect(body, path).not.toMatch(/storage charges|Estimate and invoice|estimate and invoice|invoices and statements|your branch/i);
   }
   // Payments is gone: the address leads back to the overview.
   await page.goto(portal('/dashboard/payments'));
@@ -300,6 +312,8 @@ test('old money records stay in the database and never show (hide, do not destro
     const body = (await page.locator('body').textContent()) ?? '';
     expect(body).not.toMatch(AMOUNT);
     expect(body).not.toMatch(FIGURES);
+    // No "Estimate and invoice" note either: the page is about the vehicle's progress.
+    expect(body).not.toMatch(/estimate|invoice/i);
     // The invoice page is simply not there: a real 404 ("Page not found"), with no invoice number or amount.
     const res = await page.goto(portal(`/dashboard/services/jc/${id}/invoice`));
     expect(res?.status()).toBe(404);
@@ -336,14 +350,22 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
 
   await skipInspection(page, 'customer in a hurry');
   // Each step of theirs asks for a reason naming whose step it is.
-  await expect(page.getByTestId('job-flow').getByText(`Reason (you are doing this for ${tech.name})`)).toBeVisible();
+  await expect(page.getByTestId('job-flow').getByText(`Reason (you are doing this for the Technician (${tech.name}))`).first()).toBeVisible();
   await flowStep(page, 'Start the work', { reason: 'technician on another job', status: 'In Progress' });
   await flowStep(page, 'Waiting for parts', { reason: 'covering: parts', status: 'Awaiting Parts' });
   await flowStep(page, 'Parts arrived: carry on with the work', { reason: 'covering: parts arrived', status: 'In Progress' });
-  await expect(page.getByTestId('job-flow').getByText(`Reason (you are doing this for ${sup.name})`)).toBeVisible();
-  await flowStep(page, 'Ready for collection', { reason: 'supervisor at the dealer today', status: 'Ready for Collection' });
+  // Ready passes through the technician's "work done" and the supervisor's sign-off: a reason for each, labelled for whom.
+  const ready = page.getByTestId('job-flow').locator('form').filter({ has: page.getByRole('button', { name: 'Ready for collection' }) });
+  await expect(ready.getByText(`Reason (you are doing this for the Technician (${tech.name}))`)).toBeVisible();
+  await expect(ready.getByText(`Reason (you are doing this for the Workshop Supervisor (${sup.name}))`)).toBeVisible();
+  await flowStep(page, 'Ready for collection', { reason: 'supervisor at the dealer today', technicianReason: 'technician off sick', status: 'Ready for Collection' });
+  // Each step is recorded for its own person, with that person's reason.
+  const hops = await db().auditLog.findMany({ where: { entityType: 'JobCard', entityId: id, action: 'job_card.status_updated' }, select: { metadata: true } });
+  const hop = (to: string) => hops.map((h) => h.metadata as { to?: string; onBehalf?: { ofRole?: string; reason?: string } }).find((m) => m.to === to);
+  expect(hop('QUALITY_CHECK')?.onBehalf).toMatchObject({ ofRole: 'Technician', reason: 'technician off sick' });
+  expect(hop('COMPLETED')?.onBehalf).toMatchObject({ ofRole: 'Workshop Supervisor', reason: 'supervisor at the dealer today' });
   // Collected before Accounts' QuickBooks invoice number: the desk says why.
-  await flowStep(page, 'Collected and closed', { collectedBy: 'Ada Customer (driver)', reason: 'fleet customer, invoiced monthly', status: 'Checked Out' });
+  await flowStep(page, 'Collected and closed', { collectedBy: 'Ada Customer (driver)', reason: 'customer sent a driver to collect it', status: 'Checked Out' });
 
   // The history says who did it, for whom, and why.
   const audit = await db().auditLog.findMany({ where: { entityType: 'JobCard', entityId: id }, select: { action: true, metadata: true } });
@@ -357,7 +379,7 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
   await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Technician');
   await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Workshop Supervisor');
   await expect(page.locator('main')).toContainText('supervisor at the dealer today');
-  await expect(page.locator('main')).toContainText('fleet customer, invoiced monthly');
+  await expect(page.locator('main')).toContainText('customer sent a driver to collect it');
 
   // A technician who logs in sees only their own jobs.
   await as(page, 'front-desk');
@@ -390,4 +412,36 @@ test('a technician with no login: picked from the staff list, steps taken at the
   await flowStep(page, 'Start the work', { status: 'In Progress' });
   const row = await prisma.auditLog.findFirst({ where: { entityType: 'JobCard', entityId: id, action: 'job_card.status_updated' }, orderBy: { createdAt: 'desc' }, select: { metadata: true } });
   expect(JSON.stringify(row?.metadata ?? {})).toContain('Recorded at the desk (no login)');
+});
+
+/** The inspection: Complete keeps the edit made just before it; cancelling asks first and is gone once complete. */
+test('the inspection: Complete saves the pending checklist edits; Cancel needs a confirmation and is not offered once complete', async ({ page }) => {
+  test.setTimeout(180_000);
+  await as(page, 'front-desk');
+  const url = await openJobCard(page, { plate: (await freshVehicle('INS')).plate, complaint: 'Check before the long trip' });
+  const id = url.split('/').pop()!;
+  // One way in to the inspection on the Job Card (the flow's button).
+  await expect(page.getByRole('link', { name: 'Start or skip the inspection' })).toHaveCount(0);
+  await page.getByTestId('flow-inspect').click();
+  await page.waitForURL(/\/inspection$/);
+  await page.getByRole('button', { name: 'Start Inspection' }).click();
+  await expect(page.locator('select[aria-label="Severity"]').first()).toBeVisible();
+  // Cancelling asks first: the box must be ticked.
+  const cancel = page.getByTestId('inspection-cancel');
+  await cancel.locator('summary').click();
+  await expect(cancel).toContainText('This deletes the whole checklist');
+  // An edit, then straight to Complete (no Save first).
+  const first = page.locator('select[aria-label="Severity"]').first();
+  const itemId = ((await first.getAttribute('name')) ?? '').replace('severity-', '');
+  await first.selectOption('ATTENTION');
+  await page.getByRole('button', { name: 'Complete Inspection' }).click();
+  await waitOutcome(page, /status=completed|error=/);
+  expectNoUrlError(page);
+  const item = await db().vehicleInspectionItem.findUniqueOrThrow({ where: { id: itemId }, select: { severity: true } });
+  expect(item.severity).toBe('ATTENTION');
+  await expect(page.getByTestId('inspection-cancel')).toHaveCount(0);
+  // One link back to the Job Card, and no estimate wording.
+  await expect(page.locator('main').getByRole('link', { name: /Back to/ })).toHaveCount(1);
+  await expect(page.locator('main')).not.toContainText(/estimate/i);
+  expect(await db().vehicleInspection.count({ where: { jobCardId: id, status: 'COMPLETED' } })).toBe(1);
 });

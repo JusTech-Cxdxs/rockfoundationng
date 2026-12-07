@@ -4,6 +4,7 @@ import { as, latestMail, open, uniq } from './helpers';
 import { WEB, customerSignedIn, portal, websiteUp } from './customer';
 import { db, freshVehicle } from './db';
 import { jobNumber, openJobCard } from './workflows';
+import { FINANCE_ON } from './edition';
 
 /**
  * Enyo for customers and website visitors, end to end, against the stand-in
@@ -65,7 +66,8 @@ test.describe('a signed-in customer', () => {
     const answer = await ask(page, `[[tool:job_status {"number":"${S.number}"}]]`);
     await expect(answer).toContainText('Here is what I found');
     await expect(answer).toContainText(S.number);
-    await expect(answer).toContainText('Checked in');
+    // With finance off the customer reads the same step names as the stepper: a job just checked in is at "Inspection".
+    await expect(answer).toContainText(FINANCE_ON ? 'Checked in' : '"status":"Inspection"');
     await expect(answer.getByTestId('enyo-error')).toHaveCount(0);
   });
 

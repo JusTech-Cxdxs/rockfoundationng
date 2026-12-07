@@ -1,6 +1,7 @@
 import { registrationLine as registrationLineOf } from '../utils/registration-line';
 import { Document, Page, Text, View, Image, StyleSheet } from '@react-pdf/renderer';
 import { PLATFORM } from '../brand';
+import { EDITION } from '@ejo/utils/edition';
 import { PDF_FONT, registerPdfFonts } from './fonts';
 import type { InspectionPdfItem, InspectionPdfProps } from './document-types';
 export type { InspectionPdfItem, InspectionPdfProps } from './document-types';
@@ -9,12 +10,11 @@ const styles = StyleSheet.create({
   page: { paddingTop: 32, paddingBottom: 32, paddingHorizontal: 36, fontSize: 10, fontFamily: PDF_FONT, color: '#0F172A' },
   headerRow: { flexDirection: 'row', alignItems: 'center' },
   logo: { width: 44, height: 53 },
-  wordmarkWrap: { marginLeft: 8 },
-  wordmarkTop: { fontSize: 20, fontFamily: PDF_FONT, fontWeight: 'bold' },
-  wordmarkBottomRow: { flexDirection: 'row', alignItems: 'center', marginTop: 2 },
-  wordmarkRule: { flex: 1, borderBottomWidth: 1, borderBottomColor: '#EC3237', marginRight: 5 },
-  wordmarkBottom: { fontSize: 10, fontFamily: PDF_FONT, fontWeight: 'bold', color: '#334155' },
-  docTitleWrap: { marginLeft: 'auto', alignItems: 'flex-end' },
+  wordmarkWrap: { marginLeft: 8, flexShrink: 1 },
+  // The whole name in one piece (never "Rock" on a line of its own), over a short accent rule.
+  wordmark: { fontSize: 17, fontFamily: PDF_FONT, fontWeight: 'bold' },
+  wordmarkUnderline: { width: 40, borderBottomWidth: 1, borderBottomColor: '#EC3237', marginTop: 4 },
+  docTitleWrap: { marginLeft: 'auto', paddingLeft: 10, alignItems: 'flex-end', flexShrink: 0, maxWidth: 190 },
   docTitle: { fontSize: 13, fontFamily: PDF_FONT, fontWeight: 'bold', color: '#3E4095' },
   docRef: { fontSize: 11, marginTop: 2 },
   ruleThick: { borderBottomWidth: 1.5, borderBottomColor: '#EC3237', marginTop: 12, paddingTop: 8 },
@@ -69,9 +69,7 @@ export function InspectionPdf(props: InspectionPdfProps) {
   registerPdfFonts();
   const { organisation, branch, logoUrl, jobNumber, customerName, vehicleDescription, plateNumber, chassisNumber, inspectedByName, completedOnLabel, reviewedItems } = props;
 
-  const nameWords = organisation.name.trim().split(/\s+/);
-  const wordmarkTop = nameWords[0] ?? organisation.name;
-  const wordmarkBottom = nameWords.slice(1).join(' ');
+  const wordmark = organisation.name.trim().replace(/\s+/g, ' ');
   const registrationLine = registrationLineOf(organisation);
 
   const bySection = new Map<string, InspectionPdfItem[]>();
@@ -91,13 +89,8 @@ export function InspectionPdf(props: InspectionPdfProps) {
           {/* eslint-disable-next-line jsx-a11y/alt-text */}
           <Image src={logoUrl} style={styles.logo} />
           <View style={styles.wordmarkWrap}>
-            <Text style={styles.wordmarkTop}>{wordmarkTop}</Text>
-            {wordmarkBottom ? (
-              <View style={styles.wordmarkBottomRow}>
-                <View style={styles.wordmarkRule} />
-                <Text style={styles.wordmarkBottom}>{wordmarkBottom}</Text>
-              </View>
-            ) : null}
+            <Text style={styles.wordmark}>{wordmark}</Text>
+            <View style={styles.wordmarkUnderline} />
           </View>
           <View style={styles.docTitleWrap}>
             <Text style={styles.docTitle}>Vehicle Inspection Report</Text>
@@ -108,7 +101,7 @@ export function InspectionPdf(props: InspectionPdfProps) {
         <View style={styles.ruleThick}>
           {organisation.legalName ? (
             <>
-              <Text style={styles.eyebrow}>LEGAL OPERATIONAL LEDGER / CORPORATE HQ</Text>
+              <Text style={styles.eyebrow}>{EDITION.multiBranch ? 'LEGAL OPERATIONAL LEDGER / CORPORATE HQ' : 'REGISTERED BUSINESS'}</Text>
               <Text style={styles.legalName}>{organisation.legalName}</Text>
             </>
           ) : null}
@@ -120,10 +113,10 @@ export function InspectionPdf(props: InspectionPdfProps) {
         </View>
 
         <View style={styles.ruleThin}>
-          <Text style={styles.eyebrow}>EXECUTING FACILITY / BRANCH</Text>
+          <Text style={styles.eyebrow}>{EDITION.multiBranch ? 'EXECUTING FACILITY / BRANCH' : 'WORKSHOP'}</Text>
           <Text style={styles.legalName}>{branch.name}</Text>
           {branch.address ? <Text style={styles.smallMuted}>{branch.address}</Text> : null}
-          {branch.hotlines.length > 0 ? <Text style={styles.smallMuted}>Facility Hotlines: {branch.hotlines.join('  |  ')}</Text> : null}
+          {branch.hotlines.length > 0 ? <Text style={styles.smallMuted}>{EDITION.multiBranch ? 'Facility Hotlines' : 'Workshop Hotlines'}: {branch.hotlines.join('  |  ')}</Text> : null}
           {branch.email ? <Text style={styles.smallMuted}>Email: {branch.email}</Text> : null}
         </View>
 

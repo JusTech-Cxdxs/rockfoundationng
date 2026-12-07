@@ -1,4 +1,5 @@
 import { redirect } from 'next/navigation';
+import { EDITION } from '@ejo/utils/edition';
 import { requireUser } from '@/lib/actions/workshop';
 import { getDashboardNotifications } from '@/lib/actions/dashboard';
 import { approvalArea, approvalAreaOn, APPROVAL_AREAS, type ApprovalArea } from '@/lib/approvals';
@@ -12,7 +13,7 @@ import { guardRoute } from '@/lib/authz/server';
 
 const AREA_ICON: Record<ApprovalArea, IconName> = { Workshop: 'wrench', Store: 'package', Money: 'receipt' };
 const AREA_HINT: Record<ApprovalArea, string> = {
-  Workshop: 'Estimates, discounts, jobs to supervise, closing and cancelling',
+  Workshop: EDITION.money ? 'Estimates, discounts, jobs to supervise, closing and cancelling' : 'Jobs to supervise, closing and cancelling',
   Store: 'Parts requests',
   Money: 'Credit notes',
 };

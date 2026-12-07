@@ -49,18 +49,22 @@ const Dot = ({ className }: { className: string }) => <span className={`inline-b
 
 export function InspectionWorkspace({
   jobCardId,
-  vehicleId,
+  vehicleHref = null,
   jobNumber,
   vehicleDescription,
   vehicleType,
   template,
   inspection,
   onBehalfOf = null,
+  finished = null,
 }: {
   /** Set when the viewer covers for the job's supervisor or technician ("the Technician (Name)"): a reason is asked for. */
   onBehalfOf?: string | null;
+  /** The Job Card is collected or cancelled ("checked out", "cancelled"): the inspection is history, nothing to start or change. */
+  finished?: string | null;
   jobCardId: string;
-  vehicleId: string;
+  /** The vehicle's page, when this person may open it; otherwise its name is plain text. */
+  vehicleHref?: string | null;
   jobNumber: string;
   vehicleDescription: string;
   vehicleType: 'PASSENGER' | 'COMMERCIAL';
@@ -128,14 +132,14 @@ export function InspectionWorkspace({
       <div className="mb-6 flex items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[var(--ejo-text)] sm:text-2xl">Vehicle inspection</h1>
-          <p className="mt-1 text-sm">
-            <LoadingLink href={`/workshop/job-cards/${jobCardId}`} className="text-[var(--ejo-primary)] hover:underline">
-              {jobNumber}
-            </LoadingLink>
+          <p className="mt-1 text-sm text-[var(--ejo-text)]">
+            <span className="font-medium">{jobNumber}</span>
             {' — '}
-            <LoadingLink href={`/workshop/vehicles/${vehicleId}/edit`} className="text-[var(--ejo-primary)] hover:underline">
-              {vehicleDescription}
-            </LoadingLink>
+            {vehicleHref ? (
+              <LoadingLink href={vehicleHref} className="text-[var(--ejo-primary)] hover:underline">
+                {vehicleDescription}
+              </LoadingLink>
+            ) : vehicleDescription}
           </p>
           <div className="mt-3 inline-block rounded-[var(--ejo-radius-md)] bg-[var(--ejo-info)]/10 px-3 py-2 text-sm text-[var(--ejo-text)]">
             <span className="font-medium">{vehicleType === 'COMMERCIAL' ? 'Commercial Vehicle' : 'Passenger Vehicle'}</span>{' '}
@@ -161,18 +165,20 @@ export function InspectionWorkspace({
             {inspection.skippedAt ? ` on ${formatDateTime(new Date(inspection.skippedAt))}` : ''}.
           </p>
           {inspection.skipReason ? <p className="mt-2 text-[var(--ejo-text-muted)]">Reason: {inspection.skipReason}</p> : null}
-          <LoadingLink
-            href={`/workshop/job-cards/${jobCardId}`}
-            className="mt-3 inline-block text-xs font-medium text-[var(--ejo-primary)] hover:underline"
-          >
-            Need to raise an estimate anyway? Go to {jobNumber} →
-          </LoadingLink>
+          {finished ? null : (
           <form action={cancelVehicleInspectionFormAction} className="mt-4">
             <FormPendingOverlay />
             <input type="hidden" name="jobCardId" value={jobCardId} />
             <input type="hidden" name="redirectTo" value={`/workshop/job-cards/${jobCardId}/inspection`} />
+            {/* Only the skip is undone: there is no checklist to lose. */}
+            <input type="hidden" name="confirm" value="yes" />
             <SubmitButton label="Reopen — Inspect or Skip Again" pendingLabel="Reopening…" className="rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] px-4 py-2.5 text-sm font-medium text-[var(--ejo-text)] hover:bg-[var(--ejo-bg)]" />
           </form>
+          )}
+        </div>
+      ) : !inspection && finished ? (
+        <div className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5 text-sm text-[var(--ejo-text-muted)]" data-testid="inspection-none">
+          No inspection was recorded on this Job Card. It is {finished}, so an inspection can no longer be started.
         </div>
       ) : !inspection ? (
         <div className="grid max-w-lg gap-3 sm:grid-cols-2">
@@ -329,63 +335,81 @@ export function InspectionWorkspace({
               </div>
             ) : null}
 
-            <SubmitButton
-              label="Save Changes"
-              pendingLabel="Saving…"
-              className="mt-6 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-5 py-2.5 text-sm font-medium text-white hover:opacity-90"
-            />
+            {finished ? null : (
+              <>
+                <SubmitButton
+                  label="Save Changes"
+                  pendingLabel="Saving…"
+                  className="mt-6 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-5 py-2.5 text-sm font-medium text-white hover:opacity-90"
+                />
+
+                {/* Complete is part of this form: the checklist above is saved in the same press, so no edit is lost. */}
+                <div className="mt-6 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5" data-testid="inspection-complete">
+                  <h2 className="text-sm font-semibold text-[var(--ejo-text)]">{isCompleted ? 'Update completion' : 'Complete this inspection'}</h2>
+                  <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
+                    {isCompleted
+                      ? 'Already marked complete. Any changes above are saved with it, and the notes below are updated.'
+                      : "Saves the checklist above and marks the inspection as done. Items you haven't reviewed stay Not Reviewed, and nothing is locked."}
+                  </p>
+                  <textarea id="inspectionworkspace-text-1"
+                    name="notes"
+                    rows={2}
+                    defaultValue={inspection.notes ?? ''}
+                    placeholder="Optional overall notes"
+                    className="mt-3 w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2.5 text-sm text-[var(--ejo-text)]"
+                  />
+                  <RefineTextButton targetId="inspectionworkspace-text-1" />
+                  {onBehalfOf ? (
+                    <label className="mt-3 block text-xs text-[var(--ejo-text-muted)]">
+                      You are doing this on behalf of {onBehalfOf}. Reason (needed to complete)
+                      <input name="onBehalfReason" minLength={3} maxLength={300} data-testid="inspection-complete-on-behalf-reason" className="mt-1 w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2.5 text-sm text-[var(--ejo-text)]" />
+                    </label>
+                  ) : null}
+                  <SubmitButton
+                    label={isCompleted ? 'Update Completion' : 'Complete Inspection'}
+                    pendingLabel="Saving…"
+                    formAction={completeVehicleInspectionFormAction}
+                    className="mt-3 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-success)] px-4 py-2.5 text-sm font-medium text-white hover:opacity-90"
+                  />
+                  {isCompleted && inspection.completedAt ? (
+                    <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">
+                      Completed by {inspection.inspectedBy.fullName} on {formatDateTime(new Date(inspection.completedAt))}.
+                    </p>
+                  ) : null}
+                </div>
+              </>
+            )}
           </form>
 
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            <form action={completeVehicleInspectionFormAction} className="rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-5">
-              <FormPendingOverlay />
-              <h2 className="text-sm font-semibold text-[var(--ejo-text)]">{isCompleted ? 'Update completion' : 'Complete this inspection'}</h2>
-              <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
-                {isCompleted
-                  ? 'Already marked complete. The items above can still be edited; saving here updates the notes below.'
-                  : "Marks the inspection as done. Items you haven't reviewed stay Not Reviewed, and nothing is locked."}
-              </p>
-              <input type="hidden" name="inspectionId" value={inspection.id} />
-              <input type="hidden" name="jobCardId" value={jobCardId} />
-              <textarea id="inspectionworkspace-text-1"
-                name="notes"
-                rows={2}
-                defaultValue={inspection.notes ?? ''}
-                placeholder="Optional overall notes"
-                className="mt-3 w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2.5 text-sm text-[var(--ejo-text)]"
-              />
-              <RefineTextButton targetId="inspectionworkspace-text-1" />
-              <SubmitButton
-                label={isCompleted ? 'Update Completion' : 'Complete Inspection'}
-                pendingLabel="Saving…"
-                className="mt-3 rounded-[var(--ejo-radius-md)] bg-[var(--ejo-success)] px-4 py-2.5 text-sm font-medium text-white hover:opacity-90"
-              />
-              {isCompleted && inspection.completedAt ? (
-                <>
-                  <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">
-                    Completed by {inspection.inspectedBy.fullName} on {formatDateTime(new Date(inspection.completedAt))}.
-                  </p>
-                  <LoadingLink
-                    href={`/workshop/job-cards/${jobCardId}`}
-                    className="mt-2 inline-block text-xs font-medium text-[var(--ejo-primary)] hover:underline"
-                  >
-                    Back to the Job Card to prepare the estimate →
-                  </LoadingLink>
-                </>
-              ) : null}
-            </form>
+          {finished && isCompleted && inspection.completedAt ? (
+            <p className="mt-4 text-xs text-[var(--ejo-text-muted)]">
+              Completed by {inspection.inspectedBy.fullName} on {formatDateTime(new Date(inspection.completedAt))}.
+            </p>
+          ) : null}
 
-            <form action={cancelVehicleInspectionFormAction}>
-              <FormPendingOverlay />
-              <input type="hidden" name="jobCardId" value={jobCardId} />
-              <input type="hidden" name="redirectTo" value={`/workshop/job-cards/${jobCardId}/inspection`} />
-              <SubmitButton
-                label="Cancel This Inspection"
-                pendingLabel="Cancelling…"
-                className="rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)] px-4 py-2.5 text-sm font-medium text-[var(--ejo-error)] hover:bg-[var(--ejo-error)]/10"
-              />
-            </form>
-          </div>
+          {/* Cancelling deletes the checklist: never offered once complete, and asked twice before. */}
+          {!isCompleted && !finished ? (
+            <details className="mt-6 max-w-xl rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-error)]/30 bg-[var(--ejo-error)]/5 p-4" data-testid="inspection-cancel">
+              <summary className="cursor-pointer list-none text-sm font-medium text-[var(--ejo-error)]">Cancel This Inspection…</summary>
+              <form action={cancelVehicleInspectionFormAction} className="mt-3 space-y-3">
+                <FormPendingOverlay />
+                <input type="hidden" name="jobCardId" value={jobCardId} />
+                <input type="hidden" name="redirectTo" value={`/workshop/job-cards/${jobCardId}/inspection`} />
+                <p role="alert" className="text-sm text-[var(--ejo-text)]">
+                  This deletes the whole checklist recorded so far ({inspection.items.filter((i) => i.severity).length} of {inspection.items.length} items reviewed). It cannot be undone; the Job Card goes back to &ldquo;start or skip the inspection&rdquo;.
+                </p>
+                <label className="flex items-start gap-2 text-sm text-[var(--ejo-text)]">
+                  <input type="checkbox" name="confirm" value="yes" required className="mt-1" />
+                  Yes, delete this checklist
+                </label>
+                <SubmitButton
+                  label="Cancel This Inspection"
+                  pendingLabel="Cancelling…"
+                  className="rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)] px-4 py-2.5 text-sm font-medium text-[var(--ejo-error)] hover:bg-[var(--ejo-error)]/10"
+                />
+              </form>
+            </details>
+          ) : null}
         </>
       )}
     </div>

@@ -1,4 +1,5 @@
 import { renderEmailLayout, html, greeting, para, details } from './layout';
+import { financeInEdition } from '@ejo/utils/edition';
 
 export type CustomerJobCardClosedEmailOptions = {
   customerName: string;
@@ -13,7 +14,10 @@ export type CustomerJobCardClosedEmailOptions = {
 export function renderCustomerJobCardClosedEmail(o: CustomerJobCardClosedEmailOptions): string {
   const bodyHtml = html`
     ${greeting(o.customerName)}
-    ${para(`Job Card ${o.jobNumber} for your ${o.vehicleDescription} is now closed. The work and payment are fully settled, and the full record stays available in your customer portal.`)}
+    ${para(financeInEdition()
+      ? `Job Card ${o.jobNumber} for your ${o.vehicleDescription} is now closed. The work and payment are fully settled, and the full record stays available in your customer portal.`
+      // Finance off: closing says nothing about money (the vehicle may have left before Accounts invoiced it).
+      : `Job Card ${o.jobNumber} for your ${o.vehicleDescription} is now closed. The full record stays available in your customer portal.`)}
     ${details([
       ['Job Card', o.jobNumber],
       ['Vehicle', o.vehicleDescription],

@@ -25,7 +25,7 @@ function jobList(params: Record<string, string>): string {
  */
 
 export type MyWorkItem = { id: string; title: string; detail: string; url: string; createdAt: Date };
-export type MyJob = { kind: 'JC'; id: string; number: string; status: string; as: 'Technician' | 'Supervisor'; vehicle: string; url: string; updatedAt: Date };
+export type MyJob = { kind: 'JC'; id: string; number: string; status: string; as: 'Technician' | 'Supervisor'; /** This person is the job's technician (perhaps its supervisor as well). */ technician: boolean; vehicle: string; url: string; updatedAt: Date };
 export type MyNumber = { label: string; value: number; hint: string; href?: string; icon: string; suffix?: string; decimals?: number; tone?: 'brand' | 'warning' | 'success' | 'neutral' };
 
 const JC_OPEN = ['CHECKED_IN', 'IN_PROGRESS', 'AWAITING_PARTS', 'QUALITY_CHECK', 'AWAITING_CUSTOMER_APPROVAL'] as const;
@@ -90,10 +90,34 @@ export async function getMyJobs(): Promise<MyJob[]> {
   const user = await requireUser();
   const work = await jobCardReach({ lens: false });
   const veh = { select: { plateNumber: true, make: true, model: true } } as const;
-  const jcs = await prisma.jobCard.findMany({ where: { ...work, status: { in: [...JC_OPEN, 'COMPLETED', 'READY_FOR_COLLECTION'] }, OR: [{ assignedTechnicianId: user.id }, { supervisorId: user.id }] }, orderBy: { updatedAt: 'desc' }, take: 12, select: { id: true, jobNumber: true, status: true, supervisorId: true, updatedAt: true, vehicle: veh } });
+  const jcs = await prisma.jobCard.findMany({ where: { ...work, status: { in: [...JC_OPEN, 'COMPLETED', 'READY_FOR_COLLECTION'] }, OR: [{ assignedTechnicianId: user.id }, { supervisorId: user.id }] }, orderBy: { updatedAt: 'desc' }, take: 12, select: { id: true, jobNumber: true, status: true, supervisorId: true, assignedTechnicianId: true, updatedAt: true, vehicle: veh } });
   type V = { plateNumber: string | null; make: string | null; model: string | null } | null;
   const car = (v: V) => [v?.plateNumber, [v?.make, v?.model].filter(Boolean).join(' ')].filter(Boolean).join(' · ');
-  return jcs.map((j: (typeof jcs)[number]) => ({ kind: 'JC' as const, id: j.id, number: j.jobNumber, status: j.status, as: j.supervisorId === user.id ? 'Supervisor' as const : 'Technician' as const, vehicle: car(j.vehicle), url: `/workshop/job-cards/${j.id}`, updatedAt: j.updatedAt }));
+  return jcs.map((j: (typeof jcs)[number]) => ({ kind: 'JC' as const, id: j.id, number: j.jobNumber, status: j.status, as: j.supervisorId === user.id ? 'Supervisor' as const : 'Technician' as const, technician: j.assignedTechnicianId === user.id, vehicle: car(j.vehicle), url: `/workshop/job-cards/${j.id}`, updatedAt: j.updatedAt }));
+}
+
+/**
+ * How many open jobs this person has, by the part they play (technician,
+ * supervisor), each with the filtered Job Cards list that shows exactly
+ * those: the technician's count is the same as "My jobs in the workshop".
+ * A part with no jobs is left out, except the technician's own (it may be 0).
+ */
+export type MyJobGroup = { as: 'Technician' | 'Supervisor'; total: number; href: string };
+export async function getMyJobGroups(): Promise<MyJobGroup[]> {
+  const user = await requireUser();
+  const on = (k: Parameters<typeof allows>[0]) => (isOffPermission(k) ? Promise.resolve(false) : allows(k));
+  const [canWork, canSupervise] = await Promise.all([on('workshop.job.work'), on('workshop.job.supervise')]);
+  const jobs = await jobCardReach({ lens: false });
+  const open = stageWhere('open') as Prisma.JobCardWhereInput;
+  const count = (mine: Prisma.JobCardWhereInput) => prisma.jobCard.count({ where: { AND: [jobs, mine, open] } }).catch(() => 0);
+  const [asTech, asSup] = await Promise.all([
+    canWork ? count({ assignedTechnicianId: user.id }) : Promise.resolve(0),
+    canWork || canSupervise ? count({ supervisorId: user.id }) : Promise.resolve(0),
+  ]);
+  const out: MyJobGroup[] = [];
+  if (canWork) out.push({ as: 'Technician', total: asTech, href: jobList({ stage: 'open', technician: user.id }) });
+  if (asSup > 0 || (canSupervise && !canWork)) out.push({ as: 'Supervisor', total: asSup, href: jobList({ stage: 'open', supervisor: user.id }) });
+  return out;
 }
 
 /** This month's numbers for the work this person does — only the tiles for

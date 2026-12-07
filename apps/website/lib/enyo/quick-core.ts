@@ -4,6 +4,7 @@
  * budget, arrive at once, and are what a busy model falls back on — so a visitor never meets "try again in a minute" for a
  * question the records can answer. Pure (no database), tested.
  */
+import { yourBranch } from '../customer-portal/words';
 
 export type QuickInfo = {
   organisation: string;
@@ -77,7 +78,7 @@ const PROGRESS_WORDS = /\b(ready|status|progress|collect(ion)?|pick (it|my car|m
 export function financeOffAnswer(message: string, info: QuickInfo): string | null {
   const text = message.trim();
   if (!MONEY_QUESTION.test(text) || PROGRESS_WORDS.test(text)) return null;
-  return `Estimates, invoices and payments are not shown here. ${info.organisation} sends your estimate and your invoice to you directly, and your branch can answer any question about them:\n${contactText(info)}`;
+  return `Estimates, invoices and payments are not shown here. ${info.organisation} sends your estimate and your invoice to you directly, and ${yourBranch()} can answer any question about them:\n${contactText(info)}`;
 }
 
 /** What to say when the model cannot answer at all just now: the records if they help, else how to reach a person. */

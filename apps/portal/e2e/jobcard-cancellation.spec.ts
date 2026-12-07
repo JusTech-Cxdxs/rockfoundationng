@@ -64,6 +64,7 @@ test('front desk asks to cancel; the Owner sees the refund it authorises and app
   await open(page, S.url);
   const req = jcForm(page, 'Request cancellation');
   await req.locator('textarea[name="reason"]').fill('Customer decided to repair elsewhere');
+  await req.locator('input[name="confirmRequest"]').check();
   await req.getByRole('button', { name: 'Request cancellation' }).click();
   await expect(page.getByRole('button', { name: 'Request cancellation' })).toHaveCount(0);
   await expect(card(page, 'Cancellation history')).toContainText('Awaiting Owner Decision');

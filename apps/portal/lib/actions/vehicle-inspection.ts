@@ -2,7 +2,9 @@
 import { logFailure } from '@/lib/log';
 
 import { authorizeOnJobCard, getPrincipal, seeJobCard } from '@/lib/authz/server';
-import { checkReason, coverLabel, ownsStep, type OnBehalf } from '@/lib/workshop/on-behalf';
+import { checkReason, coverLabel, NO_LOGIN_REASON, ownsStep, type OnBehalf } from '@/lib/workshop/on-behalf';
+import { hasLogin } from '@/lib/staff-rules';
+import { financeOn } from '@/lib/modules';
 import { prisma } from '@ejo/database';
 import { requireUser } from './workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
@@ -46,14 +48,17 @@ async function openJobCard(jobCardId: string) {
 async function inspectionOnBehalf(jobCardId: string, reason: string | null | undefined): Promise<OnBehalf | null> {
   const p = await getPrincipal();
   if (p.isSuperAdmin) return null;
-  const jc = await prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { supervisorId: true, assignedTechnicianId: true, supervisor: { select: { fullName: true } }, assignedTechnician: { select: { fullName: true } } } });
+  const jc = await prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { supervisorId: true, assignedTechnicianId: true, supervisor: { select: { fullName: true, email: true } }, assignedTechnician: { select: { fullName: true, email: true } } } });
   if (!jc) return null;
   const owners = [jc.supervisorId, jc.assignedTechnicianId];
   if (ownsStep(p.userId, owners) || !owners.some(Boolean)) return null;
   const ofRole = jc.assignedTechnicianId ? 'Technician' as const : 'Workshop Supervisor' as const;
-  const checked = checkReason(reason, ofRole);
+  const owner = jc.assignedTechnician ?? jc.supervisor;
+  // Someone without a login never does it themselves: the desk records it for them, no reason asked.
+  const given = (reason ?? '').trim() || (owner && !hasLogin(owner.email) ? NO_LOGIN_REASON : '');
+  const checked = checkReason(given, ofRole);
   if (!checked.ok) throw new VehicleInspectionActionError(checked.message);
-  return { doneBy: coverLabel(p.roleSlugs), ofRole, ofName: (jc.assignedTechnician ?? jc.supervisor)?.fullName ?? null, reason: checked.reason };
+  return { doneBy: coverLabel(p.roleSlugs), ofRole, ofName: owner?.fullName ?? null, reason: checked.reason };
 }
 
 /**
@@ -127,9 +132,10 @@ export async function skipVehicleInspection(jobCardId: string, reason?: string):
 }
 
 /**
- * Undoes a start, completion or skip by deleting the inspection, so the
- * Job Card is back at the Start/Skip choice. Logged against the Job Card
- * (and the inspection id) before the delete.
+ * Undoes a start or a skip by deleting the inspection, so the Job Card is
+ * back at the Start/Skip choice. Logged against the Job Card (and the
+ * inspection id) before the delete. A completed inspection is the vehicle's
+ * record and is never deleted this way: its items can still be edited.
  */
 export async function cancelVehicleInspection(jobCardId: string, reason?: string): Promise<void> {
   await authorizeOnJobCard('workshop.inspection.perform', jobCardId, 'cancelVehicleInspection');
@@ -137,6 +143,9 @@ export async function cancelVehicleInspection(jobCardId: string, reason?: string
   const inspection = await prisma.vehicleInspection.findUnique({ where: { jobCardId }, select: { id: true, status: true } });
   if (!inspection) {
     throw new VehicleInspectionActionError('No inspection exists yet for this Job Card.');
+  }
+  if (inspection.status === 'COMPLETED') {
+    throw new VehicleInspectionActionError('This inspection is complete and is kept on the Job Card. Change any item above and save it instead.');
   }
   const jc = await openJobCard(jobCardId);
   await logInspectionEvent({
@@ -192,8 +201,12 @@ export async function updateInspectionItems(inspectionId: string, items: Inspect
   });
 }
 
-/** Can be called again after further edits; updates completedAt and notes. */
-export async function completeVehicleInspection(inspectionId: string, notes?: string): Promise<void> {
+/**
+ * Can be called again after further edits; updates completedAt and notes.
+ * Done by Front Desk for the job's technician or supervisor, it is recorded
+ * on their behalf (a reason is asked when they have a login).
+ */
+export async function completeVehicleInspection(inspectionId: string, notes?: string, onBehalfReason?: string): Promise<void> {
   {
     const owner = await prisma.vehicleInspection.findUnique({ where: { id: inspectionId }, select: { jobCardId: true } });
     if (!owner) throw new Error('This inspection no longer exists — refresh the page.');
@@ -208,15 +221,16 @@ export async function completeVehicleInspection(inspectionId: string, notes?: st
   if (inspection.status === 'SKIPPED') {
     throw new VehicleInspectionActionError('This inspection was skipped — there is nothing to complete.');
   }
+  const onBehalf = await inspectionOnBehalf(inspection.jobCardId, onBehalfReason);
   await prisma.vehicleInspection.update({
     where: { id: inspectionId },
     data: { status: 'COMPLETED', completedAt: new Date(), notes: notes?.trim() || null },
   });
-  await logInspectionEvent({ userId: user.id, action: 'vehicle_inspection.completed', inspectionId, jobCardId: inspection.jobCardId });
-  // Tell the supervisor (and the technician): the estimate is next.
+  await logInspectionEvent({ userId: user.id, action: 'vehicle_inspection.completed', inspectionId, jobCardId: inspection.jobCardId, metadata: onBehalf ? { onBehalf } : undefined });
+  // Tell the supervisor (and the technician): the findings are in (with Money on, the estimate is next).
   try {
     const jc = await prisma.jobCard.findUnique({ where: { id: inspection.jobCardId }, select: { jobNumber: true, supervisor: { select: { fullName: true, email: true } }, assignedTechnician: { select: { fullName: true, email: true } } } });
-    if (jc) await sendLoggedEmail({ entityType: 'JobCard', entityId: inspection.jobCardId, recipients: [jc.supervisor, jc.assignedTechnician].filter((x): x is { fullName: string; email: string } => Boolean(x?.email)), subject: `Inspection completed — ${jc.jobNumber}`, heading: 'The vehicle inspection is complete', lines: [jc.jobNumber, 'The findings are recorded — the estimate can now be prepared.'], path: `/workshop/job-cards/${inspection.jobCardId}`, actorId: user.id });
+    if (jc) await sendLoggedEmail({ entityType: 'JobCard', entityId: inspection.jobCardId, recipients: [jc.supervisor, jc.assignedTechnician].filter((x): x is { fullName: string; email: string } => Boolean(x?.email)), subject: `Inspection completed — ${jc.jobNumber}`, heading: 'The vehicle inspection is complete', lines: [jc.jobNumber, financeOn() ? 'The findings are recorded — the estimate can now be prepared.' : 'The findings are recorded on the Job Card.'], path: `/workshop/job-cards/${inspection.jobCardId}`, actorId: user.id });
   } catch (err) {
     logFailure('Inspection completed email failed', err);
   }

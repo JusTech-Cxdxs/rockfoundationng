@@ -11,6 +11,7 @@ import { prisma } from '@ejo/database';
 import { financeInEdition } from '@ejo/utils/edition';
 import { siteConfig } from '@/lib/site-config';
 import { WORKSHOP } from '@/lib/content/workshop';
+import { yourBranch } from '@/lib/customer-portal/words';
 
 export type CompanyInfo = {
   organisation: string;
@@ -83,7 +84,7 @@ export async function loadCompanyInfo(organisationId: string): Promise<CompanyIn
       ...(setting?.hours ? ['Closed on public holidays.'] : []),
       financeInEdition()
         ? 'Prices are not published. Repairs are estimated after the vehicle is inspected.'
-        : 'Prices are not published and no amount is given here. After the vehicle is inspected, the workshop sends the estimate to the customer directly, and the invoice after the work; the branch answers any question about them.',
+        : 'Prices are not published and no amount is given here. After the vehicle is inspected, the workshop sends the estimate to the customer directly, and the invoice after the work; ' + yourBranch() + ' answers any question about them.',
       'No staff list is published here. Never give out anyone\'s personal phone number, email or address.',
     ],
   };

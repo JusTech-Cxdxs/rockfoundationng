@@ -1,3 +1,4 @@
+import { moduleIsOn } from '@/lib/modules';
 import { formatDateTime } from '@/lib/utils/format-date';
 import { notFound } from 'next/navigation';
 import { guardPage, guardRoute } from '@/lib/authz/server';
@@ -31,7 +32,7 @@ export default async function ExportPage({ params }: { params: Promise<{ id: str
       <SectionCard icon="download" title="Your download">
         {e.progress ? <ExportDownloadPanel id={e.id} initial={e.progress} /> : <p className="text-sm text-[var(--ejo-text-muted)]">You may not export {e.list.toLowerCase()}, so this file cannot be built for you.</p>}
         <p className="mt-4 text-xs text-[var(--ejo-text-muted)]">
-          {e.sensitive ? <StatusChip tone="warning" className="mr-2">Contact details or payments</StatusChip> : null}
+          {e.sensitive ? <StatusChip tone="warning" className="mr-2">{moduleIsOn('money') ? 'Contact details or payments' : 'Contact details'}</StatusChip> : null}
           The link works until {when(e.expiresAt)}. <LoadingLink href={e.page} className="font-medium text-[var(--ejo-primary)] hover:underline">Open the list in EJO</LoadingLink>
         </p>
       </SectionCard>

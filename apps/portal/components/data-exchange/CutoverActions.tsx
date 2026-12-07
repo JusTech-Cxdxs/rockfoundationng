@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { EDITION } from '@ejo/utils/edition';
 import { useRouter } from 'next/navigation';
 import { markCutoverStep, reopenCutover, signOffCutover } from '@/lib/actions/data-exchange-cutover';
 
@@ -41,7 +42,7 @@ export function CutoverStepMark({ branchId, entity, label, notNeeded }: { branch
   return (
     <form className="w-full max-w-md" onSubmit={(e) => { e.preventDefault(); run(() => markCutoverStep(branchId, entity, true, reason), () => { setOpen(false); setReason(''); }); }}>
       <label htmlFor={id} className="text-xs font-medium text-[var(--ejo-text)]">Why does this branch have no {label.toLowerCase()}?</label>
-      <input id={id} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required disabled={pending} placeholder="e.g. No invoices from before EJO" className={input} />
+      <input id={id} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={300} required disabled={pending} placeholder={EDITION.money ? 'e.g. No invoices from before EJO' : 'e.g. No job cards from before EJO'} className={input} />
       <div className="mt-2 flex gap-2">
         <button type="submit" disabled={pending} className={btn}>Mark as not needed</button>
         <button type="button" disabled={pending} className={btn} onClick={() => setOpen(false)}>Keep it</button>

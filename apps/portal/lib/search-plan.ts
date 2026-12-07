@@ -44,9 +44,16 @@ export const REFERENCE_PREFIXES: RefPrefix[] = REFERENCE_TYPES.map((t) => t.pref
  * (lib/modules.ts). The search leaves them out when it is off; the types
  * stay here so old references in audit logs and texts still read.
  */
-export const MODULE_PREFIXES: { module: 'inventory'; prefixes: RefPrefix[] }[] = [
-  { module: 'inventory', prefixes: ['PRS', 'GRN', 'CS', 'SC'] },
+export const MODULE_PREFIXES: { module: 'inventory' | 'money'; prefixes: RefPrefix[] }[] = [
+  { module: 'inventory', prefixes: ['PRS', 'GRN', 'CS', 'SC', 'CLM'] },
+  { module: 'money', prefixes: ['RF', 'INV', 'RCT', 'CN', 'QBX'] },
 ];
+
+/** The prefixes the search offers: those of the areas that are on (the hint under the search box). */
+export function searchablePrefixes(isOn: (module: 'inventory' | 'money') => boolean): RefPrefix[] {
+  const off = MODULE_PREFIXES.filter((e) => !isOn(e.module)).flatMap((e) => e.prefixes);
+  return REFERENCE_PREFIXES.filter((x) => !off.includes(x));
+}
 
 /** The same plan without the reference types given (those of switched-off areas). */
 export function withoutPrefixes(plan: SearchPlan, off: RefPrefix[]): SearchPlan {

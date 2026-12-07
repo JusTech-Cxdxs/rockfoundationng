@@ -63,7 +63,11 @@ test('the aide books the room with a colleague, who is emailed', async ({ page, 
   await form.locator('select[name="where"]').selectOption('ROOM');
   const room = await form.locator('select[name="roomId"] option', { hasText: S.room }).first().getAttribute('value');
   await form.locator('select[name="roomId"]').selectOption(room!);
-  await form.getByRole('button', { name: '+ Add a colleague' }).click();
+  // A click before the form has finished loading does nothing: press again until the colleague's search box is there.
+  await expect(async () => {
+    if (!(await form.getByPlaceholder('Search staff by name…').count())) await form.getByRole('button', { name: '+ Add a colleague' }).click();
+    await expect(form.getByPlaceholder('Search staff by name…')).toHaveCount(1, { timeout: 2_000 });
+  }).toPass({ timeout: 20_000 });
   await pickSearchable(form, page, 'Accounts', new RegExp(who('accounts').name), 'Search staff by name…');
   await form.locator('#appointment-form-about').selectOption('no');
   await form.getByRole('button', { name: 'Book appointment' }).click();

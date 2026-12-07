@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { financeOn } from '@/lib/modules';
 import { listMyReminders, listReminderDelegates } from '@/lib/actions/reminders';
 import { grantDelegateFormAction, withdrawDelegateFormAction } from '@/lib/actions/reminders-form-handlers';
 import { searchStaffOptions, loadStaffOptions } from '@/lib/actions/security';
@@ -65,7 +66,7 @@ export default async function RemindersPage({ searchParams }: { searchParams: Pr
               <ul className="space-y-3">{upcoming.map((r) => <ReminderCard key={r.id} r={r} bucket="upcoming" focused={focus === r.id} />)}</ul>
             ) : (
               <EmptyState compact icon="clock" title={open ? 'Nothing else coming up' : 'No reminders yet'} action={<HeaderAction href="/reminders/new">New reminder</HeaderAction>}>
-                Set one for a call back, a promised update or a payment to chase. You can also ask Enyo: “remind me tomorrow at 10 to call Mr Okafor”.
+                Set one for a call back, a promised update or {financeOn() ? 'a payment to chase' : 'a supplier to chase'}. You can also ask Enyo: “remind me tomorrow at 10 to call Mr Okafor”.
               </EmptyState>
             )}
           </SectionCard>

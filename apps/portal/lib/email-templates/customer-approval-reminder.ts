@@ -1,5 +1,6 @@
 import { renderEmailLayout, html, greeting, para, details, highlight, primaryButton } from './layout';
 import { ordinal } from '../utils/ordinal';
+import { theBranch } from '../customer-words';
 
 export type CustomerApprovalReminderEmailOptions = {
   customerName: string;
@@ -28,7 +29,7 @@ export function renderCustomerApprovalReminderEmail(o: CustomerApprovalReminderE
     ${para(deposit
       ? `The estimate for your ${o.vehicleDescription} is still waiting for your go-ahead. Work starts once you approve it and the deposit is received, so answering early means your vehicle is ready sooner.`
       : `The estimate for your ${o.vehicleDescription} is still waiting for your go-ahead. Work starts as soon as you approve it, so answering early means your vehicle is ready sooner.`)}
-    ${highlight(deposit ? 'Please approve and pay the deposit by' : 'Please approve by', o.dueDate, 'If something is holding you up, contact the branch and we will work it out with you.', 'warning')}
+    ${highlight(deposit ? 'Please approve and pay the deposit by' : 'Please approve by', o.dueDate, `If something is holding you up, contact ${theBranch()} and we will work it out with you.`, 'warning')}
     ${o.approvalUrl ? primaryButton('Approve or decline online', o.approvalUrl) : ''}
     ${details([
       ['Job Card', o.jobNumber],
@@ -37,7 +38,7 @@ export function renderCustomerApprovalReminderEmail(o: CustomerApprovalReminderE
       deposit ? [o.depositPercent ? `Deposit to start (${o.depositPercent}%)` : 'Deposit to start', deposit] : null,
       ['Reminder', `${ordinal(Math.max(1, o.reminderNumber))} reminder`],
     ])}
-    ${para(deposit ? 'The bank details and payment reference are in the estimate email we sent you, and in your customer portal.' : 'You can also approve it in your customer portal, or call the branch.', 'small')}`;
+    ${para(deposit ? 'The bank details and payment reference are in the estimate email we sent you, and in your customer portal.' : `You can also approve it in your customer portal, or call ${theBranch()}.`, 'small')}`;
   return renderEmailLayout({
     previewText: deposit ? `Your estimate for Job Card ${o.jobNumber} is waiting. Please approve it and pay the deposit by ${o.dueDate}.` : `Your estimate for Job Card ${o.jobNumber} is waiting. Please approve it by ${o.dueDate}.`,
     companyName: o.companyName,

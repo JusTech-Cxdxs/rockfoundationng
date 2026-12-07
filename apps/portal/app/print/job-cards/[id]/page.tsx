@@ -13,6 +13,8 @@ import { serviceJobCardCycle } from '@/lib/vehicle-service-cycle';
 import { visitDurations } from '@/lib/visit-durations';
 import { financeOn, moduleIsOn } from '@/lib/modules';
 import { guardRoute } from '@/lib/authz/server';
+import { prisma } from '@ejo/database';
+import { hidesCustomerContact } from '@/lib/workshop/customer-contact';
 
 /** Operations-only edition: the collection record carries no line prices, totals, payments or refunds. */
 const FIN = financeOn();
@@ -48,9 +50,16 @@ function Field({ label, value }: { label: string; value: string }) {
   );
 }
 
+const STATUS_LABEL: Record<string, string> = {
+  CHECKED_IN: 'Checked In', AWAITING_CUSTOMER_APPROVAL: 'Checked In', IN_PROGRESS: 'Work in Progress', AWAITING_PARTS: 'Parts Needed',
+  QUALITY_CHECK: 'Work in Progress', COMPLETED: 'Work in Progress', READY_FOR_COLLECTION: 'Ready for Collection', CLOSED: 'Closed', CANCELLED: 'Cancelled',
+};
+
 /**
- * Vehicle Collection Receipt for a Job Card, outside the app layout. Only
- * available once CHECKED_OUT: a CLOSED vehicle can still be in the yard.
+ * The Job Card printout, outside the app layout. Operations-only edition: it
+ * prints at any stage (the Owner's decision), as the Job Card so far; once
+ * CHECKED_OUT it is the Vehicle Collection Receipt. With Money on, only once
+ * CHECKED_OUT (a CLOSED vehicle can still be in the yard).
  */
 export default async function PrintJobCardPage({
   params,
@@ -66,7 +75,19 @@ export default async function PrintJobCardPage({
 
   const [jobCard, organisation] = await Promise.all([getJobCard(id), getOrganisation()]);
   if (!jobCard || !organisation) notFound();
-  if (jobCard.status !== 'CHECKED_OUT') notFound();
+  if (FIN && jobCard.status !== 'CHECKED_OUT') notFound();
+  const collected = jobCard.status === 'CHECKED_OUT';
+  // Who actually released the vehicle (checked it out) and who marked it ready: the history, not the names on the job.
+  const moves = await prisma.auditLog.findMany({ where: { entityType: 'JobCard', entityId: id, action: 'job_card.status_updated' }, orderBy: { createdAt: 'desc' }, select: { userId: true, createdAt: true, metadata: true } });
+  const moveTo = (to: string) => moves.find((m) => (m.metadata as { to?: unknown } | null)?.to === to) ?? null;
+  const releasedMove = collected ? moveTo('CHECKED_OUT') : null;
+  const readyMove = moveTo('READY_FOR_COLLECTION');
+  const actorIds = [releasedMove?.userId, readyMove?.userId].filter((x): x is string => Boolean(x));
+  const actors = actorIds.length ? new Map((await prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, fullName: true } })).map((u) => [u.id, u.fullName])) : new Map<string, string>();
+  const releasedBy = releasedMove?.userId ? actors.get(releasedMove.userId) ?? null : null;
+  const readyBy = readyMove?.userId ? actors.get(readyMove.userId) ?? null : null;
+  // Technicians see no customer address (lib/workshop/customer-contact.ts).
+  const hideContact = await hidesCustomerContact();
 
   // A cancelled Job Card also ends as CHECKED_OUT; the approved
   // cancellation request is what marks it as cancelled.
@@ -111,12 +132,14 @@ export default async function PrintJobCardPage({
         branch={jobCard.branch}
         logoUrl={`${portalBaseUrl()}/brand/logo.png`}
         documentTitle={
-          wasCancelled
+          !collected
+            ? (wasCancelled ? 'Job Card — Cancelled' : 'Job Card')
+            : wasCancelled
             ? (isOrgCopy ? 'Job Card — Cancelled, Vehicle Returned' : 'Vehicle Return Receipt (Cancelled)')
             : (isOrgCopy ? 'Job Card — Vehicle Collection Record' : 'Vehicle Collection Receipt')
         }
         referenceNumber={jobCard.jobNumber}
-        statusLabel={wasCancelled ? 'Cancelled — Checked Out' : 'Checked Out'}
+        statusLabel={!collected ? (STATUS_LABEL[jobCard.status] ?? jobCard.status) : wasCancelled ? 'Cancelled — Checked Out' : 'Checked Out'}
         accentColor={accentColor}
       />
 
@@ -134,17 +157,18 @@ export default async function PrintJobCardPage({
         {jobCard.jobType === 'SPRAYING' ? <Field label="SPRAYING" value={`${jobCard.sprayColour ?? '—'}${jobCard.sprayColourCode ? ` (paint code ${jobCard.sprayColourCode})` : ''}: ${sprayPanelLabels(jobCard.sprayPanels).join(', ')}`} /> : null}
         {jobCard.jobType === 'CAR_WASH' && washPackageLabel(jobCard.washPackage) ? <Field label="CAR WASH" value={washPackageLabel(jobCard.washPackage)!} /> : null}
         {nextServiceDue ? <Field label="NEXT SERVICE DUE" value={`${nextServiceDue} — whichever comes first`} /> : null}
-        {paymentRefs.length > 0 ? <Field label={pluralize(paymentRefs.length, 'PAYMENT REF', 'PAYMENT REFS')} value={paymentRefs.join(', ')} /> : null}
-        {jobCard.refunds.length > 0 ? (
+        {FIN && paymentRefs.length > 0 ? <Field label={pluralize(paymentRefs.length, 'PAYMENT REF', 'PAYMENT REFS')} value={paymentRefs.join(', ')} /> : null}
+        {FIN && jobCard.refunds.length > 0 ? (
           <Field
             label={pluralize(jobCard.refunds.length, 'REFUND RECEIPT', 'REFUND RECEIPTS')}
             value={jobCard.refunds.map((r: (typeof jobCard.refunds)[number]) => r.referenceNumber).join(', ')}
           />
         ) : null}
-        {jobCard.customer.address ? <Field label="CUSTOMER ADDRESS" value={jobCard.customer.address} /> : null}
+        {jobCard.customer.address && !hideContact ? <Field label="CUSTOMER ADDRESS" value={jobCard.customer.address} /> : null}
         {isOrgCopy ? (
           <>
-            <Field label="TECHNICIAN IN CHARGE" value={((jobCard as { technicianAcceptanceStatus?: string | null }).technicianAcceptanceStatus === 'ACCEPTED' ? jobCard.assignedTechnician?.fullName : null) ?? (jobCard.assignedTechnician ? 'Not yet accepted' : '—')} />
+            {/* Operations-only edition: the desk writes the technician on the job; there is nothing to accept. */}
+            <Field label="TECHNICIAN IN CHARGE" value={!FIN ? (jobCard.assignedTechnician?.fullName ?? '—') : ((jobCard as { technicianAcceptanceStatus?: string | null }).technicianAcceptanceStatus === 'ACCEPTED' ? jobCard.assignedTechnician?.fullName : null) ?? (jobCard.assignedTechnician ? 'Not yet accepted' : '—')} />
             <Field label="WORKSHOP SUPERVISOR" value={jobCard.supervisor?.fullName ?? '—'} />
             <Field label="TOTAL TIME IN CUSTODY" value={pluralize(daysInCustody, 'working day')} />
             {inServiceDuration !== null ? (
@@ -359,7 +383,8 @@ export default async function PrintJobCardPage({
                 <td style={{ padding: '2px 0', color: '#475569', width: '25%' }}>Checked In</td>
                 <td style={{ padding: '2px 0' }}>{jobCard.createdBy.fullName} — {formatDateTime(new Date(jobCard.createdAt))}</td>
               </tr>
-              {jobCard.approvedBy ? (
+              {/* Operations-only edition: no approval step (check-in approves the job), so no "Approved" line. */}
+              {FIN && jobCard.approvedBy ? (
                 <tr>
                   <td style={{ padding: '2px 0', color: '#475569' }}>Approved</td>
                   <td style={{ padding: '2px 0' }}>{jobCard.approvedBy.fullName} — {jobCard.approvedAt ? formatDateTime(new Date(jobCard.approvedAt)) : ''}</td>
@@ -375,6 +400,12 @@ export default async function PrintJobCardPage({
                 <tr>
                   <td style={{ padding: '2px 0', color: '#475569' }}>Completed</td>
                   <td style={{ padding: '2px 0' }}>{formatDateTime(new Date(jobCard.completedAt))}</td>
+                </tr>
+              ) : null}
+              {jobCard.readyForCollectionAt ? (
+                <tr>
+                  <td style={{ padding: '2px 0', color: '#475569' }}>Ready for Collection</td>
+                  <td style={{ padding: '2px 0' }}>{readyBy ? `${readyBy} — ` : ''}{formatDateTime(new Date(jobCard.readyForCollectionAt))}</td>
                 </tr>
               ) : null}
               {jobCard.closedAt ? (
@@ -394,18 +425,19 @@ export default async function PrintJobCardPage({
               ) : null}
               <tr>
                 <td style={{ padding: '2px 0', color: '#475569' }}>Checked Out</td>
-                <td style={{ padding: '2px 0' }}>{jobCard.checkedOutAt ? formatDateTime(new Date(jobCard.checkedOutAt)) : '—'} — collected by {jobCard.collectedByName ?? '—'}</td>
+                <td style={{ padding: '2px 0' }}>{jobCard.checkedOutAt ? `${releasedBy ? `${releasedBy} — ` : ''}${formatDateTime(new Date(jobCard.checkedOutAt))}` : '—'} — collected by {jobCard.collectedByName ?? '—'}</td>
               </tr>
             </tbody>
           </table>
         </div>
       ) : null}
 
+      {/* Whoever actually released (checked out) the vehicle; blank until it is collected. */}
       <SignatureBlock
         issuerLabel={wasCancelled ? 'Returned By (Workshop)' : 'Released By (Workshop)'}
-        issuerName={jobCard.supervisor?.fullName ?? ((jobCard as { technicianAcceptanceStatus?: string | null }).technicianAcceptanceStatus === 'ACCEPTED' ? jobCard.assignedTechnician?.fullName : null) ?? null}
+        issuerName={!collected ? null : releasedBy ?? (FIN ? (jobCard.supervisor?.fullName ?? ((jobCard as { technicianAcceptanceStatus?: string | null }).technicianAcceptanceStatus === 'ACCEPTED' ? jobCard.assignedTechnician?.fullName : null) ?? null) : null)}
         collectorLabel="Collected By"
-        collectorName={jobCard.collectedByName}
+        collectorName={collected ? jobCard.collectedByName : null}
       />
 
       <DocumentFooter organisation={organisation} />

@@ -1,5 +1,6 @@
 import { renderEmailLayout, html, greeting, para, details } from './layout';
 import { ordinal } from '../utils/ordinal';
+import { theBranch } from '../customer-words';
 
 export type CustomerCollectionOverdueEmailOptions = {
   customerName: string;
@@ -18,16 +19,16 @@ export type CustomerCollectionOverdueEmailOptions = {
 export function renderCustomerCollectionOverdueEmail(o: CustomerCollectionOverdueEmailOptions): string {
   const bodyHtml = html`
     ${greeting(o.customerName)}
-    ${para(`Job Card ${o.jobNumber} for your ${o.vehicleDescription} was cancelled ${o.daysSinceCancellationLabel} ago, and the vehicle is still with us at ${o.branchName || 'the branch'}. Please arrange to collect it as soon as you can.`)}
+    ${para(`Job Card ${o.jobNumber} for your ${o.vehicleDescription} was cancelled ${o.daysSinceCancellationLabel} ago, and the vehicle is still with us at ${o.branchName || theBranch()}. Please arrange to collect it as soon as you can.`)}
     ${details([
       ['Job Card', o.jobNumber],
       ['Vehicle', o.vehicleDescription],
       ['Cancelled', `${o.daysSinceCancellationLabel} ago`],
       ['Reminder', `${ordinal(Math.max(1, o.reminderNumber))} reminder`],
     ])}
-    ${para('If you need a different arrangement, please contact the branch and we will work it out with you.')}`;
+    ${para(`If you need a different arrangement, please contact ${theBranch()} and we will work it out with you.`)}`;
   return renderEmailLayout({
-    previewText: `Your ${o.vehicleDescription} is still at the branch. Please arrange collection.`,
+    previewText: `Your ${o.vehicleDescription} is still with us. Please arrange collection.`,
     companyName: o.companyName,
     logoUrl: o.logoUrl,
     orgContext: [o.branchName],

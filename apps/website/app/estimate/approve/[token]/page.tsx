@@ -3,6 +3,7 @@ import { financeInEdition } from '@ejo/utils/edition';
 import { EstimateAnswerForm } from '@/components/EstimateAnswerForm';
 import { LINK_PROBLEM, viewApprovalLink } from '@/lib/estimate-approval-core';
 import { fmtDate, naira } from '@/lib/customer-portal/format';
+import { yourBranch, YourBranch } from '@/lib/customer-portal/words';
 
 export const dynamic = 'force-dynamic';
 // The link is the customer's key: never indexed, never passed on to another site.
@@ -26,7 +27,7 @@ export default async function EstimateApprovalPage({ params }: { params: Promise
       <main className="mx-auto max-w-2xl px-4 pb-16 pt-28 sm:px-6 lg:px-10 sm:pt-32">
         <div className="rounded-3xl border border-slate-200 bg-white p-8 text-center" data-testid="estimate-link-retired">
           <h1 className="text-xl font-bold text-slate-900">This link is no longer used</h1>
-          <p className="mt-2 text-sm text-slate-600">Estimates are not answered online any more. Your workshop will contact you about the work on your vehicle. If you have a question, please call your branch.</p>
+          <p className="mt-2 text-sm text-slate-600">{YourBranch()} will contact you about the work on your vehicle. If you have a question, please call {yourBranch()}.</p>
         </div>
       </main>
     );

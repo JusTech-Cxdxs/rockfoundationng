@@ -16,6 +16,7 @@ import { lagosYear, nextTicketNumber, retryOnNumberClash, ticketPrefix } from '@
 import { currentCustomer } from './session';
 import type { ActionState } from './actions';
 import { whatsAppToCustomer, whatsAppToStaff } from '@/lib/whatsapp';
+import { yourBranch } from './words';
 
 /**
  * The customer's answer on one of their own support requests (Help &
@@ -43,7 +44,7 @@ export async function replyToSupportTicket(_prev: ActionState, fd: FormData): Pr
     select: { id: true, number: true, status: true, assignedToId: true, branchId: true, organisationId: true, aiOutcome: true, handoverReason: true },
   });
   if (!ticket) return { ok: false, error: 'That request isn’t on your account. Refresh the page and try again.' };
-  if (ticket.status === 'CLOSED') return { ok: false, error: 'This request is closed. Ask the assistant or call your branch, and we will open a new one.' };
+  if (ticket.status === 'CLOSED') return { ok: false, error: `This request is closed. Ask the assistant or call ${yourBranch()}, and we will open a new one.` };
 
   const recent = await prisma.supportReply.count({ where: { ticketId: ticket.id, fromCustomer: true, createdAt: { gte: new Date(Date.now() - 60_000) } } });
   if (recent >= 5) return { ok: false, error: 'You have sent several replies in a minute. Please wait a moment, then try again.' };
@@ -65,7 +66,7 @@ export async function replyToSupportTicket(_prev: ActionState, fd: FormData): Pr
     ]);
   } catch (err) {
     const ref = await logCustomerError('replyToSupportTicket', err);
-    return { ok: false, error: `We couldn’t send your reply just now. Please try again. If it keeps happening, call your branch and quote reference ${ref}.` };
+    return { ok: false, error: `We couldn’t send your reply just now. Please try again. If it keeps happening, call ${yourBranch()} and quote reference ${ref}.` };
   }
 
   let ip: string | null = null;
@@ -141,7 +142,7 @@ export async function openSupportRequest(_prev: ActionState, fd: FormData): Prom
   if (Object.keys(fieldErrors).length) return { ok: false, error: 'Please check the highlighted fields.', fieldErrors };
 
   const today = await prisma.supportTicket.count({ where: { customerId: me.id, organisationId: me.organisationId, tags: { has: 'portal_request' }, createdAt: { gte: new Date(Date.now() - 86_400_000) } } });
-  if (today >= 5) return { ok: false, error: 'You have opened 5 requests today. Our team will answer those first — or call your branch if it is urgent.' };
+  if (today >= 5) return { ok: false, error: `You have opened 5 requests today. Our team will answer those first — or call ${yourBranch()} if it is urgent.` };
 
   const kind = ABOUT[about]!;
   let ticket: { id: string; number: string; token: string | null };
@@ -166,7 +167,7 @@ export async function openSupportRequest(_prev: ActionState, fd: FormData): Prom
     });
   } catch (err) {
     const ref = await logCustomerError('openSupportRequest', err);
-    return { ok: false, error: `We couldn’t send your request just now. Please try again, or call your branch and quote reference ${ref}.` };
+    return { ok: false, error: `We couldn’t send your request just now. Please try again, or call ${yourBranch()} and quote reference ${ref}.` };
   }
 
   let ip: string | null = null;

@@ -3,6 +3,7 @@ import { financeInEdition } from '@ejo/utils/edition';
 import { loadBroadcasts, loadServices, type ServiceItem } from './data';
 import { DAY_MS, mentionsAmount, naira } from './format';
 import type { Tone } from './status';
+import { YourBranch } from './words';
 
 /**
  * The customer's notification feed — derived from the dates already on
@@ -64,7 +65,13 @@ function servicesEvents(items: ServiceItem[], finance: boolean): Omit<NoticeItem
   return out;
 }
 
-/** The Job Card events with finance off: progress only, nothing about estimates, balances, payments or refunds. */
+/**
+ * The Job Card events with finance off: progress only, nothing about
+ * estimates, balances, payments or refunds, in the stepper's own words
+ * (Checked in, Work in progress, Ready for collection, Collected). There is
+ * no separate "signed off" notice: a Job Card closed before collection is
+ * simply ready for collection.
+ */
 function operationsEvents(items: ServiceItem[]): Omit<NoticeItem, 'read'>[] {
   const out: Omit<NoticeItem, 'read'>[] = [];
   for (const i of items) {
@@ -73,13 +80,12 @@ function operationsEvents(items: ServiceItem[]): Omit<NoticeItem, 'read'>[] {
     const add = (event: string, at: Date | null, title: string, body: string, icon: string, tone: Tone) => {
       if (at) out.push({ key: `jc:${i.id}:${event}`, title, body, at, href: i.href, icon, tone });
     };
-    add('created', i.createdAt, `${name} opened`, `Your ${car} is checked in. We’ll keep you posted at every step.`, 'wrench', 'info');
-    add('started', i.workStartedAt, `Work started on ${i.number}`, `Our technicians are working on your ${car}.`, 'wrench', 'progress');
-    add('completed', i.completedAt, `Work completed on ${i.number}`, 'All done — we’re getting it ready for you.', 'checkCircle', 'success');
-    add('ready', i.readyAt, `${i.vehicle.label} is ready for collection`, `${name} is ready. Come and pick it up whenever suits you.`, 'parking', 'success');
-    add('closed', i.closedAt, `${name} signed off`, 'Everything is signed off.', 'checkCircle', 'success');
+    add('created', i.createdAt, `${i.vehicle.label} checked in`, `${name}: your ${car} is with us. We’ll keep you posted at every step.`, 'car', 'info');
+    add('started', i.workStartedAt, `Work in progress on ${i.number}`, `Our technicians are working on your ${car}.`, 'wrench', 'progress');
+    // No "work finished" notice: it is not one of the five steps; "ready for collection" follows.
+    add('ready', i.readyAt ?? (i.status === 'CLOSED' ? i.closedAt : null), `${i.vehicle.label} is ready for collection`, `${name} is ready. Come and pick it up whenever suits you.`, 'parking', 'success');
     add('collected', i.collectedAt, `${i.vehicle.label} collected`, `Thank you for choosing us! ${name} is complete.`, 'thumb', 'neutral');
-    add('cancelled', i.cancelledAt, `${name} was cancelled`, 'This visit was cancelled. Your branch will contact you about anything still open.', 'ban', 'danger');
+    add('cancelled', i.cancelledAt, `${name} was cancelled`, `This visit was cancelled. ${YourBranch()} will contact you about anything still open.`, 'ban', 'danger');
   }
   return out;
 }

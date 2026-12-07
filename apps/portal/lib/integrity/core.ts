@@ -12,6 +12,7 @@
  * shown to that colleague, and nobody reviews an alert about themselves.
  */
 
+import { EDITION } from '@ejo/utils/edition';
 export const SEVERITIES = ['LOW', 'MEDIUM', 'HIGH'] as const;
 export type Severity = (typeof SEVERITIES)[number];
 export const SEVERITY_RANK: Record<Severity, number> = { HIGH: 0, MEDIUM: 1, LOW: 2 };
@@ -37,7 +38,7 @@ export const RULES: Record<RuleKey, RuleInfo> = {
   gate_exit_after_hours: { label: 'Vehicle left out of hours', area: 'Gate', why: 'A gate exit outside opening hours.' },
   money_after_hours: { label: 'Money recorded out of hours', area: 'Money', why: 'A payment or refund recorded outside opening hours.' },
   password_guessing: { label: 'Many failed sign-ins', area: 'Access', why: 'Ten or more failed sign-ins on one account within a day — someone may be guessing the password.' },
-  activity_spike: { label: 'Unusual amount of activity', area: 'People', why: 'Far more sensitive actions (refunds, approvals, overrides) in a day than this person usually does (modified z-score above 3.5).' },
+  activity_spike: { label: 'Unusual amount of activity', area: 'People', why: `Far more sensitive actions (${EDITION.money ? 'refunds, approvals, overrides' : 'approvals, overrides'}) in a day than this person usually does (modified z-score above 3.5).` },
   bank_details_changed: { label: 'Bank details changed', area: 'Money', why: 'A branch’s bank details changed — confirm it was expected before money is sent to them.' },
   admin_role_given: { label: 'Administrator access given', area: 'Access', why: 'Someone was given an administrator role.' },
   own_vehicle_work: { label: 'Colleague handled their own job', area: 'People', why: 'A colleague who is also a customer recorded money or approved work on their own Job Card (conflict of interest).' },
