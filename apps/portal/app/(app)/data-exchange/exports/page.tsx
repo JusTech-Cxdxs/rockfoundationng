@@ -41,7 +41,7 @@ export default async function ExportsPage() {
       ) : null}
       <SectionCard icon="history" title={everyone ? 'All exports' : 'Your exports'} flush>
         {rows.length === 0 ? (
-          <div className="p-4"><EmptyState compact icon="download" title="No exports yet.">Every list has an Export button: {['customers', 'vehicles', ...(moduleIsOn('inventory') ? ['parts', 'stock', 'suppliers'] : []), 'Job Cards', 'invoices', ...(moduleIsOn('warranty') ? ['warranties'] : [])].join(', ')} and more.</EmptyState></div>
+          <div className="p-4"><EmptyState compact icon="download" title="No exports yet.">Every list has an Export button: {['customers', 'vehicles', ...(moduleIsOn('inventory') ? ['parts', 'stock', 'suppliers'] : []), 'Job Cards', ...(moduleIsOn('money') ? ['invoices'] : []), ...(moduleIsOn('warranty') ? ['warranties'] : [])].join(', ')} and more.</EmptyState></div>
         ) : (
           <ol className="divide-y divide-[var(--ejo-border)]">
             {rows.map((r) => (
@@ -50,7 +50,7 @@ export default async function ExportsPage() {
                   <Link href={`/data-exchange/exports/${r.id}`} className="font-mono font-medium text-[var(--ejo-primary)] hover:underline">{r.number}</Link>
                   {' · '}<span className="font-medium text-[var(--ejo-text)]">{r.list}</span>
                   <span className="ml-1 text-xs uppercase text-[var(--ejo-text-muted)]">{r.format}</span>
-                  {r.sensitive ? <StatusChip tone="warning" className="ml-2">Contact details or payments</StatusChip> : null}
+                  {r.sensitive ? <StatusChip tone="warning" className="ml-2">{moduleIsOn('money') ? 'Contact details or payments' : 'Contact details'}</StatusChip> : null}
                   <span className="block break-words text-xs text-[var(--ejo-text-muted)]">{r.summary}{everyone ? ` · ${r.createdBy}` : ''}</span>
                   <span className="block text-xs text-[var(--ejo-text-muted)]">
                     {r.downloads.length === 0 ? 'Not downloaded yet' : r.downloads.map((d) => `${d.by}: ${d.rows.toLocaleString('en-NG')} rows${d.parts > 1 ? ` in ${d.parts} parts` : ''}${d.finished ? '' : ' (more to come)'}`).join(' · ')}

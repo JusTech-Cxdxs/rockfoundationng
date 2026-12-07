@@ -151,3 +151,11 @@ test('highlighting finds the query however it was typed', () => {
   assert.deepEqual(matchRanges('Ada Customer', 'cust'), [[4, 8]]);
   assert.deepEqual(matchRanges('Ada Customer', 'zzz'), []);
 });
+
+test('the search hint offers only the references of areas that are on (no invoices, receipts or QuickBooks exports without money)', async () => {
+  const { searchablePrefixes } = await import('../lib/search-plan');
+  const off = searchablePrefixes(() => false);
+  for (const x of ['INV', 'RCT', 'CN', 'RF', 'QBX', 'GRN', 'PRS', 'CS', 'SC', 'CLM']) assert.ok(!(off as string[]).includes(x), x);
+  for (const x of ['JC', 'VX', 'BC', 'SUP', 'IMP', 'EXP', 'MTG']) assert.ok((off as string[]).includes(x), x);
+  assert.deepEqual(searchablePrefixes(() => true), REFERENCE_PREFIXES);
+});
