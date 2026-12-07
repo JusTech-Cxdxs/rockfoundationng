@@ -91,7 +91,7 @@ export default async function FleetReportPage({ searchParams }: { searchParams: 
           </div>
           <p className="mt-4 text-xs text-[var(--ejo-text-muted)]">{finance
             ? 'Charged: invoices, else estimates you were sent, VAT included, for visits opened in the period. Still owed: on every visit, after payments and credit notes. Next service: by date or distance, whichever comes first.'
-            : 'Visits: opened in the period. Next service: by date or distance, whichever comes first. Your workshop sends invoices and statements to you directly.'}</p>
+            : 'Visits: opened in the period. Next service: by date or distance, whichever comes first.'}</p>
         </div>
       </Card>
     </div>

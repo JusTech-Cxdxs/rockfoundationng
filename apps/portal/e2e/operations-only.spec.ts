@@ -235,11 +235,13 @@ test('the customer portal shows progress, never an amount', async ({ page, reque
   test.skip(!(await websiteUp(request)), 'The customer website is not running');
   test.setTimeout(180_000);
   await customerSignedIn(page, PORTAL_CUSTOMER);
-  for (const path of ['/dashboard', '/dashboard/services', '/dashboard/vehicles', '/dashboard/notifications', '/dashboard/support', '/dashboard/fleet-report']) {
+  for (const path of ['/dashboard', '/dashboard/services', '/dashboard/vehicles', '/dashboard/notifications', '/dashboard/support', '/dashboard/fleet-report', '/dashboard/profile']) {
     await page.goto(portal(path));
     const body = (await page.locator('body').textContent()) ?? '';
     expect(body, path).not.toMatch(AMOUNT);
     expect(body, path).not.toMatch(/\b(Pay now|Balance due|Amount paid|Approve the estimate)\b/i);
+    // Progress and support only: no money notes, and one workshop (never "your branch").
+    expect(body, path).not.toMatch(/storage charges|Estimate and invoice|estimate and invoice|invoices and statements|your branch/i);
   }
   // Payments is gone: the address leads back to the overview.
   await page.goto(portal('/dashboard/payments'));
@@ -300,6 +302,8 @@ test('old money records stay in the database and never show (hide, do not destro
     const body = (await page.locator('body').textContent()) ?? '';
     expect(body).not.toMatch(AMOUNT);
     expect(body).not.toMatch(FIGURES);
+    // No "Estimate and invoice" note either: the page is about the vehicle's progress.
+    expect(body).not.toMatch(/estimate|invoice/i);
     // The invoice page is simply not there: a real 404 ("Page not found"), with no invoice number or amount.
     const res = await page.goto(portal(`/dashboard/services/jc/${id}/invoice`));
     expect(res?.status()).toBe(404);

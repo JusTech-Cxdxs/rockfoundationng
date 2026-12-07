@@ -9,6 +9,7 @@ import { EnyoMarkdown } from './EnyoMarkdown';
 import { usePathname } from 'next/navigation';
 import { financeInEdition } from '@ejo/utils/edition';
 import { NUDGE_AFTER_MS, nudgeFor } from '@/lib/enyo/nudge';
+import { multiBranchInEdition } from '@/lib/customer-portal/words';
 
 /**
  * Enyo's chat on the website: a floating button that opens a chat panel.
@@ -46,7 +47,7 @@ const SUGGESTIONS: Record<'portal' | 'public', string[]> = {
   portal: financeInEdition()
     ? ['Where is my vehicle up to?', 'What do I still owe?', 'How do I pay?', 'I would like to talk to a person']
     : ['Where is my vehicle up to?', 'When is my next service due?', 'Is my vehicle ready for collection?', 'I would like to talk to a person'],
-  public: ['Where are your branches?', 'How do I book a service?', 'What does your organisation do?', 'I would like someone to call me'],
+  public: [multiBranchInEdition() ? 'Where are your branches?' : 'Where is the workshop?', 'How do I book a service?', 'What does your organisation do?', 'I would like someone to call me'],
 };
 
 const storageKey = (variant: string) => `enyo:conversation:${variant}`;

@@ -7,6 +7,7 @@ import { clientIp } from '@/lib/customer-audit';
 import { logCustomerError } from '@/lib/error-events';
 import { currentCustomer } from '@/lib/customer-portal/session';
 import { LINK_PROBLEM, recordEstimateAnswer, type EstimateAnswer } from '@/lib/estimate-approval-core';
+import { yourBranch, YourBranch } from '@/lib/customer-portal/words';
 
 /**
  * The customer approves or declines their estimate: on the secure link's
@@ -22,7 +23,7 @@ import { LINK_PROBLEM, recordEstimateAnswer, type EstimateAnswer } from '@/lib/e
 export type AnswerState = { ok: boolean; message: string; answered?: EstimateAnswer } | null;
 
 /** The answer to any estimate action while finance is off. */
-const NOT_IN_EDITION: AnswerState = { ok: false, message: 'Estimates are not answered online any more. Your workshop will contact you about the work on your vehicle; if you have a question, please call your branch.' };
+const NOT_IN_EDITION: AnswerState = { ok: false, message: `This link is no longer used. ${YourBranch()} will contact you about the work on your vehicle; if you have a question, please call ${yourBranch()}.` };
 
 const hits = new Map<string, number[]>();
 function tooMany(key: string): boolean {
@@ -85,6 +86,6 @@ export async function answerInPortal(_prev: AnswerState, f: FormData): Promise<A
     return { ok: true, message: thanks(answer, r.workStarted), answered: answer };
   } catch (err) {
     const ref = await logCustomerError('estimate.answer.portal', err);
-    return { ok: false, message: `We couldn’t save your answer just now. Please try again. If it keeps happening, call your branch and quote reference ${ref}.` };
+    return { ok: false, message: `We couldn’t save your answer just now. Please try again. If it keeps happening, call ${yourBranch()} and quote reference ${ref}.` };
   }
 }

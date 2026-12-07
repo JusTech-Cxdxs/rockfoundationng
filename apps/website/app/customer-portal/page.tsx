@@ -10,6 +10,7 @@ import { AuthNotice, authButton, authInput } from '@/components/customer/AuthNot
 import { PasswordField } from '@/components/customer/PasswordField';
 import { Spinner } from '@/components/Spinner';
 import { safeRedirect } from '@/lib/customer-portal/redirect';
+import { yourBranch } from '@/lib/customer-portal/words';
 
 export default function CustomerPortalLoginPage() {
   return (
@@ -19,7 +20,7 @@ export default function CustomerPortalLoginPage() {
   );
 }
 
-const INACTIVE = 'This account is switched off. Please contact your branch and we’ll help you straight away.';
+const INACTIVE = `This account is switched off. Please contact ${yourBranch()} and we’ll help you straight away.`;
 const ARRIVAL: Record<string, { kind: 'error' | 'success' | 'info'; text: string }> = {
   inactive: { kind: 'error', text: INACTIVE },
   expired: { kind: 'info', text: 'Your session ended. Please sign in again.' },

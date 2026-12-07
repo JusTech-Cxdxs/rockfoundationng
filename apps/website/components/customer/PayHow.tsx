@@ -1,5 +1,6 @@
 import { CopyButton } from './CopyButton';
 import { Icon } from './Icon';
+import { yourBranch } from '@/lib/customer-portal/words';
 
 export type BankDetails = { bankName: string | null; accountName: string | null; accountNumber: string | null };
 
@@ -41,7 +42,7 @@ export function PayHow({ branchBank, reference, compact = false }: { branchBank?
           ))}
         </dl>
       ) : (
-        <p className="mt-2 text-sm text-[var(--ejo-text-muted)]">Please call your branch for our bank details{reference ? <> and quote <strong className="text-[var(--ejo-text)]">{reference}</strong></> : null}.</p>
+        <p className="mt-2 text-sm text-[var(--ejo-text-muted)]">Please call {yourBranch()} for our bank details{reference ? <> and quote <strong className="text-[var(--ejo-text)]">{reference}</strong></> : null}.</p>
       )}
       <ul className="mt-3 space-y-1.5 text-xs leading-relaxed text-[var(--ejo-text-muted)]">
         <li className="flex gap-2"><span className="mt-0.5 text-[var(--ejo-primary)]"><Icon name="check" size={13} strokeWidth={2.4} /></span>Use the reference so we can match your transfer quickly.</li>

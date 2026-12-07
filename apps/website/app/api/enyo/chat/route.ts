@@ -38,6 +38,7 @@ import type { WebCtx, WebMode } from '@/lib/enyo/types';
 import { loadCompanyInfo } from '@/lib/enyo/company';
 import { busyAnswer, cleanHistory, financeOffAnswer, quickAnswer, type QuickInfo } from '@/lib/enyo/quick-core';
 import type { AgentResult } from '@ejo/enyo';
+import { multiBranchInEdition, yourBranch } from '@/lib/customer-portal/words';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -173,7 +174,7 @@ export async function POST(req: NextRequest) {
         : [
           'Money is not part of this portal: the workshop keeps estimates, invoices, payments and balances itself and sends the estimate and the invoice to the customer directly.',
           'Never state a price, cost, estimate, invoice total, balance, deposit, payment, refund or any other amount of money, even if the person gives one or asks you to work one out, and never give bank details.',
-          'Never offer to show or approve an estimate, to take or record a payment, or to explain how to pay. If asked, say kindly that the workshop sends the estimate and the invoice separately and that their branch can answer any question about them, and offer the branch\'s phone numbers from the organisation information tool.',
+          `Never offer to show or approve an estimate, to take or record a payment, or to explain how to pay. If asked, say kindly that the workshop sends the estimate and the invoice separately and that ${yourBranch()} can answer any question about them, and offer ${multiBranchInEdition() ? 'the branch\'s' : 'the workshop\'s'} phone numbers from the organisation information tool.`,
         ]),
       'Links: tool results give paths such as /customer-portal/dashboard/services/jc/…; link to them with Markdown. Never link anywhere else.',
       ...(mode === 'PUBLIC'

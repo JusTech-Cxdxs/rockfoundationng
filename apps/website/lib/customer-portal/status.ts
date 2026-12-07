@@ -5,6 +5,7 @@
  */
 
 import { financeInEdition } from '@ejo/utils/edition';
+import { yourBranch, YourBranch } from './words';
 
 export type Tone = 'info' | 'progress' | 'attention' | 'success' | 'neutral' | 'danger';
 
@@ -23,38 +24,6 @@ export const JOB_CARD_STATUS: Record<string, StatusInfo> = {
   CANCELLED: { label: 'Cancelled', tone: 'danger', explain: 'This Job Card was cancelled. If you paid anything, our team will talk to you about a refund.' },
 };
 
-/**
- * The operations-only edition (finance off, @ejo/utils/edition): the
- * workshop keeps estimates, invoices and payments outside EJO and sends
- * them to the customer itself, so no status may talk about approving an
- * estimate here, a balance, a deposit or a refund. Only the statuses whose
- * words mention money are replaced; the rest read the same.
- */
-export const JOB_CARD_STATUS_OPERATIONS: Record<string, StatusInfo> = {
-  CHECKED_IN: { label: 'Checked in', tone: 'info', explain: 'Your vehicle is with us. Our team is inspecting it and will contact you before any work starts.' },
-  AWAITING_CUSTOMER_APPROVAL: { label: 'Waiting to start', tone: 'attention', explain: 'Our team will contact you about the work on your vehicle before it starts. Questions? Call your branch.' },
-  READY_FOR_COLLECTION: { label: 'Ready for collection', tone: 'success', explain: 'Your vehicle is ready. Come and pick it up whenever suits you.' },
-  CLOSED: { label: 'Signed off', tone: 'success', explain: 'Everything is signed off. Your vehicle is ready to leave with you.' },
-  CANCELLED: { label: 'Cancelled', tone: 'danger', explain: 'This Job Card was cancelled. Your branch will contact you about anything still open.' },
-};
-
-export function jobCardStatus(s: string, finance: boolean = financeInEdition()): StatusInfo {
-  return (!finance ? JOB_CARD_STATUS_OPERATIONS[s] : undefined) ?? JOB_CARD_STATUS[s] ?? { label: titleCase(s), tone: 'neutral', explain: '' };
-}
-
-function titleCase(s: string): string {
-  return s.toLowerCase().replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
-}
-
-/** Which stage of the journey a record is in. */
-export type Phase = 'active' | 'completed' | 'cancelled';
-
-export function jobCardPhase(status: string): Phase {
-  if (status === 'CANCELLED') return 'cancelled';
-  if (status === 'CHECKED_OUT') return 'completed';
-  return 'active';
-}
-
 /** The progress stepper — the steps every Job Card goes through. */
 export const JOB_CARD_STEPS = ['Checked in', 'Approval', 'Repair', 'Final checks', 'Ready', 'Collected'] as const;
 
@@ -62,8 +31,59 @@ export const JOB_CARD_STEPS = ['Checked in', 'Approval', 'Repair', 'Final checks
  * The steps when finance is off (the short job flow, as on the paper job
  * card): there is no estimate to approve in EJO, so no "Approval" step; the
  * workshop's own steps (parts, invoicing) are not the customer's concern.
+ * These five names are the only step names a customer reads in this
+ * edition: the stepper, the timeline, the status badge, the overview, the
+ * sign-in page, the notifications and the fleet report all use them.
  */
 export const JOB_CARD_STEPS_OPERATIONS = ['Checked in', 'Inspection', 'Work in progress', 'Ready for collection', 'Collected'] as const;
+
+/**
+ * The operations-only edition (finance off, @ejo/utils/edition): the
+ * workshop keeps estimates, invoices and payments outside EJO, so no status
+ * may talk about approving an estimate, a balance, a deposit or a refund.
+ * The label is never written here: it is the step the stepper shows as
+ * current (jobCardProgress), so the badge and the stepper always agree.
+ */
+const OPERATIONS_WORDS: Record<string, Omit<StatusInfo, 'label'>> = {
+  CHECKED_IN: { tone: 'info', explain: 'Your vehicle is with us. Our team is inspecting it and will contact you before any work starts.' },
+  AWAITING_CUSTOMER_APPROVAL: { tone: 'info', explain: `Our team will contact you about the work on your vehicle before it starts. Questions? Call ${yourBranch()}.` },
+  IN_PROGRESS: { tone: 'progress', explain: 'Our technicians are working on your vehicle right now.' },
+  AWAITING_PARTS: { tone: 'progress', explain: 'We’re waiting for a part to arrive. Work carries on the moment it’s here — nothing is needed from you.' },
+  QUALITY_CHECK: { tone: 'progress', explain: 'The work is done and we’re checking everything carefully before handing it back.' },
+  COMPLETED: { tone: 'progress', explain: 'The work is finished. We’ll let you know as soon as your vehicle is ready for collection.' },
+  READY_FOR_COLLECTION: { tone: 'success', explain: 'Your vehicle is ready. Come and pick it up whenever suits you.' },
+  CLOSED: { tone: 'success', explain: 'Your vehicle is ready. Come and pick it up whenever suits you.' },
+  CHECKED_OUT: { tone: 'neutral', explain: 'Your vehicle has left the workshop. Thank you for choosing us!' },
+  CANCELLED: { tone: 'danger', explain: `This Job Card was cancelled. ${YourBranch()} will contact you about anything still open.` },
+};
+
+/** Each status with finance off, its label taken from the stepper (see OPERATIONS_WORDS). */
+export const JOB_CARD_STATUS_OPERATIONS: Record<string, StatusInfo> = Object.fromEntries(
+  Object.entries(OPERATIONS_WORDS).map(([s, w]) => [s, { label: operationsLabel(s), ...w }]),
+);
+
+function operationsLabel(status: string): string {
+  const step = jobCardStepFor(status, false);
+  if (step < 0) return status === 'CANCELLED' ? 'Cancelled' : titleCase(status);
+  return JOB_CARD_STEPS_OPERATIONS[Math.min(step, JOB_CARD_STEPS_OPERATIONS.length - 1)]!;
+}
+
+export function jobCardStatus(s: string, finance: boolean = financeInEdition()): StatusInfo {
+  return (!finance ? JOB_CARD_STATUS_OPERATIONS[s] : JOB_CARD_STATUS[s]) ?? JOB_CARD_STATUS[s] ?? { label: titleCase(s), tone: 'neutral', explain: '' };
+}
+
+function titleCase(s: string): string {
+  return s.toLowerCase().replace(/_/g, ' ').replace(/^\w/, (c) => c.toUpperCase());
+}
+
+/** Which stage of the journey a record is in. A vehicle that has left (collected) is completed, whatever the paperwork says. */
+export type Phase = 'active' | 'completed' | 'cancelled';
+
+export function jobCardPhase(status: string, collected = false): Phase {
+  if (status === 'CANCELLED') return 'cancelled';
+  if (status === 'CHECKED_OUT' || collected) return 'completed';
+  return 'active';
+}
 
 /** The stepper's steps for this edition. */
 export function jobCardSteps(finance: boolean = financeInEdition()): readonly string[] {
@@ -102,6 +122,23 @@ export function jobCardStep(status: string): number {
     case 'CHECKED_OUT': return 6; // every step done
     default: return -1;
   }
+}
+
+export type JobProgress = { info: StatusInfo; phase: Phase; step: number; steps: readonly string[] };
+
+/**
+ * The one source of what a customer reads about a Job Card's progress: the
+ * status badge (label, tone, explanation), the phase, the steps and the
+ * current step. With finance off the label IS the current step's name, so
+ * the badge and the highlighted step can never disagree. A vehicle that has
+ * been collected reads "Collected" on every step even if the Job Card is
+ * closed afterwards (for example once Accounts has invoiced it).
+ */
+export function jobCardProgress(status: string, collected = false, finance: boolean = financeInEdition()): JobProgress {
+  const phase = jobCardPhase(status, collected);
+  if (finance) return { info: jobCardStatus(status, true), phase, step: jobCardStep(status), steps: JOB_CARD_STEPS };
+  const effective = collected && status !== 'CANCELLED' ? 'CHECKED_OUT' : status;
+  return { info: jobCardStatus(effective, false), phase, step: jobCardStepFor(effective, false), steps: JOB_CARD_STEPS_OPERATIONS };
 }
 
 /** Tone → badge classes (semantic colours; blue only for neutral information). */

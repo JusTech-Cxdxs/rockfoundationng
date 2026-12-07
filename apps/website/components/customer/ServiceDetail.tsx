@@ -7,6 +7,7 @@ import { Badge, BackLink, Card, KeyValue, Notice, SectionTitle, Stepper, Timelin
 import { PayHow, type BankDetails } from './PayHow';
 import { Meter } from './Charts';
 import { Icon } from './Icon';
+import { branchLabel, YourBranch } from '@/lib/customer-portal/words';
 
 export type EstimateLine = { id: string; type: string; description: string; quantity: number; unitPrice: number | null; amount: number | null; unit: string | null; discount?: number };
 export type BranchInfo = { name: string; address: string | null; hotlines: string[]; email: string | null; bank: BankDetails | null };
@@ -18,24 +19,44 @@ const LINE_GROUP: Record<string, string> = {
 
 const METHOD: Record<string, string> = { BANK_TRANSFER: 'Bank transfer', CASH: 'Cash', POS: 'POS (card)' };
 
+/**
+ * Finance off: the timeline is the stepper's own steps (Checked in,
+ * Inspection, Work in progress, Ready for collection, Collected), each with
+ * its date. Steps the job has passed are done; a passed step with no date
+ * of its own was skipped (a car wash goes straight to collection, an
+ * inspection can be skipped) and is left out rather than shown as still to
+ * come. Once the vehicle is collected nothing is "coming up".
+ */
+function progressTimeline(i: ServiceItem): TimelineEntry[] {
+  const steps = i.steps;
+  const arrived: TimelineEntry = { label: steps[0] ?? 'Checked in', at: i.createdAt, icon: 'car', text: 'Your vehicle arrived at the workshop.' };
+  if (i.phase === 'cancelled') return [arrived, { label: 'Cancelled', at: i.cancelledAt, icon: 'ban', tone: 'danger', text: i.info.explain }];
+  const when: (Date | null)[] = [i.createdAt, i.inspectedAt, i.workStartedAt, i.readyAt ?? (i.status === 'CLOSED' ? i.closedAt : null), i.collectedAt];
+  const icons: TimelineEntry['icon'][] = ['car', 'search', 'wrench', 'parking', 'thumb'];
+  const out: TimelineEntry[] = [];
+  steps.forEach((label, idx) => {
+    const at = when[idx] ?? null;
+    if (idx < i.step) {
+      if (idx === 0) out.push(arrived);
+      else if (at) out.push({ label, at, icon: icons[idx] ?? 'checkCircle', tone: 'done' });
+      return;
+    }
+    if (idx === i.step) {
+      // Now: the step's own words (waiting for parts, final checks, work finished) say where it stands.
+      out.push({ label, at, icon: icons[idx] ?? 'checkCircle', tone: 'current', text: idx === 2 && i.status !== 'IN_PROGRESS' ? i.info.explain : undefined });
+      return;
+    }
+    out.push({ label, at: null, icon: icons[idx] ?? 'checkCircle', tone: 'upcoming' });
+  });
+  return out;
+}
+
 function timelineFor(i: ServiceItem, finance: boolean): TimelineEntry[] {
+  // Finance off: the item carries no estimate, payment or refund, and the timeline is progress only.
+  if (!finance) return progressTimeline(i);
   const e: TimelineEntry[] = [];
   const current = (on: boolean): 'current' | undefined => (on ? 'current' : undefined);
   e.push({ label: 'Checked in', at: i.createdAt, icon: 'car', text: 'Your vehicle arrived at the workshop.' });
-  // Finance off: the item carries no estimate, payment or refund, and the timeline is progress only.
-  if (!finance) {
-    if (i.phase === 'cancelled') {
-      e.push({ label: 'Cancelled', at: i.cancelledAt, icon: 'ban', tone: 'danger', text: i.info.explain });
-      return inTimeOrder(e);
-    }
-    const working = i.status === 'IN_PROGRESS' || i.status === 'AWAITING_PARTS' || i.status === 'QUALITY_CHECK';
-    e.push({ label: i.status === 'AWAITING_PARTS' ? 'Work started — now waiting for parts' : 'Work started', at: i.workStartedAt, icon: 'wrench', tone: current(working && !i.completedAt), text: i.status === 'AWAITING_PARTS' ? i.info.explain : undefined });
-    e.push({ label: 'Work completed', at: i.completedAt, icon: 'checkCircle', tone: current(i.status === 'COMPLETED') });
-    e.push({ label: 'Ready for collection', at: i.readyAt, icon: 'parking', tone: current(i.waitingForCollection && !i.closedAt) });
-    if (i.closedAt) e.push({ label: 'Signed off', at: i.closedAt, icon: 'checkCircle', tone: current(i.waitingForCollection) });
-    e.push({ label: 'Collected', at: i.collectedAt, icon: 'thumb' });
-    return inTimeOrder(e);
-  }
   if (i.estimateNotifiedAt) e.push({ label: 'Estimate sent to you', at: i.estimateNotifiedAt, icon: 'receipt', text: i.money.estimateTotal !== null ? `Total ${naira(i.money.estimateTotal)}.` : undefined, tone: current(i.awaitingApproval) });
   for (const p of i.payments) e.push({ label: `Payment received — ${naira(p.amount)}`, at: p.recordedAt, icon: 'wallet', text: METHOD[p.method] ?? undefined });
   if (i.phase === 'cancelled') {
@@ -102,7 +123,7 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
             <h1 className="mt-1 break-words text-xl font-bold tracking-tight text-[var(--ejo-text)] min-[360px]:text-2xl sm:text-3xl">{item.number}</h1>
             <p className="mt-1 flex items-center gap-1.5 text-sm text-[var(--ejo-text-muted)]"><span className="shrink-0"><Icon name="car" size={15} /></span><span>{item.vehicle.label}{item.vehicle.plate ? <> · <span className="whitespace-nowrap">{item.vehicle.plate}</span></> : null}</span></p>
           </div>
-          <Badge tone={item.info.tone}>{item.info.label}</Badge>
+          <span data-testid="job-status"><Badge tone={item.info.tone}>{item.info.label}</Badge></span>
         </div>
         <p className="relative mt-4 max-w-2xl text-sm leading-relaxed text-[var(--ejo-text)]">{item.info.explain}</p>
         {item.phase === 'active' ? <div className="relative mt-6"><Stepper steps={item.steps} current={item.step} /></div> : null}
@@ -125,7 +146,7 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
       {item.waitingForCollection ? (
         <Notice tone={waiting >= COLLECTION_FRIENDLY_NOTICE_DAYS ? 'attention' : 'success'} icon="parking">
           <strong>{waiting === 0 ? 'Ready for collection today.' : `Ready for collection for ${waiting} day${waiting === 1 ? '' : 's'}.`}</strong>{' '}
-          {item.collectBy ? <>Please collect by <strong>{fmtDate(item.collectBy)}</strong>{waiting >= COLLECTION_FRIENDLY_NOTICE_DAYS ? ' — after that, storage charges may apply.' : '.'}</> : null}
+          {item.collectBy ? <>Please collect by <strong>{fmtDate(item.collectBy)}</strong>{finance && waiting >= COLLECTION_FRIENDLY_NOTICE_DAYS ? ' — after that, storage charges may apply.' : '.'}</> : null}
           {finance && owe > 0 ? <> Please settle the balance of <strong>{naira(owe)}</strong> before collection.</> : null}
         </Notice>
       ) : null}
@@ -133,7 +154,7 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
         <Notice tone="danger" icon="ban">
           <strong>This visit was cancelled{item.cancelledAt ? ` on ${fmtDate(item.cancelledAt)}` : ''}.</strong>{' '}
           {!finance
-            ? 'Your branch will contact you about anything still open.'
+            ? `${YourBranch()} will contact you about anything still open.`
             : m.paid > 0
               ? m.refunded >= m.paid ? <>Your refund of {naira(m.refunded)} has been recorded.</> : <>You paid {naira(m.paid)}{m.refunded > 0 ? <> and {naira(m.refunded)} has been refunded so far</> : null}. Our team will contact you about the refund.</>
               : 'No payment was taken.'}
@@ -164,13 +185,8 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
             ) : <p className="text-sm text-[var(--ejo-text-muted)]">Nothing recorded yet.</p>}
           </Card>
 
-          {/* Estimate (finance on only; otherwise a plain note that the workshop sends it) */}
-          {!finance ? (
-            <Card className="p-5 sm:p-6" delay={120}>
-              <SectionTitle icon="info" title="Estimate and invoice" />
-              <p className="text-sm text-[var(--ejo-text-muted)]" data-testid="estimate-sent-separately">Your workshop will send the estimate and the invoice for this visit to you directly. For any question about them, please call your branch.</p>
-            </Card>
-          ) : (
+          {/* Estimate (finance on only: this edition shows progress and support, nothing about money) */}
+          {!finance ? null : (
           <Card className="p-5 sm:p-6" delay={120}>
             <SectionTitle icon="receipt" title="Estimate" />
             {lines && m.estimateTotal !== null ? (
@@ -282,7 +298,7 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
             <SectionTitle icon="info" title="Details" />
             <dl className="grid grid-cols-2 gap-4">
               <KeyValue label="Opened">{fmtDate(item.createdAt)}</KeyValue>
-              <KeyValue label="Branch">{item.branchName ?? '—'}</KeyValue>
+              <KeyValue label={branchLabel()}>{item.branchName ?? '—'}</KeyValue>
               {mileage ? <KeyValue label="Mileage at check-in">{mileage.toLocaleString('en-NG')} km</KeyValue> : null}
               {item.nextServiceDueDate || item.nextServiceDueOdometer ? (
                 <KeyValue label="Next service due">{[item.nextServiceDueDate ? fmtDate(item.nextServiceDueDate) : null, item.nextServiceDueOdometer ? `${item.nextServiceDueOdometer.toLocaleString('en-NG')} km` : null].filter(Boolean).join(' or ')}</KeyValue>
@@ -303,7 +319,7 @@ export function ServiceDetail({ item, complaints, lines, branch, mileage }: {
 export function BranchCard({ branch }: { branch: Pick<BranchInfo, 'name' | 'address' | 'hotlines' | 'email'> }) {
   return (
     <Card className="p-5" delay={200}>
-      <SectionTitle icon="building" title="Your branch" />
+      <SectionTitle icon="building" title={YourBranch()} />
       <p className="text-sm font-semibold text-[var(--ejo-text)]">{branch.name}</p>
       {branch.address ? <p className="mt-1 flex gap-2 text-sm text-[var(--ejo-text-muted)]"><span className="mt-0.5 shrink-0"><Icon name="pin" size={14} /></span>{branch.address}</p> : null}
       <ul className="mt-3 space-y-2">

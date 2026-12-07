@@ -3,7 +3,7 @@ import { prisma, type Prisma } from '@ejo/database';
 import { serviceCycleFrom } from '@ejo/utils';
 import { depositFractionFor, vatSettingFor } from '@ejo/utils';
 import { financeInEdition } from '@ejo/utils/edition';
-import { jobCardPhase, jobCardStatus, jobCardStepFor, jobCardSteps, type Phase, type StatusInfo } from './status';
+import { jobCardProgress, type Phase, type StatusInfo } from './status';
 import {
   addWorkingDays, daysBetween, moneyFor, num, vehicleLabel,
   APPROVAL_DEADLINE_WORKING_DAYS, READY_FOR_COLLECTION_GRACE_WORKING_DAYS, type Money,
@@ -51,6 +51,8 @@ export type ServiceItem = {
   href: string;
   createdAt: Date;
   checkedInAt: Date | null;
+  /** When the inspection was finished (null when there was none, it was skipped or it is still going). */
+  inspectedAt: Date | null;
   workStartedAt: Date | null;
   completedAt: Date | null;
   readyAt: Date | null;
@@ -110,6 +112,8 @@ export const jobCardItemSelect = {
   payments: { select: paySelect, orderBy: { recordedAt: 'asc' as const } },
   refunds: { select: refundSelect, orderBy: { recordedAt: 'asc' as const } },
   cancellationRequests: { where: { status: 'APPROVED' as const }, select: { decidedAt: true }, orderBy: { decidedAt: 'desc' as const }, take: 1 },
+  // Only when the inspection was finished, for the timeline (never what was found or by whom).
+  inspection: { select: { completedAt: true } },
 } satisfies Prisma.JobCardSelect;
 
 type JobCardRow = Prisma.JobCardGetPayload<{ select: typeof jobCardItemSelect }>;
@@ -162,13 +166,15 @@ export function jobCardItem(row: JobCardItemRow, now = new Date(), finance: bool
   const awaitingApproval = status === 'AWAITING_CUSTOMER_APPROVAL' && Boolean(notifiedAt);
   const waitingForCollection = (status === 'READY_FOR_COLLECTION' || status === 'CLOSED') && !jc.checkedOutAt;
   const readyAt = jc.readyForCollectionAt;
+  // One source for the badge, the phase and the stepper (they always agree).
+  const progress = jobCardProgress(status, Boolean(jc.checkedOutAt), finance);
   return {
-    id: jc.id, number: jc.jobNumber, status, info: jobCardStatus(status, finance), phase: jobCardPhase(status),
-    step: jobCardStepFor(status, finance), steps: jobCardSteps(finance),
+    id: jc.id, number: jc.jobNumber, status, info: progress.info, phase: progress.phase,
+    step: progress.step, steps: progress.steps,
     vehicle: { id: jc.vehicle.id, label: vehicleLabel(jc.vehicle), plate: jc.vehicle.plateNumber },
     branchName: jc.branch?.name ?? null,
     href: `/customer-portal/dashboard/services/jc/${jc.id}`,
-    createdAt: jc.createdAt, checkedInAt: jc.createdAt, workStartedAt: jc.workStartedAt, completedAt: jc.completedAt,
+    createdAt: jc.createdAt, checkedInAt: jc.createdAt, inspectedAt: jc.inspection?.completedAt ?? null, workStartedAt: jc.workStartedAt, completedAt: jc.completedAt,
     readyAt, closedAt: jc.closedAt, collectedAt: jc.checkedOutAt, cancelledAt,
     lastUpdate: latest(jc.createdAt, jc.workStartedAt, jc.completedAt, readyAt, jc.closedAt, jc.checkedOutAt, cancelledAt, notifiedAt, ...jc.payments.map((p) => p.recordedAt), ...jc.refunds.map((r) => r.recordedAt)),
     estimateNotifiedAt: notifiedAt,
