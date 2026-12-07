@@ -22,3 +22,10 @@ for (const [name, file, call] of [
     assert.match(src, /Date\.now\(\) - signInLock\.since < 30_000/, 'never stuck for good');
   });
 }
+
+test('the crash guard report never carries the words of the screen it replaces (pages list recent errors)', () => {
+  const src = readFileSync(join(process.cwd(), '..', '..', 'packages', 'utils', 'src', 'crash-guard.ts'), 'utf8');
+  const report = src.match(/message:'([^']*)'/)?.[1] ?? '';
+  assert.ok(report.length > 0);
+  assert.doesNotMatch(report, /Application error/);
+});

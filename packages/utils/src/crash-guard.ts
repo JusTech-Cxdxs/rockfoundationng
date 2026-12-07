@@ -28,7 +28,7 @@ export function crashGuardScript(opts: { home: string; homeLabel: string; report
   return `(function(){try{
 var done=false,tries=0;
 function report(){try{var a=new Uint32Array(2);crypto.getRandomValues(a);var ref=String(1000000000+(a[0]%900000)*10000+(a[1]%10000));
-var body=JSON.stringify({ref:ref,name:'RouterFallback',message:'Next.js Application error screen replaced by Page not found',path:location.pathname});
+var body=JSON.stringify({ref:ref,name:'RouterFallback',message:'Next.js router failed: showed Page not found with Go back instead of its blank screen',path:location.pathname});
 if(navigator.sendBeacon){navigator.sendBeacon(${JSON.stringify(opts.reportUrl)},new Blob([body],{type:'application/json'}));}
 else{fetch(${JSON.stringify(opts.reportUrl)},{method:'POST',headers:{'Content-Type':'application/json'},body:body,keepalive:true});}}catch(e){}}
 function look(){if(done)return;var h=document.documentElement;if(!h||h.id!=='__next_error__')return;var b=document.body;
