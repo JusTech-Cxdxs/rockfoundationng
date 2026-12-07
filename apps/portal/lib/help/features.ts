@@ -7,6 +7,7 @@
  * for the modules switched on (lib/modules.ts).
  */
 import { decide, type PermissionKey, type Principal } from '../authz/catalogue';
+import { routeAllowed } from '../authz/routes';
 import { isOffPermission } from '../edition';
 import { canOpenGuide, GUIDE, guideInEdition, type GuideEntry } from '../enyo/guide';
 import { financeOn, moduleIsOn } from '../modules';
@@ -42,7 +43,7 @@ export const HIGHLIGHTS: Highlight[] = [
   { id: 'mail', tag: 'Everyday', title: 'Your work mail with Enyo', text: 'Connect your work email (Gmail, Zoho or the company\'s own), then read, reply and send inside the portal; Enyo summarises the inbox and drafts replies in your own style (only if you allow it).', where: 'Mail', href: '/mail', needs: [] },
   { id: 'scheduling', tag: 'Everyday', title: 'Your calendar and appointments', text: 'Book meetings with customers, suppliers or colleagues in a meeting room or anywhere else; a room or a person is never double-booked, and everyone is reminded about an hour before. A colleague you choose (an aide) can book on your calendar.', where: 'Scheduling', href: '/schedule', needs: ['schedule.view', 'schedule.manage'] },
   { id: 'fleet-report', tag: 'Everyday', title: 'Fleet reports', text: 'A company\'s vehicles, visits, what was charged, what is still owed and what is due for service, as a PDF for any period. The fleet contact sees the same in their portal.', where: 'Customers → the company → Fleet report', href: '/crm', needs: ['money.fleet_report.view'] },
-  { id: 'enyo-brief', tag: 'Enyo', title: 'A briefing in one line', text: `Say "brief me" or "how is the business doing": Enyo gathers your day, what waits on others and, for the Owner, revenue and collections this month, the workshop now${STORE_ON ? ', stock' : ''} and customer care, then writes it up.`, where: 'The Enyo button (bottom right)', href: '/dashboard', needs: [], try: 'Brief me on everything happening today' },
+  { id: 'enyo-brief', tag: 'Enyo', title: 'A briefing in one line', text: `Say "brief me" or "how is the business doing": Enyo gathers your day, what waits on others${FIN ? ' and, for the Owner, revenue and collections this month' : ''}, the workshop now${STORE_ON ? ', stock' : ''} and customer care, then writes it up.`, where: 'The Enyo button (bottom right)', href: '/dashboard', needs: [], try: 'Brief me on everything happening today' },
   { id: 'enyo', tag: 'Enyo', title: 'Enyo, the assistant on every page', text: 'Ask in your own words: what needs you today, where a job is, a vehicle\'s history in a sentence, how to do something for your role. It answers only from what you are allowed to see, with links.', where: 'The Enyo button (bottom right), or Ctrl + J', href: '/dashboard', needs: [], try: 'What needs my attention today?' },
   { id: 'enyo-drafts', tag: 'Enyo', title: 'Messages to customers, drafted', text: FIN ? 'Ask Enyo to draft an update, a payment reminder or an apology to a customer. You read it, change it, then send it on WhatsApp or email yourself.' : 'Ask Enyo to draft an update, a reminder or an apology to a customer. You read it, change it, then send it on WhatsApp or email yourself.', where: 'The Enyo button, on a Job Card or customer', href: '/crm/customers', needs: ['crm.view'], try: 'Draft a WhatsApp message telling Mrs Okafor her car is ready for pickup' },
   { id: 'brief', tag: 'Enyo', title: 'Your daily brief', text: 'Approvals waiting, reminders and what changed in your areas, counted, with links, and a short summary you can listen to.', where: 'Top of the Dashboard', href: '/dashboard', needs: [] },
@@ -73,7 +74,8 @@ const opens = (needs: PermissionKey[], p: Principal) => !needs.length || needs.s
 
 /** The highlights this person has, in the order above. */
 export function highlightsFor(p: Principal): Highlight[] {
-  return HIGHLIGHTS.filter((h) => (!h.module || moduleIsOn(h.module)) && opens(h.needs, p));
+  // Only cards whose "Open" button the person can actually open (one list of access rules).
+  return HIGHLIGHTS.filter((h) => (!h.module || moduleIsOn(h.module)) && opens(h.needs, p) && routeAllowed(p, h.href));
 }
 
 /** The guide's areas, from the page each entry lives on. */

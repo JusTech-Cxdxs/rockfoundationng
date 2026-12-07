@@ -84,7 +84,8 @@ export const GUIDE: GuideEntry[] = [
     ],
   },
   {
-    id: 'job-card-accept', title: 'Accept or turn down a job (technician)', page: '/dashboard', needs: EVERYONE, does: ['workshop.job.work'], who: 'The assigned technician',
+    // The short job flow (finance off) has no accept / turn down step: the technician is simply assigned.
+    id: 'job-card-accept', module: 'money', title: 'Accept or turn down a job (technician)', page: '/dashboard', needs: EVERYONE, does: ['workshop.job.work'], who: 'The assigned technician',
     keywords: ['accept', 'turn down', 'reject assignment', 'my job', 'technician', 'respond'],
     steps: [
       'Open the Job Card from "My jobs" on your dashboard.',
