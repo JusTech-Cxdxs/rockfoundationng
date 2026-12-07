@@ -82,6 +82,21 @@ export function flowSteps(j: FlowJob): { key: FlowStepKey; label: string; state:
   });
 }
 
+/**
+ * The Job Card's status badge in this edition: the name of the step the job
+ * is at in the flow (so the badge and the stepper never disagree), with the
+ * vehicle's own state where the step alone would mislead (closed but not yet
+ * collected; ready and waiting for Accounts).
+ */
+export function flowBadgeLabel(j: FlowJob): string {
+  if (j.status === 'CANCELLED') return 'Cancelled';
+  if (j.status === 'CHECKED_OUT') return 'Collected and closed';
+  if (j.status === 'CLOSED') return 'Closed: waiting to be collected';
+  if (j.status === 'READY_FOR_COLLECTION') return 'Ready for collection';
+  const now = currentStep(j);
+  return FLOW_STEPS.find((s) => s.key === now)?.label ?? 'Check in';
+}
+
 /** Stage filters for the Job Cards list ("?stage="), with what each shows. */
 export const STAGE_FILTERS = [
   { key: 'open', label: 'In the workshop' },

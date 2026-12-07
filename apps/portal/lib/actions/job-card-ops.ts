@@ -3,7 +3,8 @@
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
 import { prisma } from '@ejo/database';
-import { authorize, authorizeOnJobCard, reachWhere } from '@/lib/authz/server';
+import { authorize, authorizeOnJobCard, getPrincipal, reachWhere } from '@/lib/authz/server';
+import { coverLabel } from '@/lib/workshop/on-behalf';
 import { requireUser } from '@/lib/actions/workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
 import { friendlyError } from '@/lib/errors';
@@ -55,12 +56,16 @@ export async function addPartNeeded(jobCardId: string, input: { name: string; qu
   await authorizeOnJobCard('workshop.parts_needed.edit', jobCardId, 'workshop.addPartNeeded');
   const user = await requireUser();
   const part = cleanPartNeed(input);
-  const job = await prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { status: true, jobNumber: true, _count: { select: { partsNeeded: true } } } });
+  const job = await prisma.jobCard.findUnique({ where: { id: jobCardId }, select: { status: true, jobNumber: true, supervisorId: true, assignedTechnicianId: true, assignedTechnician: { select: { fullName: true } }, _count: { select: { partsNeeded: true } } } });
   if (!job) throw new Error('This Job Card no longer exists — refresh the page.');
   if ((PARTS_LOCKED as readonly string[]).includes(job.status)) throw new Error('This Job Card is finished: its parts list can no longer change.');
   if (job._count.partsNeeded >= PART_NEED_LIMIT) throw new Error(`A Job Card can list at most ${PART_NEED_LIMIT} parts.`);
   const created = await prisma.jobCardPartNeed.create({ data: { jobCardId, name: part.name, quantity: part.quantity, note: part.note, createdById: user.id } });
-  await writeAuditLog({ userId: user.id, action: 'job_card.part_needed_added', entityType: 'JobCard', entityId: jobCardId, metadata: { jobNumber: job.jobNumber, part: part.name, quantity: part.quantity, partNeedId: created.id } });
+  // Listed by someone other than the job's technician: the history says for whom ("added by Front Desk for the Technician (Name)").
+  const addedFor = job.assignedTechnicianId && job.assignedTechnicianId !== user.id
+    ? { by: job.supervisorId === user.id ? 'the Workshop Supervisor' : coverLabel((await getPrincipal()).roleSlugs), ofRole: 'Technician', ofName: job.assignedTechnician?.fullName ?? null }
+    : undefined;
+  await writeAuditLog({ userId: user.id, action: 'job_card.part_needed_added', entityType: 'JobCard', entityId: jobCardId, metadata: { jobNumber: job.jobNumber, part: part.name, quantity: part.quantity, partNeedId: created.id, addedFor } });
   revalidatePath(`/workshop/job-cards/${jobCardId}`);
 }
 

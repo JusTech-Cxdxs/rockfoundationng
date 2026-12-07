@@ -15,10 +15,20 @@ export type JobFlowPanelProps = {
   /** This viewer is the job's supervisor / technician. */
   isSupervisor: boolean;
   isTechnician: boolean;
-  /** Steps done for someone else with a login: whose (shown in the reason's label), or null when no reason is asked. */
-  behalf: { work: string | null; signOff: string | null };
-  /** The people written on the job (anyone on the staff list), and who may change them. */
-  people: { supervisorId: string | null; technicianId: string | null; candidates: JobFlowPerson[] } | null;
+  /**
+   * Steps done for someone else with a login: whose ("the Technician (Name)",
+   * shown in the reason's label), or null when no reason is asked. `work`: the
+   * day-to-day step (start, wait for parts, carry on); `technician`: the
+   * technician's "work done" that Ready for collection passes through;
+   * `signOff`: the supervisor's sign-off.
+   */
+  behalf: { work: string | null; technician: string | null; signOff: string | null };
+  /** The people written on the job (workshop staff, lib/workshop/job-people.ts), and who may change them. */
+  people: { supervisorId: string | null; technicianId: string | null; supervisors: JobFlowPerson[]; technicians: JobFlowPerson[] } | null;
+  /** Where the parts-needed list is on the page (null: this person does not see it). */
+  partsHref?: string | null;
+  /** Accounts and the Owner/GMD: the sentences about Accounts' QuickBooks invoice number. Nobody else reads invoice talk. */
+  invoiceNotes?: boolean;
   status?: string;
 };
 
@@ -48,12 +58,12 @@ function Hidden({ jobCardId, action }: { jobCardId: string; action: string }) {
   return (<><input type="hidden" name="jobCardId" value={jobCardId} /><input type="hidden" name="flowAction" value={action} /></>);
 }
 
-function Reason({ whose, id }: { whose: string | null; id: string }) {
+function Reason({ whose, id, name = 'reason', testId = 'flow-reason' }: { whose: string | null; id: string; name?: string; testId?: string }) {
   if (!whose) return null;
   return (
     <div className="min-w-0 flex-1">
       <label htmlFor={id} className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Reason (you are doing this for {whose})</label>
-      <input id={id} name="reason" required minLength={3} maxLength={300} placeholder="e.g. they are on another job" className={field} data-testid="flow-reason" />
+      <input id={id} name={name} required minLength={3} maxLength={300} placeholder="e.g. they are on another job" className={field} data-testid={testId} />
     </div>
   );
 }
@@ -99,7 +109,7 @@ export function JobFlowPanel(p: JobFlowPanelProps) {
       {closed ? (
         <p className="mt-4 text-sm text-[var(--ejo-text-muted)]" data-testid="flow-closed">
           {S === 'CHECKED_OUT' ? <>Collected{job.collectedByName ? ` by ${job.collectedByName}` : ''}{job.checkedOutAt ? ` on ${formatDateTime(job.checkedOutAt)}` : ''}.</> : 'Closed at the desk; waiting to be collected.'}
-          {!job.quickbooksInvoiceNo ? ' Still on Accounts’ Ready to invoice list (no QuickBooks invoice number yet).' : ''}
+          {!job.quickbooksInvoiceNo && p.invoiceNotes ? ' Still on Accounts’ Ready to invoice list (no QuickBooks invoice number yet).' : ''}
         </p>
       ) : null}
 
@@ -124,7 +134,7 @@ export function JobFlowPanel(p: JobFlowPanelProps) {
       {now === 'parts' && works ? (
         <form action={runJobFlowStepFormAction} className="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
           <Hidden jobCardId={job.id} action={S === 'AWAITING_PARTS' ? 'resume_work' : 'start_work'} />
-          <LoadingLink href="#operations-links" className={`${secondary} text-center`}>{p.job.partsCount ? `Parts needed (${p.job.partsCount})` : 'List the parts needed'}</LoadingLink>
+          {p.partsHref ? <a href={p.partsHref} className={`${secondary} text-center`} data-testid="flow-parts-link">{p.job.partsCount ? `Parts needed (${p.job.partsCount})` : 'List the parts needed'}</a> : null}
           <Reason whose={p.behalf.work} id="flow-reason-start" />
           <SubmitButton label={S === 'AWAITING_PARTS' ? 'Parts arrived: carry on with the work' : 'Start the work'} pendingLabel="Saving…" className={primary} />
         </form>
@@ -149,6 +159,8 @@ export function JobFlowPanel(p: JobFlowPanelProps) {
           {signs ? (
             <form action={runJobFlowStepFormAction} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
               <Hidden jobCardId={job.id} action="ready" />
+              {/* From work in progress, Ready also records the technician's "work done": their reason too. */}
+              {S === 'IN_PROGRESS' ? <Reason whose={p.behalf.technician} id="flow-reason-ready-technician" name="technicianReason" testId="flow-reason-technician" /> : null}
               <Reason whose={p.behalf.signOff} id="flow-reason-ready" />
               <SubmitButton label="Ready for collection" pendingLabel="Saving…" className={primary} />
             </form>
@@ -159,7 +171,7 @@ export function JobFlowPanel(p: JobFlowPanelProps) {
       {/* Ready: Accounts puts the QuickBooks invoice number; the desk records the collection. */}
       {(now === 'invoice' || (now === 'closed' && S === 'READY_FOR_COLLECTION')) ? (
         <div className="mt-4 space-y-3">
-          {now === 'invoice' ? <p className="text-sm text-[var(--ejo-text-muted)]">Ready for collection. Waiting for Accounts to put the QuickBooks invoice number on the Job Card (it is on their Ready to invoice list).</p> : null}
+          {now === 'invoice' ? <p className="text-sm text-[var(--ejo-text-muted)]">{p.invoiceNotes ? 'Ready for collection. Waiting for Accounts to put the QuickBooks invoice number on the Job Card (it is on their Ready to invoice list).' : 'Ready for collection.'}</p> : null}
           {p.mayCover ? (
             <form action={runJobFlowStepFormAction} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end" data-testid="flow-collect">
               <Hidden jobCardId={job.id} action="collected" />
@@ -169,7 +181,7 @@ export function JobFlowPanel(p: JobFlowPanelProps) {
               </div>
               {!job.quickbooksInvoiceNo ? (
                 <div className="min-w-0 flex-1">
-                  <label htmlFor="flow-reason-collect" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Reason (no QuickBooks invoice number yet: you are doing this for Accounts)</label>
+                  <label htmlFor="flow-reason-collect" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Reason (Accounts has not finished this job in QuickBooks yet: you are doing this for Accounts)</label>
                   <input id="flow-reason-collect" name="reason" required minLength={3} maxLength={300} placeholder="e.g. fleet customer, invoiced monthly" className={field} data-testid="flow-reason" />
                 </div>
               ) : null}
@@ -193,7 +205,7 @@ export function JobFlowPanel(p: JobFlowPanelProps) {
                 <label htmlFor={`people-${name}`} className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">{name === 'supervisorId' ? 'Supervisor' : 'Technician'}</label>
                 <select id={`people-${name}`} name={name} defaultValue={(name === 'supervisorId' ? p.people!.supervisorId : p.people!.technicianId) ?? ''} className={field}>
                   <option value="">Nobody</option>
-                  {p.people!.candidates.map((c) => (
+                  {(name === 'supervisorId' ? p.people!.supervisors : p.people!.technicians).map((c) => (
                     <option key={c.id} value={c.id}>{c.fullName}{c.employeeId ? ` · ${c.employeeId}` : ''}{c.department ? ` · ${c.department}` : ''}{c.hasLogin ? '' : ' (no login)'}</option>
                   ))}
                 </select>

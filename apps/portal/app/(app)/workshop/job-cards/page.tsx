@@ -1,11 +1,12 @@
 import { FormJumpLink } from '@/components/ui/FormJumpLink';
 import { ResponsiveTable } from '@/components/ui/ResponsiveTable';
-import { guardAnyPage, allows, guardRoute } from '@/lib/authz/server';
+import { guardAnyPage, allows, guardRoute, getPrincipal } from '@/lib/authz/server';
 import { OrgTrail } from '@/components/OrgTrail';
 import { LoadingLink } from '@/components/LoadingLink';
 import { getJobCardOutcomes } from '@/lib/actions/visit-outcomes';
 import { OutcomeFilterTabs } from '@/components/OutcomeFilterTabs';
-import { matchesOutcomeFilter, outcomeBadge, parseOutcomeFilter, OUTCOME_FILTERS } from '@/lib/visit-outcome';
+import { matchesOutcomeFilter, outcomeBadge, outcomeFilters, parseOutcomeFilter, OUTCOME_FILTERS } from '@/lib/visit-outcome';
+import { routeAllowed } from '@/lib/authz/routes';
 import { countJobCardsByStage, listJobCardsFiltered } from '@/lib/actions/workshop';
 import { DATE_FIELDS, DATE_LABELS, isDateField, isStageFilter, lagosDayStart, STAGE_FILTERS } from '@/lib/job-flow';
 import { formatDateOnly } from '@/lib/utils/format-date';
@@ -85,6 +86,11 @@ export default async function WorkshopJobCardsPage({
   const outcomeCounts = Object.fromEntries(
     OUTCOME_FILTERS.map((f) => [f.key, jobCards.filter((jc: (typeof jobCards)[number]) => outcomes[jc.id] && matchesOutcomeFilter(f.key, outcomes[jc.id]!.outcome, outcomes[jc.id]!.refund)).length]),
   );
+  // Without Money: no refund filters or "nothing paid" wording (lib/visit-outcome.ts).
+  const money = financeOn();
+  // The vehicle's page only for those who may open it (technicians may not): otherwise plain text.
+  const principal = await getPrincipal();
+  const mayOpenVehicles = routeAllowed(principal, '/workshop/vehicles/x/edit');
   const shown = outcomeFilter ? jobCards.filter((jc: (typeof jobCards)[number]) => outcomes[jc.id] && matchesOutcomeFilter(outcomeFilter, outcomes[jc.id]!.outcome, outcomes[jc.id]!.refund)) : jobCards;
 
   return (
@@ -116,7 +122,7 @@ export default async function WorkshopJobCardsPage({
       ) : null}
       <p className="mb-3 text-xs text-[var(--ejo-text-muted)]" data-testid="list-total"><span className="font-semibold text-[var(--ejo-text)]" data-testid="list-total-count">{total}</span> {total === 1 ? 'Job Card' : 'Job Cards'}{total > jobCards.length ? ` · the latest ${jobCards.length} shown` : ''}</p>
       <CategoryFilterTabs basePath="/workshop/job-cards" currentType={vehicleType} preserveParams={{ q }} />
-      <OutcomeFilterTabs basePath="/workshop/job-cards" current={outcomeFilter} preserveParams={{ q, type: vehicleType }} counts={outcomeCounts} />
+      <OutcomeFilterTabs basePath="/workshop/job-cards" current={outcomeFilter} preserveParams={{ q, type: vehicleType }} counts={outcomeCounts} filters={outcomeFilters(money)} />
 
       <form className="mb-6 flex gap-2" action="/workshop/job-cards">
         {vehicleType ? <input type="hidden" name="type" value={vehicleType} /> : null}
@@ -168,9 +174,11 @@ export default async function WorkshopJobCardsPage({
                     </td>
                     <td data-label="Customer" className="px-4 py-3 text-[var(--ejo-text-muted)]"><CustomerLink id={jc.customerId} name={jc.customer.fullName} canView={canSeeCustomers} /></td>
                     <td data-label="Vehicle" className="px-4 py-3 text-[var(--ejo-text-muted)]">
-                      <LoadingLink href={`/workshop/vehicles/${jc.vehicle.id}/edit`} className="hover:underline hover:text-[var(--ejo-text)]">
-                        {jc.vehicle.plateNumber || [jc.vehicle.make, jc.vehicle.model].filter(Boolean).join(' ') || '—'}
-                      </LoadingLink>
+                      {mayOpenVehicles ? (
+                        <LoadingLink href={`/workshop/vehicles/${jc.vehicle.id}/edit`} className="hover:underline hover:text-[var(--ejo-text)]">
+                          {jc.vehicle.plateNumber || [jc.vehicle.make, jc.vehicle.model].filter(Boolean).join(' ') || '—'}
+                        </LoadingLink>
+                      ) : (jc.vehicle.plateNumber || [jc.vehicle.make, jc.vehicle.model].filter(Boolean).join(' ') || '—')}
                     </td>
                     <td data-label="Technician" className="px-4 py-3 text-[var(--ejo-text-muted)]">
                       {jc.assignedTechnician?.fullName ?? 'Unassigned'}
@@ -181,7 +189,7 @@ export default async function WorkshopJobCardsPage({
                     <td data-label="Outcome" className="px-4 py-3">
                       {(() => {
                         const o = outcomes[jc.id];
-                        const badge = o ? outcomeBadge(o.outcome, o.refund) : null;
+                        const badge = o ? outcomeBadge(o.outcome, o.refund, money) : null;
                         return badge ? <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${badge.className}`}>{badge.label}</span> : <span className="text-xs text-[var(--ejo-text-muted)]">In progress</span>;
                       })()}
                     </td>
