@@ -113,7 +113,7 @@ test('the Administrator sees the leaver in the bin but no "Delete permanently", 
   const mine = binRow(page, LEAVER.employeeId);
   await mine.locator('summary', { hasText: 'Delete permanently' }).click();
   await mine.getByLabel('Reason for deleting permanently').fill('Trying as the Administrator');
-  await mine.getByLabel(/To confirm, type their email/).fill(LEAVER.email);
+  await mine.getByLabel(/To confirm, type their employee ID/).fill(LEAVER.employeeId);
   await page.context().clearCookies();
   await page.context().addCookies(await adminCookies(browser));
   await mine.getByRole('button', { name: 'Delete permanently' }).click();
@@ -138,7 +138,8 @@ test('the Platform support account can never be deleted', async ({ page }) => {
   const row = binRow(page, PROTECTED.name);
   await row.locator('summary', { hasText: 'Delete permanently' }).click();
   await row.getByLabel('Reason for deleting permanently').fill('Checking the protection');
-  await row.getByLabel(/To confirm, type their email/).fill(PROTECTED.email);
+  // Refused before the confirmation is read (it has no employee ID: its full name is asked).
+  await row.getByLabel(/To confirm, type their (employee ID|full name)/).fill(PROTECTED.name);
   await row.getByRole('button', { name: 'Delete permanently' }).click();
   await page.waitForURL((u) => u.searchParams.has('error'));
   await expect(page.getByRole('alert').filter({ hasText: 'The Platform support account can never be deleted.' })).toBeVisible();
@@ -146,23 +147,24 @@ test('the Platform support account can never be deleted', async ({ page }) => {
   expect(p.email).toBe(PROTECTED.email);
 });
 
-test('the GMD deletes permanently: a wrong email is refused, then the right one erases the personal details', async ({ page }) => {
+test('the GMD deletes permanently: a wrong employee ID is refused, then the right one erases the personal details', async ({ page }) => {
   await as(page, 'owner');
   await open(page, `/recycle-bin?q=${encodeURIComponent(LEAVER.employeeId)}`);
   let row = binRow(page, LEAVER.employeeId);
   await row.locator('summary', { hasText: 'Delete permanently' }).click();
   await expect(row.getByText('This cannot be undone.')).toBeVisible();
   await row.getByLabel('Reason for deleting permanently').fill('Left the company; asked for details to be removed');
-  await row.getByLabel(/To confirm, type their email/).fill('someone.else@e2e.test');
+  // The employee ID is asked (on screen for everyone), never the email.
+  await row.getByLabel(/To confirm, type their employee ID/).fill('E2E-NOT-THEM');
   await row.getByRole('button', { name: 'Delete permanently' }).click();
   await page.waitForURL((u) => u.searchParams.has('error'));
-  await expect(page.getByRole('alert').filter({ hasText: `Type the email exactly (${LEAVER.email}) to confirm.` })).toBeVisible();
+  await expect(page.getByRole('alert').filter({ hasText: `Type the employee ID exactly (${LEAVER.employeeId}) to confirm.` })).toBeVisible();
 
-  // The confirmation is open again for the right email.
+  // The confirmation is open again for the right employee ID.
   row = binRow(page, LEAVER.employeeId);
   await expect(row.getByText('This cannot be undone.')).toBeVisible();
   await row.getByLabel('Reason for deleting permanently').fill('Left the company; asked for details to be removed');
-  await row.getByLabel(/To confirm, type their email/).fill(LEAVER.email.toUpperCase());
+  await row.getByLabel(/To confirm, type their employee ID/).fill(LEAVER.employeeId.toLowerCase());
   await row.getByRole('button', { name: 'Delete permanently' }).click();
   await waitOutcome(page, /\/recycle-bin\?state=purged&deleted=/);
   await expect(page.getByRole('status').filter({ hasText: 'deleted permanently' })).toContainText(`${LEAVER.name} (${LEAVER.employeeId}) deleted permanently.`);

@@ -10,6 +10,7 @@ import { ConfirmDeleteButton } from '@/components/ConfirmDeleteButton';
 import { FormPendingOverlay } from '@/components/FormPendingOverlay';
 import { SubmitButton } from '@/components/SubmitButton';
 import { EmptyState, Icon, PageHeader, StatTile, StatusChip, type IconName } from '@/components/ui';
+import { moduleIsOn } from '@/lib/modules';
 
 export const metadata = { title: 'Recycle bin' };
 
@@ -24,12 +25,16 @@ function StateChip({ r }: { r: RecycleBinRow }) {
   return <StatusChip tone={r.daysLeft <= 3 ? 'warning' : 'brand'} label={r.daysLeft === 0 ? 'Last day' : `${pluralize(r.daysLeft, 'day')} left`} />;
 }
 
+// Parts and suppliers are the parts store's: offered as a filter only while it is on.
+const FILTERS = BIN_ENTITIES.filter((e) => (e !== 'Part' && e !== 'Supplier') || moduleIsOn('inventory'));
+
 const field = 'w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]';
 
 /** Second step for a staff member in the bin: the Owner / GMD only.
  * The Owner and the Administrator never see it (they switch people off). */
 function DeletePermanently({ r, state, startOpen }: { r: RecycleBinRow; state: string; startOpen: boolean }) {
-  const email = r.email ?? '';
+  // Their employee ID (never an email address): it is on screen for everyone.
+  const confirmValue = r.email ?? '';
   return (
     <details open={startOpen} className="group mt-3 sm:ml-12" data-testid="delete-permanently">
       <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)]/60 px-4 py-2 text-sm font-medium text-[var(--ejo-error)] hover:bg-[var(--ejo-error)]/10 [&::-webkit-details-marker]:hidden">
@@ -64,8 +69,8 @@ function DeletePermanently({ r, state, startOpen }: { r: RecycleBinRow; state: s
           <input id={`perm-reason-${r.id}`} name="reason" required minLength={5} maxLength={300} placeholder="e.g. left the company, asked for their details to be removed" className={field} />
         </div>
         <div>
-          <label htmlFor={`perm-email-${r.id}`} className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">To confirm, type their {r.confirmWhat}: <span className="break-all font-mono text-[var(--ejo-text)]">{email}</span></label>
-          <input id={`perm-email-${r.id}`} name="confirmEmail" type="text" required autoComplete="off" spellCheck={false} placeholder={email} className={field} />
+          <label htmlFor={`perm-confirm-${r.id}`} className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">To confirm, type their {r.confirmWhat}: <span className="break-all font-mono text-[var(--ejo-text)]">{confirmValue}</span></label>
+          <input id={`perm-confirm-${r.id}`} name="confirmEmail" type="text" required autoComplete="off" spellCheck={false} placeholder={confirmValue} className={field} />
         </div>
         <SubmitButton label="Delete permanently" pendingLabel="Deleting…" className="w-full rounded-[var(--ejo-radius-md)] bg-[var(--ejo-error)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 sm:w-auto" />
       </form>
@@ -169,7 +174,7 @@ export default async function RecycleBinPage({ searchParams }: { searchParams: P
       <PageHeader
         icon="trash"
         title="Recycle bin"
-        description={<>Records deleted because they were created by mistake. They are hidden everywhere and can be restored for {pluralize(data.days, 'day')}; after that they are removed for good. Anything with a payment, an approval, parts or a warranty can&apos;t be deleted: it is cancelled or closed through its own process instead.</>}
+        description={<>Records deleted because they were created by mistake. They are hidden everywhere and can be restored for {pluralize(data.days, 'day')}; after that they are removed for good. {moduleIsOn('money') ? <>Anything with a payment, an approval, parts or a warranty can&apos;t be deleted</> : <>Anything with an approval, parts or a warranty can&apos;t be deleted</>}: it is cancelled or closed through its own process instead.</>}
       />
 
       {sp.error ? <div role="alert" className="mb-4 rounded-[var(--ejo-radius-md)] border border-[var(--ejo-error)]/30 bg-[var(--ejo-error)]/10 px-4 py-3 text-sm font-medium text-[var(--ejo-error)]">{sp.error}</div> : null}
@@ -201,7 +206,7 @@ export default async function RecycleBinPage({ searchParams }: { searchParams: P
           <label htmlFor="bin-type" className={label}>What</label>
           <select id="bin-type" name="type" defaultValue={isBinEntity(sp.type) ? sp.type : ''} className={input}>
             <option value="">Everything</option>
-            {BIN_ENTITIES.map((e) => <option key={e} value={e}>{BIN_KIND[e].plural}</option>)}
+            {FILTERS.map((e) => <option key={e} value={e}>{BIN_KIND[e].plural}</option>)}
           </select>
         </div>
         <div>

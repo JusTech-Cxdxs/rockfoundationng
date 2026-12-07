@@ -234,7 +234,8 @@ test('server: delete permanently refuses everyone but the Owner / GMD before loo
   assert.ok(denied > 0, 'refused (and logged as a denial)');
   assert.ok(denied < fn.indexOf('recycleBinItem.findUnique'), 'before the bin entry is read');
   assert.match(fn, /permanentDeleteRefusal\(p, \{ \.\.\.staffTarget\(user\), erased: isErasedEmail\(user\.email\) \}, binState\(item\)\)/);
-  assert.match(fn, /const confirm = deleteConfirmValue\(user\)/);
+  // Confirmed with the employee ID (on screen for everyone), never the email.
+  assert.match(fn, /const confirm = permanentDeleteConfirmValue\(user\)/);
   assert.match(fn, /confirmEmailMatches\(confirmEmail, confirm\.value\)/);
   // Erased: the account's details, every sign-in record, the employee contact details and documents.
   assert.match(fn, /ERASED_USER_FIELDS, email: erasedEmail\(user\.id\)/);
@@ -284,6 +285,11 @@ test('delete confirmation: the email when they have a login, else the employee I
   assert.deepEqual(deleteConfirmValue({ email: 'ada@example.com', employeeId: 'RFA-1', fullName: 'Ada Obi' }), { value: 'ada@example.com', what: 'email' });
   assert.equal(deleteConfirmValue({ email: noLoginEmail('x'), employeeId: 'RFA-1', fullName: 'Ada Obi' }).value, 'RFA-1');
   assert.equal(deleteConfirmValue({ email: noLoginEmail('x'), employeeId: null, fullName: 'Ada Obi' }).value, 'Ada Obi');
+  const { permanentDeleteConfirmValue, withoutPlaceholderEmails } = await import('../lib/staff-rules');
+  assert.deepEqual(permanentDeleteConfirmValue({ employeeId: 'RFA-1', fullName: 'Ada Obi' }), { value: 'RFA-1', what: 'employee ID' });
+  assert.deepEqual(permanentDeleteConfirmValue({ employeeId: null, fullName: 'Ada Obi' }), { value: 'Ada Obi', what: 'full name' });
+  assert.equal(withoutPlaceholderEmails(`QA Admin Emeka Bin · ${noLoginEmail('4530eae1cbf5eced69')} · RFA-0003`), 'QA Admin Emeka Bin · RFA-0003');
+  assert.equal(withoutPlaceholderEmails('Ada Obi · ada@example.com · RFA-1'), 'Ada Obi · ada@example.com · RFA-1');
 });
 
 test('server: adding staff without a login creates no password and sends no email; a login can be given later', () => {

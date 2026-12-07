@@ -218,3 +218,18 @@ export function deleteConfirmValue(u: { email: string; employeeId?: string | nul
   if (u.employeeId) return { value: u.employeeId, what: 'employee ID' };
   return { value: u.fullName, what: 'full name' };
 }
+
+/**
+ * What the Owner / GMD types to delete a person permanently (Recycle bin):
+ * their employee ID, which is on screen for everyone, with or without a
+ * login (with none, their full name). Never an email address.
+ */
+export function permanentDeleteConfirmValue(u: { employeeId?: string | null; fullName: string }): { value: string; what: string } {
+  if (u.employeeId) return { value: u.employeeId, what: 'employee ID' };
+  return { value: u.fullName, what: 'full name' };
+}
+
+/** A label or line with any placeholder (".invalid") address taken out: a staff record without a login never shows it. */
+export function withoutPlaceholderEmails(text: string): string {
+  return text.split(' · ').filter((part) => !isPlaceholderEmail(part)).join(' · ').replace(/\S+@\S+\.invalid\b/gi, '').replace(/\s{2,}/g, ' ').trim();
+}
