@@ -585,7 +585,7 @@ export async function updateStaffRecord(userId: string, input: { employeeId: str
 async function tellReactivated(userId: string): Promise<void> {
   try {
     const u = await prisma.user.findUnique({ where: { id: userId }, select: { fullName: true, email: true, organisation: { select: { name: true } } } });
-    if (!u) return;
+    if (!u || !hasLogin(u.email)) return;
     const base = portalBaseUrl();
     const m = renderWorkflowNoticeEmail({
       companyName: u.organisation?.name ?? portalConfig.organisationName, logoUrl: `${base}/brand/emblem.png`, recipientName: u.fullName,

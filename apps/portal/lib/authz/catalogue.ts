@@ -27,7 +27,8 @@ const RANK: Record<Scope, number> = { OWN: 1, ASSIGNED: 2, DEPARTMENT: 3, BRANCH
 
 export const PERMISSIONS = {
   // Administration
-  'admin.organisation.manage': { module: 'Administration', label: 'Manage the business details, billing, VAT and deposits' },
+  // Billing, VAT and deposits are money settings: named only while money is on (EDITION.money).
+  'admin.organisation.manage': { module: 'Administration', label: EDITION.money ? 'Manage the business details, billing, VAT and deposits' : 'Manage the business details printed on documents' },
   'admin.structure.manage': { module: 'Administration', label: 'Manage the workshop, its departments and teams' },
   'admin.users.manage': { module: 'Administration', label: 'Manage staff and give them roles' },
   'admin.roles.manage': { module: 'Administration', label: 'Manage roles and switch the optional roles on or off' },
@@ -39,7 +40,7 @@ export const PERMISSIONS = {
   'dataexchange.import.run': { module: 'Data Exchange', label: 'Bring records in from Excel, CSV or QuickBooks files: upload a file, match its columns and check it (loading it needs a second person’s approval)' },
   'dataexchange.import.approve': { module: 'Data Exchange', label: 'Approve an import someone else prepared, load it, send it back, and undo a finished import' },
   'dataexchange.export.run': { module: 'Data Exchange', label: 'Export the lists they can open to Excel or CSV (what they see, with their filters; every export is recorded)' },
-  'dataexchange.export.sensitive': { module: 'Data Exchange', label: 'Export files with customers’ contact details or payments' },
+  'dataexchange.export.sensitive': { module: 'Data Exchange', label: EDITION.money ? 'Export files with customers’ contact details or payments' : 'Export files with customers’ contact details' },
   'integrity.review': { module: 'Administration', label: 'Review integrity alerts (unusual money, parts, gate and sign-in activity), never alerts about themselves' },
   // Analytics
   'analytics.business.view': { module: 'Analytics', label: 'View Business Analytics (revenue, cost, profit, cash)' },
@@ -71,9 +72,9 @@ export const PERMISSIONS = {
   'money.statement.view': { module: 'Money', label: 'See what customers owe: statements and ageing' },
   'money.quickbooks.export': { module: 'Money', label: 'Export sales, payments, credit notes and refunds to QuickBooks, and set the QuickBooks account names' },
   'workshop.warranty.claims': { module: 'Workshop', label: 'Record faulty parts and claim them back from suppliers' },
-  'workshop.warranty.report': { module: 'Workshop', label: 'See the warranty report: comebacks, warranty cost and supplier claims' },
+  'workshop.warranty.report': { module: 'Workshop', label: EDITION.money ? 'See the warranty report: comebacks, warranty cost and supplier claims' : 'See the warranty report: comebacks and work done again under guarantee' },
   // Customers (CRM)
-  'crm.view': { module: 'Customers', label: 'See customers, their pages, spend and history' },
+  'crm.view': { module: 'Customers', label: EDITION.money ? 'See customers, their pages, spend and history' : 'See customers, their pages and history' },
   'workshop.appointment.view': { module: 'Workshop', label: 'See the workshop bookings (appointments)' },
   'workshop.appointment.manage': { module: 'Workshop', label: 'Confirm, move and cancel bookings, and open the Job Card when the vehicle arrives (front desk)' },
   'money.takings.view': { module: 'Money', label: 'See takings: money received, payments by method, and what customers owe (no profit)' },
