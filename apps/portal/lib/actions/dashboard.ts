@@ -122,15 +122,19 @@ async function getDashboardNotificationsInner(): Promise<DashboardNotification[]
 
   // Personal items: Job Cards waiting on this viewer's review as supervisor,
   // or on their accept/reject as assigned technician. Shown regardless of
-  // management status.
+  // management status. Both steps belong to the full flow (money on): in this
+  // edition the Job Card has no review or accept/reject step (the desk's
+  // check-in approves it), so nothing is asked that could never be cleared.
+  const fullFlow = moduleIsOn('money');
+  const none = Promise.resolve([] as { id: string; jobNumber: string; createdAt: Date }[]);
   const [pendingReviews, pendingAssignments] = await Promise.all([
-    prisma.jobCard.findMany({
+    !fullFlow ? none : prisma.jobCard.findMany({
       where: { supervisorId: user.id, approvalStatus: 'PENDING' },
       orderBy: { createdAt: 'desc' },
       take: 10,
       select: { id: true, jobNumber: true, createdAt: true },
     }),
-    prisma.jobCard.findMany({
+    !fullFlow ? none : prisma.jobCard.findMany({
       // Not once the work is done; nothing left to accept.
       where: { assignedTechnicianId: user.id, technicianAcceptanceStatus: 'PENDING', status: { notIn: ['COMPLETED', 'READY_FOR_COLLECTION', 'CLOSED', 'CHECKED_OUT', 'CANCELLED'] } },
       orderBy: { createdAt: 'desc' },

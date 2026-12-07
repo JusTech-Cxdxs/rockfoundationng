@@ -11,6 +11,7 @@ import { writeAuditLog } from '@/lib/workshop-core';
 import { authorize, allows, getPrincipal } from '@/lib/authz/server';
 import { nameWithRole } from '@/lib/authz/catalogue';
 import { scopeFor } from '@/lib/authz/catalogue';
+import { routeAllowed } from '@/lib/authz/routes';
 import { getDashboardNotifications, type DashboardNotification } from './dashboard';
 import { securityActionLabel, securityActionDetail } from '@/lib/security-labels';
 import {
@@ -139,6 +140,9 @@ export async function getActivityFeed(opts: { unreadOnly?: boolean; take?: numbe
       read: read.has(`audit:${r.id}`),
     }];
   });
+  // A record whose page this person may not open (a colleague's calendar entry, another
+  // department's list) opens the Notification Center instead of a refusal.
+  for (const i of items) if (!routeAllowed(principal, i.url)) i.url = '/notifications';
   const term = opts.q?.trim().toLowerCase();
   const found = term ? items.filter((i: ActivityItem) => [i.title, i.detail, i.actor, i.area].some((x) => (x ?? '').toLowerCase().includes(term))) : items;
   return opts.unreadOnly ? found.filter((i: ActivityItem) => !i.read) : found;

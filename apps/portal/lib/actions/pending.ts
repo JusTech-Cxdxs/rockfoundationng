@@ -25,9 +25,12 @@ export async function getMyPending(): Promise<PendingItem[]> {
   const mine = me.id;
   // Parts requests only while the Store is on (lib/modules.ts).
   const storeOn = moduleIsOn('inventory');
+  // A Job Card's review by its supervisor and the estimate's checks are steps of the full flow (money on):
+  // in this edition neither step is on the Job Card, so nothing is said to wait on them.
+  const fullFlow = moduleIsOn('money');
   const [jcs, ests, prs, closes, cancels, help] = await Promise.all([
-    prisma.jobCard.findMany({ where: { createdById: mine, approvalStatus: 'PENDING', status: { notIn: [...JC_CLOSED] } }, take: 30, select: { id: true, jobNumber: true, createdAt: true, branchId: true, supervisor: { select: { id: true, fullName: true } } } }),
-    prisma.estimate.findMany({ where: { createdById: mine, status: { in: ['SUBMITTED', 'APPROVED'] }, jobCard: { status: { notIn: [...JC_CLOSED] } } }, take: 30, select: { status: true, submittedAt: true, approvedAt: true, updatedAt: true, jobCard: { select: { id: true, jobNumber: true, branchId: true, supervisor: { select: { id: true, fullName: true } } } } } }),
+    !fullFlow ? [] : prisma.jobCard.findMany({ where: { createdById: mine, approvalStatus: 'PENDING', status: { notIn: [...JC_CLOSED] } }, take: 30, select: { id: true, jobNumber: true, createdAt: true, branchId: true, supervisor: { select: { id: true, fullName: true } } } }),
+    !fullFlow ? [] : prisma.estimate.findMany({ where: { createdById: mine, status: { in: ['SUBMITTED', 'APPROVED'] }, jobCard: { status: { notIn: [...JC_CLOSED] } } }, take: 30, select: { status: true, submittedAt: true, approvedAt: true, updatedAt: true, jobCard: { select: { id: true, jobNumber: true, branchId: true, supervisor: { select: { id: true, fullName: true } } } } } }),
     storeOn ? prisma.partRequestSlip.findMany({ where: { requestedById: mine, status: { in: ['PENDING_HOD_APPROVAL', 'PENDING_STORE_APPROVAL', 'APPROVED'] } }, take: 30, select: { id: true, referenceNumber: true, status: true, branchId: true, createdAt: true, hodApprovedAt: true, storeApprovedAt: true } }) : [],
     prisma.closeRequest.findMany({ where: { requestedById: mine, status: 'PENDING' }, take: 20, select: { requestedAt: true, jobCard: { select: { id: true, jobNumber: true, branchId: true } } } }),
     prisma.cancellationRequest.findMany({ where: { requestedById: mine, status: 'PENDING' }, take: 20, select: { requestedAt: true, jobCard: { select: { id: true, jobNumber: true, branchId: true } } } }),
