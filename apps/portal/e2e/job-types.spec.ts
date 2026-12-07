@@ -80,6 +80,7 @@ test.describe('Job types at check-in', () => {
     await expect(photos.getByTestId('photo-remove')).toHaveCount(2);
     page.once('dialog', (d) => void d.accept());
     await photos.getByTestId('photo-remove').last().click();
+    await expect(photos.getByTestId('photo-notice')).toHaveText('Photo removed. The job history shows it.');
     await eventually(page, async () => { expect(await db().jobCardPhoto.count({ where: { jobCardId: S.spraying } })).toBe(1); });
     const log = await db().auditLog.findFirstOrThrow({ where: { entityType: 'JobCard', entityId: S.spraying, action: 'job_card.photo_removed' }, select: { metadata: true } });
     expect(JSON.stringify(log.metadata)).toContain('Added by mistake');

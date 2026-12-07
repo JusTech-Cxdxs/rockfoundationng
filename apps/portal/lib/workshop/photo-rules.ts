@@ -26,6 +26,13 @@ const STAGE_OPEN: Record<PhotoStage, readonly string[]> = {
 export function photoStageOpen(stage: string, jobStatus: string): boolean {
   return isPhotoStage(stage) && STAGE_OPEN[stage].includes(jobStatus);
 }
+/** The stage a new photo most likely belongs to, from where the job is now (the person can still pick another open one). */
+export function photoStageFor(jobStatus: string): PhotoStage {
+  if (['CHECKED_IN', 'AWAITING_CUSTOMER_APPROVAL'].includes(jobStatus)) return 'CHECK_IN';
+  if (['IN_PROGRESS', 'AWAITING_PARTS'].includes(jobStatus)) return 'WORK';
+  if (['QUALITY_CHECK', 'COMPLETED'].includes(jobStatus)) return 'QUALITY';
+  return 'COLLECTION';
+}
 /** Who may remove a photo, and when (the server and the button read the same rule). */
 export function mayRemovePhoto(photo: { stage: string; takenById: string | null }, viewerId: string | null | undefined, jobStatus: string): boolean {
   return Boolean(viewerId) && photo.takenById === viewerId && photoStageOpen(photo.stage, jobStatus);

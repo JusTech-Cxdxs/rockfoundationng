@@ -77,7 +77,7 @@ function AfterSale({ p }: { p: VehiclePassport }) {
     <div className="grid gap-6 xl:grid-cols-2">
       {shown.map((l) => (
         <SectionCard key={l.title} icon={l.icon} title={`${l.title}${l.rows!.length ? ` (${l.rows!.length})` : ''}`} flush>
-          {l.rows!.length === 0 ? <div className="p-4"><EmptyState compact icon={l.icon} title={`No ${l.title.toLowerCase()} for this vehicle.`} /></div> : (
+          {l.rows!.length === 0 ? <div className="p-4"><EmptyState compact icon={l.icon} title={l.title.startsWith('From ') ? `Nothing ${l.title.toLowerCase()} for this vehicle.` : `No ${l.title.toLowerCase()} for this vehicle.`} /></div> : (
             <ul className="divide-y divide-[var(--ejo-border)]">
               {l.rows!.map((r) => (
                 <li key={r.id} className="flex flex-wrap items-start justify-between gap-2 px-4 py-2.5 text-sm">

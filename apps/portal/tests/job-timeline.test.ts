@@ -36,6 +36,7 @@ test('the inspection: done by whom, or skipped with the reason', () => {
 test('parts and work: what is listed, when the work started, paused for parts', () => {
   const working = { ...base, status: 'IN_PROGRESS', partsCount: 2, inspection: { status: 'SKIPPED' }, workStartedAt: d('2026-12-02T08:15:00') };
   assert.equal(step(working, 'parts').detail, '2 parts listed');
+  assert.deepEqual(step({ ...working, partsListedAt: d('2026-12-02T08:00:00') }, 'parts').at, d('2026-12-02T08:00:00'), 'a finished parts step has the time the last part was listed');
   assert.equal(step(working, 'work').detail, 'Started');
   assert.deepEqual(step(working, 'work').at, d('2026-12-02T08:15:00'));
   const waiting = { ...working, status: 'AWAITING_PARTS', partsCount: 1 };

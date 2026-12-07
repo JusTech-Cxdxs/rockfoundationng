@@ -90,6 +90,8 @@ export type TimelineJob = FlowJob & {
   createdByName?: string | null;
   inspection?: { status: string; completedAt?: Date | null; skippedAt?: Date | null; skipReason?: string | null; inspectedByName?: string | null } | null;
   partsCount?: number;
+  /** When the last part was listed. */
+  partsListedAt?: Date | null;
   workStartedAt?: Date | null;
   readyForCollectionAt?: Date | null;
   quickbooksUpdatedAt?: Date | null;
@@ -130,6 +132,7 @@ export function flowTimeline(j: TimelineJob, opts: { invoiceNumber?: boolean } =
         break;
       case 'parts': {
         const n = j.partsCount ?? 0;
+        if (n && s.state !== 'todo') at = j.partsListedAt ?? null;
         if (j.status === 'AWAITING_PARTS') detail = `Waiting for parts${n ? ` (${plural(n, 'part')} listed)` : ''}`;
         else if (n) detail = `${plural(n, 'part')} listed`;
         else if (s.state === 'done') detail = 'No parts listed';

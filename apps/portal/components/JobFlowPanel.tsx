@@ -147,7 +147,7 @@ export function JobFlowPanel(p: JobFlowPanelProps) {
         {/* Ready: Accounts puts the QuickBooks invoice number; the desk records the collection. */}
         {(now === 'invoice' || (now === 'closed' && S === 'READY_FOR_COLLECTION')) ? (
           <div className="mt-4 space-y-3">
-            {now === 'invoice' ? <p className="text-sm text-[var(--ejo-text-muted)]">{p.invoiceNotes ? 'Ready for collection. Waiting for Accounts to put the QuickBooks invoice number on the Job Card (it is on their Ready to invoice list).' : 'Ready for collection.'}</p> : null}
+            {now === 'invoice' && p.invoiceNotes ? <p className="text-sm text-[var(--ejo-text-muted)]">Ready for collection. Waiting for Accounts to put the QuickBooks invoice number on the Job Card (it is on their Ready to invoice list).</p> : null}
             {p.mayCover ? (
               <form action={runJobFlowStepFormAction} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end" data-testid="flow-collect">
                 <Hidden jobCardId={job.id} action="collected" />

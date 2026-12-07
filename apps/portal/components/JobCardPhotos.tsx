@@ -3,7 +3,7 @@
 import { useRef, useState, useTransition } from 'react';
 import { useRouter } from 'next/navigation';
 import { deleteJobCardPhoto, uploadJobCardPhoto, type JobCardPhotoRow } from '@/lib/actions/job-card-photos';
-import { mayRemovePhoto, PHOTO_STAGES, photoStageLabel, RESIZE_TO, type PhotoStage } from '@/lib/workshop/photo-rules';
+import { mayRemovePhoto, PHOTO_STAGES, photoStageFor, photoStageLabel, RESIZE_TO, type PhotoStage } from '@/lib/workshop/photo-rules';
 import { Icon } from '@/components/ui';
 
 /** Shrinks a photo in the browser (longest side RESIZE_TO, JPEG) so it uploads fast on a phone network. */
@@ -29,14 +29,16 @@ async function shrink(file: File): Promise<{ blob: Blob; width: number; height: 
 export function JobCardPhotos({ jobCardId, photos, canAdd, myUserId, jobStatus }: { jobCardId: string; photos: JobCardPhotoRow[]; canAdd: boolean; myUserId: string | null; jobStatus: string }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
-  const [stage, setStage] = useState<PhotoStage>(photos.length ? 'WORK' : 'CHECK_IN');
+  const [stage, setStage] = useState<PhotoStage>(photoStageFor(jobStatus));
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
   async function upload(files: FileList | null) {
     if (!files?.length) return;
     setError(null);
+    setNotice(null);
     let done = 0;
     for (const file of Array.from(files)) {
       setBusy(`Saving photo ${done + 1} of ${files.length}…`);
@@ -63,8 +65,11 @@ export function JobCardPhotos({ jobCardId, photos, canAdd, myUserId, jobStatus }
 
   async function remove(id: string) {
     if (!window.confirm('Remove this photo? Use this for a photo added by mistake. The job history will show that you removed it.')) return;
+    setError(null);
+    setNotice(null);
     const r = await deleteJobCardPhoto(id);
     if (!r.ok) setError(r.error);
+    else setNotice('Photo removed. The job history shows it.');
     startTransition(() => router.refresh());
   }
 
@@ -86,6 +91,7 @@ export function JobCardPhotos({ jobCardId, photos, canAdd, myUserId, jobStatus }
         ) : null}
       </div>
       {error ? <p role="alert" className="mt-2 text-sm text-[var(--ejo-error)]">{error}</p> : null}
+      {notice && !error ? <p role="status" className="mt-2 text-sm text-[var(--ejo-text-muted)]" data-testid="photo-notice">{notice}</p> : null}
       {photos.length ? (
         <ul className="mt-3 grid grid-cols-3 gap-2 sm:grid-cols-4">
           {photos.map((p) => (
@@ -94,7 +100,7 @@ export function JobCardPhotos({ jobCardId, photos, canAdd, myUserId, jobStatus }
                 {/* eslint-disable-next-line @next/next/no-img-element -- served by the portal's own access-checked route */}
                 <img src={`/api/job-cards/${jobCardId}/photos/${p.id}`} alt={`${photoStageLabel(p.stage)} photo`} loading="lazy" className="aspect-square w-full object-cover" />
               </a>
-              <span className="absolute left-1 top-1 rounded-full bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white">{photoStageLabel(p.stage)}</span>
+              <span className="absolute bottom-1 left-1 max-w-[calc(100%-0.5rem)] truncate rounded-full bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white">{photoStageLabel(p.stage)}</span>
               {/* Always visible (phones have no hover): the person who added it, until its step is finished. */}
               {mayRemovePhoto(p, myUserId, jobStatus) ? (
                 <button type="button" onClick={() => void remove(p.id)} aria-label={`Remove this photo (${photoStageLabel(p.stage).toLowerCase()})`} data-testid="photo-remove" className="absolute right-1 top-1 flex h-9 w-9 items-center justify-center rounded-full bg-black/65 text-white hover:bg-black/80"><Icon name="close" size={16} /></button>
