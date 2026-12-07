@@ -1,4 +1,6 @@
 import { renderEmailLayout, html, greeting, para, details } from './layout';
+import { financeInEdition } from '@ejo/utils/edition';
+import { theBranch } from '../customer-words';
 
 export type CustomerJobCardCancelledEmailOptions = {
   customerName: string;
@@ -19,7 +21,9 @@ export function renderCustomerJobCardCancelledEmail(o: CustomerJobCardCancelledE
       ['Vehicle', o.vehicleDescription],
       ['Status', 'Cancelled'],
     ])}
-    ${para('If your vehicle is still with us, please arrange to collect it. If you paid anything towards this job, the branch will contact you about it. Whenever you need us again, we will be glad to help.')}`;
+    ${para(financeInEdition()
+      ? `If your vehicle is still with us, please arrange to collect it. If you paid anything towards this job, ${theBranch()} will contact you about it. Whenever you need us again, we will be glad to help.`
+      : `If your vehicle is still with us, please arrange to collect it. If anything about this job is still open, ${theBranch()} will contact you about it. Whenever you need us again, we will be glad to help.`)}`;
   return renderEmailLayout({
     previewText: `Job Card ${o.jobNumber} for your ${o.vehicleDescription} has been cancelled.`,
     companyName: o.companyName,

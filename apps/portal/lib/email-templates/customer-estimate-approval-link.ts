@@ -1,4 +1,5 @@
 import { renderEmailLayout, html, greeting, para, details, highlight, primaryButton, vehicleLabel } from './layout';
+import { theBranch } from '../customer-words';
 
 export type CustomerEstimateApprovalLinkEmailOptions = {
   customerName: string;
@@ -33,7 +34,7 @@ export function renderCustomerEstimateApprovalLinkEmail(o: CustomerEstimateAppro
       ['Vehicle', vehicle],
       deposit ? [o.depositPercent ? `Deposit to start (${o.depositPercent}%)` : 'Deposit to start', deposit] : null,
     ])}
-    ${para('You can also see the full estimate in your customer portal, or call the branch.', 'small')}`;
+    ${para(`You can also see the full estimate in your customer portal, or call ${theBranch()}.`, 'small')}`;
   return renderEmailLayout({
     previewText: `Approve or decline the estimate for Job Card ${o.jobNumber} online. The link works until ${o.expiresOn}.`,
     companyName: o.companyName,

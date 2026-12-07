@@ -1,4 +1,6 @@
 import { renderEmailLayout, html, greeting, para, details, list, sectionTitle, callout } from './layout';
+import { financeInEdition } from '@ejo/utils/edition';
+import { branchLabel, theBranch } from '../customer-words';
 
 export type CustomerJobCardAcknowledgmentEmailOptions = {
   customerName: string;
@@ -18,23 +20,29 @@ export type CustomerJobCardAcknowledgmentEmailOptions = {
 export function renderCustomerJobCardAcknowledgmentEmail(o: CustomerJobCardAcknowledgmentEmailOptions): string {
   const team = o.departmentName ? `our ${o.departmentName} team` : 'our team';
   const escalated = Boolean(o.escalatedFromServiceNumber);
+  // Finance off: no estimate is mentioned (the workshop keeps estimates outside the system).
+  const finance = financeInEdition();
   const bodyHtml = html`
     ${greeting(o.customerName)}
     ${escalated
       ? para(`During the routine service on your ${o.vehicleDescription} (Vehicle Service ${o.escalatedFromServiceNumber}), we found work that goes beyond routine maintenance. Your visit now continues as repair Job Card ${o.jobNumber}.`)
-      : para(`Thank you for bringing your ${o.vehicleDescription} to ${o.companyName}. We have checked it in at ${o.branchName || 'the branch'}, and ${team} will start the inspection shortly.`)}
-    ${escalated ? callout(`Your vehicle stays with us. ${team.charAt(0).toUpperCase()}${team.slice(1)} will prepare an estimate, and no repair work goes ahead until you have approved it.`, 'info') : ''}
+      : para(`Thank you for bringing your ${o.vehicleDescription} to ${o.companyName}. We have checked it in at ${o.branchName || theBranch()}, and ${team} will start the inspection shortly.`)}
+    ${escalated ? callout(finance
+      ? `Your vehicle stays with us. ${team.charAt(0).toUpperCase()}${team.slice(1)} will prepare an estimate, and no repair work goes ahead until you have approved it.`
+      : `Your vehicle stays with us. ${team.charAt(0).toUpperCase()}${team.slice(1)} will contact you about the work, and no repair work goes ahead until you have agreed to it.`, 'info') : ''}
     ${details([
       ['Job Card', o.jobNumber],
       ['Vehicle', o.vehicleDescription],
-      ['Branch', o.branchName],
+      [branchLabel(), o.branchName],
     ])}
     ${sectionTitle('What you told us')}
     ${o.complaints.length ? list(o.complaints, true) : para('No specific concerns recorded.', 'small')}
-    ${para('We will email you at each step: when the estimate is ready, when work starts and when your vehicle is ready to collect.', 'small')}`;
+    ${para(finance
+      ? 'We will email you at each step: when the estimate is ready, when work starts and when your vehicle is ready to collect.'
+      : 'We will email you at each step: when work starts and when your vehicle is ready for collection.', 'small')}`;
   return renderEmailLayout({
     previewText: escalated
-      ? `Your service continues as repair Job Card ${o.jobNumber}. Nothing is done without your approval.`
+      ? `Your service continues as repair Job Card ${o.jobNumber}. ${finance ? 'Nothing is done without your approval.' : 'Nothing is done without your go-ahead.'}`
       : `Your ${o.vehicleDescription} is checked in under Job Card ${o.jobNumber}.`,
     companyName: o.companyName,
     logoUrl: o.logoUrl,
