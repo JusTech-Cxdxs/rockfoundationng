@@ -4,6 +4,11 @@
  * what it builds on. Nothing here runs yet: no data, no permissions.
  */
 import type { IconName } from '../components/ui/Icon';
+import { EDITION } from '@ejo/utils/edition';
+
+// Payroll is a money module (salaries, bank payment files, the QuickBooks journal): in an
+// edition without money it is not offered, not even as "coming soon". Its plan stays here.
+const PAYROLL = EDITION.money;
 
 export type ComingSoonModule = {
   key: 'hr' | 'payroll';
@@ -14,6 +19,8 @@ export type ComingSoonModule = {
   phases: { name: string; items: string[] }[];
   /** What it will build on, already in EJO. */
   buildsOn: { label: string; href: string }[];
+  /** Offered in this edition (menu, page). */
+  shown: boolean;
 };
 
 export const COMING_SOON: ComingSoonModule[] = [
@@ -21,8 +28,10 @@ export const COMING_SOON: ComingSoonModule[] = [
     key: 'hr',
     name: 'HR & People',
     icon: 'users',
-    tagline: 'Every staff member, from the gate to the payslip.',
-    description: 'One record per person: who they are, where they work, when they arrive and leave, and how they perform. It feeds Payroll directly, so nothing is typed twice.',
+    tagline: PAYROLL ? 'Every staff member, from the gate to the payslip.' : 'Every staff member, from the gate to their performance review.',
+    description: PAYROLL
+      ? 'One record per person: who they are, where they work, when they arrive and leave, and how they perform. It feeds Payroll directly, so nothing is typed twice.'
+      : 'One record per person: who they are, where they work, when they arrive and leave, and how they perform.',
     phases: [
       { name: 'Staff records', items: [
         'Full staff file: personal details, next of kin, CV, education, certificates and documents',
@@ -46,6 +55,7 @@ export const COMING_SOON: ComingSoonModule[] = [
       ] },
     ],
     buildsOn: [{ label: 'Staff', href: '/users' }, { label: 'Departments', href: '/structure' }, { label: 'Gate', href: '/security' }],
+    shown: true,
   },
   {
     key: 'payroll',
@@ -70,7 +80,12 @@ export const COMING_SOON: ComingSoonModule[] = [
       ] },
     ],
     buildsOn: [{ label: 'HR & People (coming soon)', href: '/coming-soon/hr' }, { label: 'QuickBooks export', href: '/money/quickbooks' }],
+    shown: PAYROLL,
   },
 ];
 
-export const comingSoonModule = (key: string): ComingSoonModule | undefined => COMING_SOON.find((m) => m.key === key);
+/** The modules on the way that this edition offers (the menu and their pages). */
+export const COMING_SOON_SHOWN: ComingSoonModule[] = COMING_SOON.filter((m) => m.shown);
+
+/** A module on the way that this edition offers; undefined for any other (its page is "not found"). */
+export const comingSoonModule = (key: string): ComingSoonModule | undefined => COMING_SOON_SHOWN.find((m) => m.key === key);

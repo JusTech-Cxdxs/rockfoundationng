@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { COMING_SOON, comingSoonModule } from '../lib/coming-soon';
+import { COMING_SOON, COMING_SOON_SHOWN, comingSoonModule } from '../lib/coming-soon';
+import { EDITION } from '@ejo/utils/edition';
 import { EVERYONE } from '../lib/authz/page-areas';
 import { PERMISSIONS } from '../lib/authz/catalogue';
 
@@ -17,19 +18,28 @@ test('HR & People and Payroll are the modules coming soon, each with phases and 
   for (const m of COMING_SOON) {
     assert.ok(m.phases.length >= 2 && m.phases.every((p) => p.items.length > 0), m.key);
     assert.ok(m.buildsOn.length > 0, m.key);
-    assert.equal(comingSoonModule(m.key), m);
+    assert.equal(comingSoonModule(m.key), m.shown ? m : undefined);
   }
   assert.equal(comingSoonModule('assembly-plant'), undefined);
 });
 
-test('every signed-in person may open them; no permission exists for them yet (nothing runs)', () => {
-  for (const m of COMING_SOON) assert.ok(EVERYONE.includes(`/coming-soon/${m.key}`), m.key);
+test('Payroll (salaries, bank files, the QuickBooks journal) is offered only with money; HR & People always', () => {
+  assert.deepEqual(COMING_SOON_SHOWN.map((m) => m.key), EDITION.money ? ['hr', 'payroll'] : ['hr']);
+  if (!EDITION.money) {
+    const hr = comingSoonModule('hr')!;
+    assert.doesNotMatch(`${hr.tagline} ${hr.description}`, /payslip|Payroll/);
+    assert.ok(!EVERYONE.includes('/coming-soon/payroll'));
+  }
+});
+
+test('every signed-in person may open the ones offered; no permission exists for them yet (nothing runs)', () => {
+  for (const m of COMING_SOON_SHOWN) assert.ok(EVERYONE.includes(`/coming-soon/${m.key}`), m.key);
   assert.ok(!Object.keys(PERMISSIONS).some((k) => /^(hr|payroll)\./.test(k)));
 });
 
 test('the menu lists them under "Coming soon"; the page needs a signed-in person and knows only these modules', () => {
   const sidebar = read('components/Sidebar.tsx');
-  assert.match(sidebar, /COMING_SOON\.map/);
+  assert.match(sidebar, /COMING_SOON_SHOWN\.map/);
   assert.match(sidebar, />Coming soon</);
   const page = read('app/(app)/coming-soon/[module]/page.tsx');
   assert.match(page, /await requireUser\(\);/);
