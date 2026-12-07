@@ -78,6 +78,8 @@ export function flowSteps(j: FlowJob): { key: FlowStepKey; label: string; state:
     if (s.key === 'inspection' && i < at && inspectionSettled(j) !== 'done') state = 'skipped';
     // Collected before the QuickBooks invoice number was put on: still on Accounts' list.
     if (s.key === 'invoice' && closed && !j.quickbooksInvoiceNo) state = 'skipped';
+    // Closed but the vehicle not yet collected: the last step is where it is now, as its badge says.
+    if (s.key === 'closed' && j.status === 'CLOSED') state = 'current';
     return { key: s.key, label: s.label, state };
   });
 }

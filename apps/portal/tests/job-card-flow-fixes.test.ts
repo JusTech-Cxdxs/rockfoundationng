@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { flowBadgeLabel } from '../lib/job-flow';
+import { flowBadgeLabel, flowSteps } from '../lib/job-flow';
 import { isWorkshopDepartment, jobPersonKinds, peopleRolesText } from '../lib/workshop/job-people';
 import { partNeededLine, peopleSetLine } from '../lib/workshop/history';
 import { outcomeBadge, outcomeFilters, OUTCOME_FILTERS } from '../lib/visit-outcome';
@@ -158,4 +158,15 @@ test('no acceptance status and no Request close for those who close (operations-
   assert.match(page, /jobCard\.technicianAcceptanceStatus && !opsFlow/);
   assert.match(page, /\(isCreator \|\| isApprover\) && !mayCover && !isMasterAdmin/);
   assert.match(page, /data-testid="cancellation-pending"/);
+});
+
+test('the stepper agrees with the badge: closed but not collected is still the last step, and a job past the inspection without one shows it skipped', () => {
+  const state = (status: string, key: string, extra: Record<string, unknown> = {}) => flowSteps({ status, ...extra }).find((s) => s.key === key)?.state;
+  assert.equal(flowBadgeLabel({ status: 'CLOSED' }), 'Closed: waiting to be collected');
+  assert.equal(state('CLOSED', 'closed'), 'current');
+  assert.equal(state('CHECKED_OUT', 'closed'), 'done');
+  assert.equal(state('IN_PROGRESS', 'inspection'), 'skipped');
+  assert.equal(state('IN_PROGRESS', 'inspection', { inspection: { status: 'COMPLETED' } }), 'done');
+  const page = read('app/(app)/workshop/job-cards/[id]/page.tsx');
+  assert.match(page, /\{!inspection \? \(inspectionPassedBy \? 'Skipped' : 'Not started'\)/);
 });

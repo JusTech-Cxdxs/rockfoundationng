@@ -1,7 +1,7 @@
 import { prisma } from '@ejo/database';
 import { jobCardVisible, guardAnyPage, can, allows, guardRoute, getPrincipal } from '@/lib/authz/server';
 import { routeAllowed } from '@/lib/authz/routes';
-import { currentStep, flowBadgeLabel } from '@/lib/job-flow';
+import { currentStep, flowBadgeLabel, flowSteps } from '@/lib/job-flow';
 import { partNeededLine, peopleSetLine } from '@/lib/workshop/history';
 import { hidesCustomerContact } from '@/lib/workshop/customer-contact';
 import { PAYMENT_METHOD_LABEL } from '@/lib/money/rules';
@@ -622,6 +622,8 @@ export default async function JobCardDetailPage({
   const jobFinished = isCheckedOut || isCancelled;
   // The flow offers the inspection while it is the current step; the inspection card then only reports.
   const flowJob = { status: jobCard.status, inspection: inspection ? { status: inspection.status } : null, quickbooksInvoiceNo: jobCard.quickbooksInvoiceNo ?? null, completedAt: jobCard.completedAt ?? null };
+  // The job moved past the inspection without one: the stepper shows it as skipped, and so does the panel.
+  const inspectionPassedBy = opsFlow && !inspection && flowSteps(flowJob).some((s) => s.key === 'inspection' && s.state === 'skipped');
   const flowOffersInspection = opsFlow && currentStep(flowJob) === 'inspection' && (mayCover || (Boolean(viewerId) && (sup?.id === viewerId || tech?.id === viewerId)));
   // Operations-only edition: the Job Card prints at any stage (the Owner's decision); with Money on, once collected.
   const printHref = `/print/job-cards/${jobCard.id}`;
@@ -1026,7 +1028,7 @@ export default async function JobCardDetailPage({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-[var(--ejo-text)]">Vehicle inspection</h2>
               <StatusChip tone={!inspection ? 'neutral' : inspection.status === 'COMPLETED' ? 'success' : inspection.status === 'SKIPPED' ? 'neutral' : 'info'}>
-                {!inspection ? 'Not started' : inspection.status === 'COMPLETED' ? 'Completed' : inspection.status === 'SKIPPED' ? 'Skipped' : 'In progress'}
+                {!inspection ? (inspectionPassedBy ? 'Skipped' : 'Not started') : inspection.status === 'COMPLETED' ? 'Completed' : inspection.status === 'SKIPPED' ? 'Skipped' : 'In progress'}
               </StatusChip>
             </div>
             {inspection && inspection.status !== 'SKIPPED' ? (() => {
@@ -1039,8 +1041,8 @@ export default async function JobCardDetailPage({
               );
             })() : inspection?.status === 'SKIPPED' ? (
               <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">Skipped{inspection.skipReason ? `: ${inspection.skipReason}` : '.'}</p>
-            ) : jobFinished ? (
-              <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">No inspection was recorded.</p>
+            ) : jobFinished || inspectionPassedBy ? (
+              <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">No inspection was recorded{inspectionPassedBy && !jobFinished ? ': the job moved on without one. It can still be done now.' : '.'}</p>
             ) : (
               <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">{flowOffersInspection ? 'Do it or skip it from the job flow at the top.' : 'Check the vehicle at check-in and record what you find, or skip it with a reason.'}</p>
             )}
