@@ -26,7 +26,7 @@ import { renderWorkflowNoticeEmail } from '@/lib/email-templates/workflow-notice
 import { portalConfig } from '@/lib/site-config';
 
 export type AdminUserRow = { id: string; fullName: string; email: string; companyEmail: string | null; employeeId: string | null; isActive: boolean; branch: string | null; department: string | null; roles: { id: string; name: string; isPlatform: boolean }[] };
-export type AssignableRole = { id: string; name: string; isPlatform: boolean; slug: string };
+export type AssignableRole = { id: string; name: string; isPlatform: boolean; slug: string; /** This person may give it (only an Owner gives the Owner, Chairman or Administrator role). */ assignable?: boolean };
 
 async function actorOrg() {
   const p = await getPrincipal();
@@ -96,10 +96,16 @@ export async function listUsersForAdmin(q?: string, filters: UserFilters = {}): 
     canDelete: showsDeleteButton(p),
     counts: { total: active + off, active, off, withoutId },
     users: users.map((u: (typeof users)[number]) => ({ id: u.id, fullName: u.fullName, email: u.email, companyEmail: u.companyEmail, employeeId: u.employeeId, isActive: u.isActive, branch: u.branch?.name ?? null, department: u.department?.name ?? null, roles: u.roles.map((r: { role: { id: string; name: string; isSuperAdmin: boolean } }) => ({ id: r.role.id, name: r.role.name, isPlatform: r.role.isSuperAdmin })) })),
-    // Organisation administrators never see the platform role as an option.
+    // Organisation administrators never see the platform role as an option, and only an Owner sees the
+    // Owner, Chairman and Administrator roles in "Give a role" (the server refuses them to anyone else).
     // …and, with a module switched off, never a role that only does that work (holders keep theirs).
-    roles: roles.filter((r: { isSuperAdmin: boolean; slug: string }) => (p.isSuperAdmin || !r.isSuperAdmin) && roleShown(r.slug)).map((r: { id: string; name: string; slug: string; isSuperAdmin: boolean }) => ({ id: r.id, name: r.name, slug: r.slug, isPlatform: r.isSuperAdmin })),
+    roles: roles.filter((r: { isSuperAdmin: boolean; slug: string }) => (p.isSuperAdmin || !r.isSuperAdmin) && roleShown(r.slug)).map((r: { id: string; name: string; slug: string; isSuperAdmin: boolean }) => ({ id: r.id, name: r.name, slug: r.slug, isPlatform: r.isSuperAdmin, assignable: mayGiveRole(p, r.slug) })),
   };
+}
+
+/** Only an Owner (or the platform team) gives the Owner, Chairman or Administrator role; the server checks it in checkPair and createStaff. */
+function mayGiveRole(p: { isSuperAdmin: boolean; roleSlugs: string[] }, slug: string): boolean {
+  return p.isSuperAdmin || p.roleSlugs.includes('owner') || !ADMIN_ROLE_SLUGS.includes(slug);
 }
 
 async function checkPair(userId: string, roleId: string) {
@@ -227,10 +233,10 @@ async function theOneBranchId(organisationId: string | null): Promise<string | n
 /** The roles an administrator may give a new person (no platform roles; a Owner: no administrator roles). */
 export async function rolesForNewStaff(): Promise<AssignableRole[]> {
   await authorize('admin.users.manage', undefined, 'users.roles_for_new');
-  const { organisationId, branchOnly } = await actorOrg();
+  const { p, organisationId, branchOnly } = await actorOrg();
   const roles = await prisma.role.findMany({ where: { organisationId: organisationId ?? '__none__', isSuperAdmin: false, ...(branchOnly ? { slug: { notIn: ADMIN_ROLE_SLUGS } } : {}) }, orderBy: { name: 'asc' }, select: { id: true, name: true, slug: true } });
-  // With a module switched off, the roles that only do its work are not offered.
-  return roles.filter((r: { slug: string }) => roleShown(r.slug)).map((r: { id: string; name: string; slug: string }) => ({ id: r.id, name: r.name, slug: r.slug, isPlatform: false }));
+  // With a module switched off, the roles that only do its work are not offered; nor a role this person may not give.
+  return roles.filter((r: { slug: string }) => roleShown(r.slug) && mayGiveRole(p, r.slug)).map((r: { id: string; name: string; slug: string }) => ({ id: r.id, name: r.name, slug: r.slug, isPlatform: false }));
 }
 
 export async function staffPlacementOptions(): Promise<StaffPlacement> {
@@ -286,7 +292,8 @@ export async function createStaffMember(input: NewStaffInput): Promise<{ id: str
     const r = await prisma.role.findUnique({ where: { id: input.roleId }, select: { id: true, name: true, slug: true, isSuperAdmin: true, organisationId: true } });
     if (!r || r.isSuperAdmin || r.organisationId !== branchOrg) throw new Error('Choose a role of this organisation.');
     if (branchOnly && ADMIN_ROLE_SLUGS.includes(r.slug)) throw new Error('Only the Owner can give the Owner role.');
-    if (r.slug === 'owner' && !p.isSuperAdmin && !p.roleSlugs.includes('owner')) throw new Error('Only the Owner can give the Owner role.');
+    // The same rule as giving a role later (checkPair): only an Owner gives the Owner, Chairman or Administrator role.
+    if (ADMIN_ROLE_SLUGS.includes(r.slug) && !p.isSuperAdmin && !p.roleSlugs.includes('owner')) throw new Error(`Only the Owner can give the ${r.name} role.`);
     role = r;
   }
   const clash = await prisma.user.findUnique({ where: { email }, select: { deletedAt: true } });

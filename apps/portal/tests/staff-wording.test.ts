@@ -36,8 +36,10 @@ test('the checked-out email says the workshop when there is one workshop', () =>
   assert.doesNotMatch(html, /left the branch/);
 });
 
-test('a closed job card offers no "Start or skip the inspection"', () => {
-  assert.match(read('app/(app)/workshop/job-cards/[id]/page.tsx'), /\(inspection \|\| !\(jobFinished \|\| jobCard\.status === 'CLOSED'\)\)/);
+test('a job ready for collection, closed or gone offers no "Start or skip the inspection"', () => {
+  const page = read('app/(app)/workshop/job-cards/[id]/page.tsx');
+  assert.match(page, /const inspectionTooLate = jobFinished \|\| jobCard\.status === 'READY_FOR_COLLECTION' \|\| jobCard\.status === 'CLOSED';/);
+  assert.match(page, /\(inspection \|\| !inspectionTooLate\)/);
 });
 
 test('every PDF letterhead prints the business name in one piece', () => {

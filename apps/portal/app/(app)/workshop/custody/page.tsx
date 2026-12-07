@@ -408,10 +408,14 @@ export default async function WorkshopCustodyPage({
                           name="reason"
                           required
                           rows={2}
-                          placeholder="Reason — e.g. customer called to cancel, could not afford repair"
+                          placeholder="Reason — e.g. customer called to cancel, changed their mind"
                           className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-2 text-xs text-[var(--ejo-text)]"
                         />
                         <RefineTextButton targetId={`custody-cancel-${entry.id}`} />
+                        <label className="flex items-start gap-2 text-xs text-[var(--ejo-text)]">
+                          <input type="checkbox" name="confirmRequest" required className="mt-0.5 h-4 w-4" />
+                          Yes, send this cancellation request to the Owner. It cannot be withdrawn.
+                        </label>
                         <SubmitButton
                           label="Submit cancellation request"
                           pendingLabel="Requesting…"

@@ -10,6 +10,7 @@ import { requireUser } from './workshop';
 import { writeAuditLog, getWorkshopBranchId } from '@/lib/workshop-core';
 import { authorize, branchOwnedByMyOrganisation, getPrincipal, orgWhere, refuse } from '@/lib/authz/server';
 import { decide, ROLE_GRANTS } from '@/lib/authz/catalogue';
+import { routeAllowed } from '@/lib/authz/routes';
 import { sendLoggedEmail, type Recipient } from '@/lib/logged-email';
 import { sendDueMeetingReminders } from '@/lib/staff-appointment-reminders';
 import { appointmentTests, computeSchedulingAnalytics, STATS_PERIOD, statsWindow } from '@/lib/scheduling-analytics';
@@ -372,6 +373,8 @@ function reminderSafetyNet() {
  * still to happen, and any cancelled in the last day. */
 export async function getSchedulingDashboardItems(): Promise<{ id: string; title: string; detail: string; url: string; createdAt: Date }[]> {
   const user = await requireUser();
+  // No dashboard item that opens a page this person is refused (the Administrator has no Scheduling).
+  if (!routeAllowed(await getPrincipal(), '/schedule')) return [];
   reminderSafetyNet();
   const now = new Date();
   const end = new Date(new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' }) + 'T23:59:59+01:00');

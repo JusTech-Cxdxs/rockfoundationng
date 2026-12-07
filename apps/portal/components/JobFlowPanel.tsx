@@ -182,7 +182,7 @@ export function JobFlowPanel(p: JobFlowPanelProps) {
               {!job.quickbooksInvoiceNo ? (
                 <div className="min-w-0 flex-1">
                   <label htmlFor="flow-reason-collect" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Reason (Accounts has not finished this job in QuickBooks yet: you are doing this for Accounts)</label>
-                  <input id="flow-reason-collect" name="reason" required minLength={3} maxLength={300} placeholder="e.g. fleet customer, invoiced monthly" className={field} data-testid="flow-reason" />
+                  <input id="flow-reason-collect" name="reason" required minLength={3} maxLength={300} placeholder="e.g. the customer sent a driver to collect it" className={field} data-testid="flow-reason" />
                 </div>
               ) : null}
               <SubmitButton label="Collected and closed" pendingLabel="Saving…" className={primary} />

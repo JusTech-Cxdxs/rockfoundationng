@@ -66,7 +66,8 @@ export async function collectBrief(period: { from: Date | null; to: Date; label:
   sections.push({ key: 'steps', title: 'Other steps to take', count: steps.length, overdue: steps.filter((d) => d.overdue).length, items: steps.slice(0, 8), href: '/dashboard#attention' });
   if (support) sections.push(support);
   const appts = calendar.filter((a) => a.status !== 'CANCELLED' && new Date(a.startsAt) >= calFrom && new Date(a.startsAt) < calTo).sort((a, b) => new Date(a.startsAt).getTime() - new Date(b.startsAt).getTime());
-  sections.push({ key: 'appointments', title: period.from && period.from < lagosMidnight ? 'Appointments' : 'Appointments today', count: appts.length, items: appts.slice(0, 8).map((a) => ({ title: a.title, href: `/schedule/${a.id}`, when: lagos(new Date(a.startsAt)), detail: a.room?.name ?? a.location ?? undefined })), href: '/schedule' });
+  // Scheduling is not every role's page (the Administrator has none): no appointments chip or card for someone who cannot open it.
+  if (routeAllowed(principal, '/schedule')) sections.push({ key: 'appointments', title: period.from && period.from < lagosMidnight ? 'Appointments' : 'Appointments today', count: appts.length, items: appts.slice(0, 8).map((a) => ({ title: a.title, href: `/schedule/${a.id}`, when: lagos(new Date(a.startsAt)), detail: a.room?.name ?? a.location ?? undefined })), href: '/schedule' });
   const overdueReminders = reminders.filter((r) => r.dueAt.getTime() < nowMs);
   sections.push({
     key: 'reminders', title: 'Reminders due', count: reminderTotal, overdue: overdueReminders.length,

@@ -134,6 +134,7 @@ test('a cancellation request can be declined; the Job Card carries on', async ({
   await open(page, S.url);
   const req = jcForm(page, 'Request cancellation');
   await req.locator('textarea[name="reason"]').fill('Customer unsure about the cost');
+  await req.locator('input[name="confirmRequest"]').check();
   await req.getByRole('button', { name: 'Request cancellation' }).click();
   await expect(card(page, 'Cancellation history')).toContainText('Awaiting Owner Decision');
 

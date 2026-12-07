@@ -220,6 +220,7 @@ test('a cancellation: the Owner approves with no refund to authorise; the vehicl
   await open(page, url);
   const req = jcForm(page, 'Request cancellation');
   await req.locator('textarea[name="reason"]').fill('Customer decided to repair elsewhere');
+  await req.locator('input[name="confirmRequest"]').check();
   await req.getByRole('button', { name: 'Request cancellation' }).click();
   await expect(page.getByRole('button', { name: 'Request cancellation' })).toHaveCount(0);
   await as(page, 'owner');
@@ -364,7 +365,7 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
   expect(hop('QUALITY_CHECK')?.onBehalf).toMatchObject({ ofRole: 'Technician', reason: 'technician off sick' });
   expect(hop('COMPLETED')?.onBehalf).toMatchObject({ ofRole: 'Workshop Supervisor', reason: 'supervisor at the dealer today' });
   // Collected before Accounts' QuickBooks invoice number: the desk says why.
-  await flowStep(page, 'Collected and closed', { collectedBy: 'Ada Customer (driver)', reason: 'fleet customer, invoiced monthly', status: 'Checked Out' });
+  await flowStep(page, 'Collected and closed', { collectedBy: 'Ada Customer (driver)', reason: 'customer sent a driver to collect it', status: 'Checked Out' });
 
   // The history says who did it, for whom, and why.
   const audit = await db().auditLog.findMany({ where: { entityType: 'JobCard', entityId: id }, select: { action: true, metadata: true } });
@@ -378,7 +379,7 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
   await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Technician');
   await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Workshop Supervisor');
   await expect(page.locator('main')).toContainText('supervisor at the dealer today');
-  await expect(page.locator('main')).toContainText('fleet customer, invoiced monthly');
+  await expect(page.locator('main')).toContainText('customer sent a driver to collect it');
 
   // A technician who logs in sees only their own jobs.
   await as(page, 'front-desk');

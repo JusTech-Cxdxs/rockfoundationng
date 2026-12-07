@@ -183,7 +183,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
                 {u.id !== me ? (
                   <form action={assignRoleFormAction} className="mt-2 flex items-center gap-1.5">
                     <input type="hidden" name="userId" value={u.id} /><input type="hidden" name="q" value={q ?? ''} />
-                    <FilterSelect name="roleId" required ariaLabel={`Give ${u.fullName} a role`} placeholder="Give a role…" className="min-w-0 flex-1" options={roles.filter((r) => !u.roles.some((x) => x.id === r.id)).map((r) => ({ value: r.id, label: r.isPlatform ? `${r.name} (platform team)` : r.name }))} />
+                    <FilterSelect name="roleId" required ariaLabel={`Give ${u.fullName} a role`} placeholder="Give a role…" className="min-w-0 flex-1" options={roles.filter((r) => r.assignable !== false && !u.roles.some((x) => x.id === r.id)).map((r) => ({ value: r.id, label: r.isPlatform ? `${r.name} (platform team)` : r.name }))} />
                     <SubmitButton label="Give" pendingLabel="…" className={ghost} />
                   </form>
                 ) : <p className="mt-2 text-[11px] text-[var(--ejo-text-muted)]">Your own roles are changed by another administrator.</p>}

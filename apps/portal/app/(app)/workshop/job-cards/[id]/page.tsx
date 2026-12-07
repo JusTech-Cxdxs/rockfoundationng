@@ -620,6 +620,8 @@ export default async function JobCardDetailPage({
   const hideCustomerContact = await hidesCustomerContact();
   // Collected or cancelled: nothing more to start on the vehicle (inspection, photos).
   const jobFinished = isCheckedOut || isCancelled;
+  // Once the work is done (ready for collection, closed or gone) an inspection is no longer offered.
+  const inspectionTooLate = jobFinished || jobCard.status === 'READY_FOR_COLLECTION' || jobCard.status === 'CLOSED';
   // The flow offers the inspection while it is the current step; the inspection card then only reports.
   const flowJob = { status: jobCard.status, inspection: inspection ? { status: inspection.status } : null, quickbooksInvoiceNo: jobCard.quickbooksInvoiceNo ?? null, completedAt: jobCard.completedAt ?? null };
   // The job moved past the inspection without one: the stepper shows it as skipped, and so does the panel.
@@ -1041,14 +1043,14 @@ export default async function JobCardDetailPage({
               );
             })() : inspection?.status === 'SKIPPED' ? (
               <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">Skipped{inspection.skipReason ? `: ${inspection.skipReason}` : '.'}</p>
-            ) : jobFinished || jobCard.status === 'CLOSED' || inspectionPassedBy ? (
-              <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">No inspection was recorded{inspectionPassedBy && !jobFinished && jobCard.status !== 'CLOSED' ? ': the job moved on without one. It can still be done now.' : '.'}</p>
+            ) : inspectionTooLate || inspectionPassedBy ? (
+              <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">No inspection was recorded{inspectionPassedBy && !inspectionTooLate ? ': the job moved on without one. It can still be done now.' : '.'}</p>
             ) : (
               <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">{flowOffersInspection ? 'Do it or skip it from the job flow at the top.' : 'Check the vehicle at check-in and record what you find, or skip it with a reason.'}</p>
             )}
             <div className="mt-3 flex flex-wrap gap-3 text-sm">
               {/* One way in: the job flow's button while the inspection is the current step; here otherwise. */}
-              {!flowOffersInspection && mayOpen(inspectionHref) && (inspection || !(jobFinished || jobCard.status === 'CLOSED')) ? (
+              {!flowOffersInspection && mayOpen(inspectionHref) && (inspection || !inspectionTooLate) ? (
               <LoadingLink href={inspectionHref} className="inline-flex min-h-10 items-center rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 font-medium text-white hover:opacity-90">
                 {!inspection ? 'Start or skip the inspection' : 'Open the inspection'}
               </LoadingLink>
@@ -1801,9 +1803,10 @@ export default async function JobCardDetailPage({
                     <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">Requested by {r.requestedBy.fullName}</p>
                     {r.decidedBy ? (
                       <p className="text-xs text-[var(--ejo-text-muted)]">
-                        {r.status === 'APPROVED' ? 'Approved' : 'Declined'} by {r.decidedBy.fullName}
+                        {/* A request left open when the Job Card was closed or cancelled was set aside by the system, not declined by that person. */}
+                        {r.status === 'DECLINED' && r.decisionNotes?.startsWith('Superseded') ? `Closed automatically when the Job Card was ${/cancelled/.test(r.decisionNotes) ? 'cancelled' : 'closed'} by ${r.decidedBy.fullName}` : `${r.status === 'APPROVED' ? 'Approved' : 'Declined'} by ${r.decidedBy.fullName}`}
                         {/* Old notes that speak of refunds or deposits stay in the database and show only with Money on. */}
-                        {r.decisionNotes && (FINANCE_ON || !/refund|deposit|paid|payment|₦/i.test(r.decisionNotes)) ? ` — ${r.decisionNotes}` : ''}
+                        {r.decisionNotes && !r.decisionNotes.startsWith('Superseded') && (FINANCE_ON || !/refund|deposit|paid|payment|₦/i.test(r.decisionNotes)) ? ` — ${r.decisionNotes}` : ''}
                       </p>
                     ) : null}
                   </div>
@@ -2237,10 +2240,14 @@ export default async function JobCardDetailPage({
                   name="reason"
                   required
                   rows={2}
-                  placeholder="Reason — e.g. customer called to cancel, could not afford repair"
+                  placeholder="Reason — e.g. customer called to cancel, changed their mind"
                   className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-2 py-2 text-xs text-[var(--ejo-text)]"
                 />
                 <RefineTextButton targetId="jc-cancel-reason" />
+                <label className="flex items-start gap-2 text-xs text-[var(--ejo-text)]">
+                  <input type="checkbox" name="confirmRequest" required className="mt-0.5 h-4 w-4" />
+                  Yes, send this cancellation request to the Owner. It cannot be withdrawn.
+                </label>
                 <SubmitButton
                   label="Request cancellation"
                   pendingLabel="Requesting…"

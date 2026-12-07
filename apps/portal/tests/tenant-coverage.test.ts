@@ -189,7 +189,7 @@ test('adding a staff member never emails a password and stays inside the organis
   assert.doesNotMatch(create, /temporaryPassword|generateSecurePassword/, 'no password is ever emailed');
   assert.match(create, /Choose a branch of your organisation/);
   assert.match(create, /You can only add people to your own branch/);
-  assert.match(create, /r\.slug === 'owner' && !p\.isSuperAdmin && !p\.roleSlugs\.includes\('owner'\)\) throw new Error\('Only the Owner can give the Owner role\.'\)/, 'only the Owner (or the platform team) makes another Owner');
+  assert.match(create, /ADMIN_ROLE_SLUGS\.includes\(r\.slug\) && !p\.isSuperAdmin && !p\.roleSlugs\.includes\('owner'\)\) throw new Error\(`Only the Owner can give the \$\{r\.name\} role\.`\)/, 'only the Owner (or the platform team) makes another Owner, Chairman or Administrator');
   assert.match(create, /r\.isSuperAdmin \|\| r\.organisationId !== branchOrg/, 'never the platform role, never another organisation\'s role');
 });
 
