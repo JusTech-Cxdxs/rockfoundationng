@@ -163,7 +163,7 @@ export default async function StaffMemberPage({ params, searchParams }: { params
 
         {/* Delete to the Recycle bin: the Owner / GMD and the Administrator. */}
         {m.canDelete ? (
-          <SectionCard icon="trash" tone="error" title="Delete" description="They go to the Recycle bin and are hidden from Staff. Job cards, payments, approvals and the audit trail keep their name. Restore them from the Recycle bin if this was a mistake.">
+          <SectionCard icon="trash" tone="error" title="Delete" description={`They go to the Recycle bin and are hidden from Staff. Job cards, ${EDITION.money ? 'payments, ' : ''}approvals and the audit trail keep their name. Restore them from the Recycle bin if this was a mistake.`}>
             {m.deleteBlocked ? (
               <p className="px-4 pb-5 pt-3 text-sm text-[var(--ejo-text-muted)] sm:px-5">{m.deleteBlocked}</p>
             ) : (

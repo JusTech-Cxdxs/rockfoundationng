@@ -133,7 +133,7 @@ export default async function DataExchangePage({ searchParams }: { searchParams:
         {jobs.length === 30 ? <div className="border-t border-[var(--ejo-border)] p-3 text-center"><Link href={`/data-exchange?before=${encodeURIComponent(jobs[jobs.length - 1]!.createdAt.toISOString())}`} className="text-sm font-medium text-[var(--ejo-primary)] hover:underline">View older imports</Link></div> : null}
       </SectionCard>
 
-      <SectionCard icon="layers" title="Space used by staged files" description={`Each import keeps a copy of its file while it is checked, approved and loaded. Once it is finished — and Finance has confirmed the totals, where needed — the copy is released after ${staging.days === 0 ? 'no set period (kept for ever)' : `${staging.days} days`}. The summary, every row’s outcome, rejected rows and what undo needs are kept.`}>
+      <SectionCard icon="layers" title="Space used by staged files" description={`Each import keeps a copy of its file while it is checked, approved and loaded. Once it is finished${moduleIsOn('money') ? ' — and Finance has confirmed the totals, where needed —' : ''} the copy is released after ${staging.days === 0 ? 'no set period (kept for ever)' : `${staging.days} days`}. The summary, every row’s outcome, rejected rows and what undo needs are kept.`}>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <p className="text-sm text-[var(--ejo-text)]"><span className="text-2xl font-semibold tabular-nums">{bytesText(staging.totalBytes)}</span> <span className="text-[var(--ejo-text-muted)]">in staged files now</span></p>
           {staging.canSet ? <StagingSettings days={staging.days} /> : null}

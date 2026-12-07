@@ -76,7 +76,7 @@ export default async function StructurePage({ searchParams }: { searchParams: Pr
         {b ? (
           <section className="mt-6" aria-label="Departments">
             <DepartmentsPanel branchId={b.id} departments={panel} returnTo="/structure" />
-            <p className="mt-3 text-xs text-[var(--ejo-text-muted)]">The workshop&apos;s address, hotlines and bank account are under <LoadingLink href={`/branches/${b.id}`} className="font-medium text-[var(--ejo-primary)] hover:underline">Workshop details</LoadingLink>.</p>
+            <p className="mt-3 text-xs text-[var(--ejo-text-muted)]">The workshop&apos;s address{EDITION.money ? ', hotlines and bank account are' : ' and hotlines are'} under <LoadingLink href={`/branches/${b.id}`} className="font-medium text-[var(--ejo-primary)] hover:underline">Workshop details</LoadingLink>.</p>
           </section>
         ) : (
           <div className="mt-6 rounded-[var(--ejo-radius-lg)] border border-dashed border-[var(--ejo-border)]"><EmptyState compact icon="sitemap" title="The workshop is not set up yet." /></div>

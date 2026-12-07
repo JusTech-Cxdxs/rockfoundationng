@@ -1041,14 +1041,14 @@ export default async function JobCardDetailPage({
               );
             })() : inspection?.status === 'SKIPPED' ? (
               <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">Skipped{inspection.skipReason ? `: ${inspection.skipReason}` : '.'}</p>
-            ) : jobFinished || inspectionPassedBy ? (
-              <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">No inspection was recorded{inspectionPassedBy && !jobFinished ? ': the job moved on without one. It can still be done now.' : '.'}</p>
+            ) : jobFinished || jobCard.status === 'CLOSED' || inspectionPassedBy ? (
+              <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">No inspection was recorded{inspectionPassedBy && !jobFinished && jobCard.status !== 'CLOSED' ? ': the job moved on without one. It can still be done now.' : '.'}</p>
             ) : (
               <p className="mt-2 text-xs text-[var(--ejo-text-muted)]">{flowOffersInspection ? 'Do it or skip it from the job flow at the top.' : 'Check the vehicle at check-in and record what you find, or skip it with a reason.'}</p>
             )}
             <div className="mt-3 flex flex-wrap gap-3 text-sm">
               {/* One way in: the job flow's button while the inspection is the current step; here otherwise. */}
-              {!flowOffersInspection && mayOpen(inspectionHref) && (inspection || !jobFinished) ? (
+              {!flowOffersInspection && mayOpen(inspectionHref) && (inspection || !(jobFinished || jobCard.status === 'CLOSED')) ? (
               <LoadingLink href={inspectionHref} className="inline-flex min-h-10 items-center rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 font-medium text-white hover:opacity-90">
                 {!inspection ? 'Start or skip the inspection' : 'Open the inspection'}
               </LoadingLink>
