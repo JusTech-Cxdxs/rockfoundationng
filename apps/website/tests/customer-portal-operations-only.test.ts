@@ -139,6 +139,15 @@ test('customer portal saves follow the server’s answer, so a button never stay
   }
 });
 
+test('the timeline lists the same five steps as the stepper, and no notice adds a step of its own', () => {
+  const detail = read('components/customer/ServiceDetail.tsx');
+  assert.match(detail, /else out\.push\(\{ label, at, icon: icons\[idx\] \?\? 'checkCircle', tone: 'done' \}\);/);
+  assert.doesNotMatch(detail, /else if \(at\) out\.push/);
+  const notices = read('lib/customer-portal/notifications.ts');
+  const ops = notices.slice(notices.indexOf('function operationsEvents'), notices.indexOf('export async function loadNotices'));
+  assert.doesNotMatch(ops, /Work finished/);
+});
+
 test('the assistant’s next step never mentions an estimate, a balance or a refund while finance is off', () => {
   const base = { awaitingApproval: false, waitingForCollection: false, balance: null, estimateReady: false };
   for (const status of Object.keys(JOB_CARD_STATUS)) {

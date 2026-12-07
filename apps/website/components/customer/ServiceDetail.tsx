@@ -22,10 +22,11 @@ const METHOD: Record<string, string> = { BANK_TRANSFER: 'Bank transfer', CASH: '
 /**
  * Finance off: the timeline is the stepper's own steps (Checked in,
  * Inspection, Work in progress, Ready for collection, Collected), each with
- * its date. Steps the job has passed are done; a passed step with no date
- * of its own was skipped (a car wash goes straight to collection, an
- * inspection can be skipped) and is left out rather than shown as still to
- * come. Once the vehicle is collected nothing is "coming up".
+ * its date. Steps the job has passed are done, so the timeline always lists
+ * the same five steps as the stepper; a passed step with no date of its own
+ * (a car wash goes straight to collection, an inspection can be skipped)
+ * shows "Done" rather than "Coming up". Once the vehicle is collected
+ * nothing is "coming up".
  */
 function progressTimeline(i: ServiceItem): TimelineEntry[] {
   const steps = i.steps;
@@ -37,8 +38,10 @@ function progressTimeline(i: ServiceItem): TimelineEntry[] {
   steps.forEach((label, idx) => {
     const at = when[idx] ?? null;
     if (idx < i.step) {
+      // Every step the job has passed is listed, as on the stepper: with its date, or
+      // just "Done" when it had none of its own (a skipped inspection, a car wash).
       if (idx === 0) out.push(arrived);
-      else if (at) out.push({ label, at, icon: icons[idx] ?? 'checkCircle', tone: 'done' });
+      else out.push({ label, at, icon: icons[idx] ?? 'checkCircle', tone: 'done' });
       return;
     }
     if (idx === i.step) {

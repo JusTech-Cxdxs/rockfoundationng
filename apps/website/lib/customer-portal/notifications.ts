@@ -82,7 +82,7 @@ function operationsEvents(items: ServiceItem[]): Omit<NoticeItem, 'read'>[] {
     };
     add('created', i.createdAt, `${i.vehicle.label} checked in`, `${name}: your ${car} is with us. We’ll keep you posted at every step.`, 'car', 'info');
     add('started', i.workStartedAt, `Work in progress on ${i.number}`, `Our technicians are working on your ${car}.`, 'wrench', 'progress');
-    add('completed', i.completedAt, `Work finished on ${i.number}`, `We’re getting your ${car} ready for collection.`, 'checkCircle', 'progress');
+    // No "work finished" notice: it is not one of the five steps; "ready for collection" follows.
     add('ready', i.readyAt ?? (i.status === 'CLOSED' ? i.closedAt : null), `${i.vehicle.label} is ready for collection`, `${name} is ready. Come and pick it up whenever suits you.`, 'parking', 'success');
     add('collected', i.collectedAt, `${i.vehicle.label} collected`, `Thank you for choosing us! ${name} is complete.`, 'thumb', 'neutral');
     add('cancelled', i.cancelledAt, `${name} was cancelled`, `This visit was cancelled. ${YourBranch()} will contact you about anything still open.`, 'ban', 'danger');
