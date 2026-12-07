@@ -9,18 +9,28 @@
  * owner can create each one in Meta word for word.
  *
  * Each template mirrors an email: the same moment, the same facts, short and
- * plain — the workshop's name, the document's number, money as ₦12,345.00,
- * the date, the customer-portal or staff-portal link. Body parameters are
+ * plain — the workshop's name, the document's number, the date, the
+ * customer-portal or staff-portal link (and money as ₦12,345.00, only in the
+ * money templates, which are sent only while Money is switched on). Body parameters are
  * {{1}}, {{2}}, … in order; `name` (the greeting: a person's first name, an
  * organisation's name) and `workshop` (the organisation's name) are filled
  * in by the sender, the rest by the caller. Where the email carries a PDF
  * the template has a DOCUMENT header and the PDF goes with the message.
+ *
+ * While Money is switched off (packages/utils/src/edition.ts) no customer
+ * message speaks of money: a template whose usual text mentions a payment,
+ * a balance or charges has that text as its `finance` variant, a separate
+ * template in Meta (its own name, ending _finance) sent only while Money is
+ * switched on. WHATSAPP_TEMPLATES and templateFor give the text for this
+ * edition; WHATSAPP_TEMPLATE_CATALOGUE keeps both.
  *
  * EMAIL_COVERAGE says, for every email the apps can send (each file in
  * lib/email-templates), which WhatsApp template goes with it, or why it
  * stays email-only. A test reads both email-template folders and fails on
  * any email left out.
  */
+
+import { EDITION, financeInEdition } from '@ejo/utils/edition';
 
 export type TemplateCategory = 'UTILITY' | 'MARKETING';
 export type TemplateParam = { readonly key: string; readonly example: string };
@@ -37,7 +47,17 @@ export type WhatsAppTemplateDef = {
   readonly body: string;
   readonly params: readonly TemplateParam[];
   readonly footer: string;
+  /**
+   * The wording used only while Money is switched on, where it differs. A
+   * different body is a different template in Meta, so it has its own name.
+   */
+  readonly finance?: FinanceVariant;
 };
+
+/** A template's Money-on wording: a new body with its own Meta name, or only a different "when". */
+export type FinanceVariant =
+  | { readonly name: string; readonly body: string; readonly when?: string }
+  | { readonly when: string };
 
 /**
  * The templates that carry money (estimates, invoices, payments, refunds).
@@ -53,6 +73,8 @@ export function isMoneyTemplate(t: { key: string; params?: readonly { example: s
 const CUSTOMER_FOOTER = 'Automatic message. Call us on 0803 304 9194.';
 const STAFF_FOOTER = 'Automatic notice from the staff portal.';
 
+const ONE_WORKSHOP = !EDITION.multiBranch;
+
 const SAMPLE = {
   name: { key: 'name', example: 'Tunde' },
   workshop: { key: 'workshop', example: 'Rock Foundation Automobile' },
@@ -60,13 +82,14 @@ const SAMPLE = {
   record: { key: 'record', example: 'Job Card JC-2026-000123' },
   portal: { key: 'link', example: 'https://www.example.com/customer-portal/dashboard' },
   jobLink: { key: 'link', example: 'https://www.example.com/customer-portal/dashboard/services/jc/abc123' },
-  branch: { key: 'branch', example: 'Ota Workshop' },
+  /** Where the vehicle is: the branch's name, or the workshop's name when there is one workshop. */
+  branch: { key: 'branch', example: ONE_WORKSHOP ? 'Rock Foundation Automobile' : 'Ota Workshop' },
   details: { key: 'details', example: 'Customer: Tunde Bakare. Vehicle: Toyota Corolla.' },
   staffLink: { key: 'link', example: 'https://staff.example.com/workshop/job-cards/abc123' },
 } as const;
 
 /** Every automatic WhatsApp message. Order: customers, then staff. */
-export const WHATSAPP_TEMPLATES = [
+export const WHATSAPP_TEMPLATE_CATALOGUE = [
   // ── Customers: the Job Card from check-in to collection ──
   {
     key: 'job_checked_in', name: 'rf_job_checked_in', category: 'UTILITY', audience: 'customer', header: null,
@@ -106,9 +129,13 @@ export const WHATSAPP_TEMPLATES = [
   {
     key: 'ready_for_collection', name: 'rf_ready_for_collection', category: 'UTILITY', audience: 'customer', header: null,
     when: 'The vehicle is ready for collection; also the collection reminder from Vehicles in custody.',
-    body: 'Hello {{1}}, your {{2}} is ready for collection at {{3}}. Your reference is {{4}}. Please collect it by {{5}}; storage charges may apply after that date.\n\nPlease make sure any balance is paid before collection, and bring a form of identification. If someone else is collecting for you, let us know beforehand.\n\nThank you.',
+    body: 'Hello {{1}}, your {{2}} is ready for collection at {{3}}. Your reference is {{4}}. Please collect it by {{5}}; if you need more time, please call us.\n\nPlease bring a form of identification. If someone else is collecting for you, let us know beforehand.\n\nThank you.',
     params: [SAMPLE.name, SAMPLE.vehicle, SAMPLE.branch, SAMPLE.record, { key: 'collectBy', example: 'Friday, 04/12/2026' }],
     footer: CUSTOMER_FOOTER,
+    finance: {
+      name: 'rf_ready_for_collection_finance',
+      body: 'Hello {{1}}, your {{2}} is ready for collection at {{3}}. Your reference is {{4}}. Please collect it by {{5}}; storage charges may apply after that date.\n\nPlease make sure any balance is paid before collection, and bring a form of identification. If someone else is collecting for you, let us know beforehand.\n\nThank you.',
+    },
   },
   {
     key: 'cancelled_vehicle_waiting', name: 'rf_cancelled_vehicle_waiting', category: 'UTILITY', audience: 'customer', header: null,
@@ -148,16 +175,25 @@ export const WHATSAPP_TEMPLATES = [
   {
     key: 'job_cancelled', name: 'rf_job_cancelled', category: 'UTILITY', audience: 'customer', header: null,
     when: 'A Job Card is cancelled.',
-    body: 'Hello {{1}}, as requested, we have cancelled {{2}} for your {{3}}. No further work will be carried out under it.\n\nIf your vehicle is still with us, please arrange to collect it. If you paid anything towards this job, we will contact you about it.\n\nThank you.',
+    body: 'Hello {{1}}, as requested, we have cancelled {{2}} for your {{3}}. No further work will be carried out under it.\n\nIf your vehicle is still with us, please arrange to collect it. If you have any questions about this job, please call us.\n\nThank you.',
     params: [SAMPLE.name, SAMPLE.record, SAMPLE.vehicle],
     footer: CUSTOMER_FOOTER,
+    finance: {
+      name: 'rf_job_cancelled_finance',
+      body: 'Hello {{1}}, as requested, we have cancelled {{2}} for your {{3}}. No further work will be carried out under it.\n\nIf your vehicle is still with us, please arrange to collect it. If you paid anything towards this job, we will contact you about it.\n\nThank you.',
+    },
   },
   {
     key: 'job_closed', name: 'rf_job_closed', category: 'UTILITY', audience: 'customer', header: null,
-    when: 'A Job Card is closed: the work and payment are settled.',
-    body: 'Hello {{1}}, the job on your {{2}} under {{3}} is now closed. The work and payment are settled, and the full record stays in your customer portal: {{4}}\n\nThank you for choosing {{5}}. We hope to see you again.',
+    when: 'A Job Card is closed: the work is finished and nothing more is needed on it.',
+    body: 'Hello {{1}}, the job on your {{2}} under {{3}} is now closed. The full record stays in your customer portal: {{4}}\n\nThank you for choosing {{5}}. We hope to see you again.',
     params: [SAMPLE.name, SAMPLE.vehicle, SAMPLE.record, SAMPLE.portal, SAMPLE.workshop],
     footer: CUSTOMER_FOOTER,
+    finance: {
+      name: 'rf_job_closed_finance',
+      when: 'A Job Card is closed: the work and payment are settled.',
+      body: 'Hello {{1}}, the job on your {{2}} under {{3}} is now closed. The work and payment are settled, and the full record stays in your customer portal: {{4}}\n\nThank you for choosing {{5}}. We hope to see you again.',
+    },
   },
 
   // ── Customers: the estimate, the invoice, payments and refunds ──
@@ -215,9 +251,13 @@ export const WHATSAPP_TEMPLATES = [
   {
     key: 'welcome', name: 'rf_welcome', category: 'UTILITY', audience: 'customer', header: null,
     when: 'A new customer is registered and their customer portal account is opened (the welcome email). The set-password link itself stays in the email.',
-    body: 'Hello {{1}}, welcome to {{2}}. Your customer portal account is ready, so you can follow your vehicles, Job Cards, estimates and payments online.\n\nWe have emailed {{3}} a link to set your password. Then sign in at {{4}}\n\nThank you for choosing us.',
+    body: 'Hello {{1}}, welcome to {{2}}. Your customer portal account is ready, so you can follow your vehicles and each visit online, step by step.\n\nWe have emailed {{3}} a link to set your password. Then sign in at {{4}}\n\nThank you for choosing us.',
     params: [SAMPLE.name, SAMPLE.workshop, { key: 'email', example: 'tunde@example.com' }, { key: 'link', example: 'https://www.example.com/customer-portal/sign-in' }],
     footer: CUSTOMER_FOOTER,
+    finance: {
+      name: 'rf_welcome_finance',
+      body: 'Hello {{1}}, welcome to {{2}}. Your customer portal account is ready, so you can follow your vehicles, Job Cards, estimates and payments online.\n\nWe have emailed {{3}} a link to set your password. Then sign in at {{4}}\n\nThank you for choosing us.',
+    },
   },
   {
     key: 'support_received', name: 'rf_support_received', category: 'UTILITY', audience: 'customer', header: null,
@@ -244,10 +284,11 @@ export const WHATSAPP_TEMPLATES = [
   // ── Staff: what waits for them, on their phone ──
   {
     key: 'staff_approval', name: 'rf_staff_approval', category: 'UTILITY', audience: 'staff', header: null,
-    when: 'Something waits for the colleague’s approval or check: an estimate to validate or approve, a cancellation or close request.',
+    when: 'Something waits for the colleague’s approval or check: a cancellation or close request.',
     body: 'Hello {{1}}, something is waiting for your approval at {{2}}. What: {{3}}\n\nDetails: {{4}}\n\nOpen it in the staff portal: {{5}}\n\nThank you.',
-    params: [SAMPLE.name, SAMPLE.workshop, { key: 'what', example: 'the estimate on Job Card JC-2026-000123' }, SAMPLE.details, SAMPLE.staffLink],
+    params: [SAMPLE.name, SAMPLE.workshop, { key: 'what', example: 'the request to close Job Card JC-2026-000123' }, SAMPLE.details, SAMPLE.staffLink],
     footer: STAFF_FOOTER,
+    finance: { when: 'Something waits for the colleague’s approval or check: an estimate to validate or approve, a cancellation or close request.' },
   },
   {
     key: 'staff_assigned', name: 'rf_staff_assigned', category: 'UTILITY', audience: 'staff', header: null,
@@ -265,14 +306,30 @@ export const WHATSAPP_TEMPLATES = [
   },
   {
     key: 'staff_update', name: 'rf_staff_update', category: 'UTILITY', audience: 'staff', header: null,
-    when: 'A work notice for the colleague: a vehicle ready for quality check or sent back, the customer answered the estimate, a deposit met, a vehicle released at the gate, an inspection done, a support request waiting, a reminder, a decision on their request.',
+    when: 'A work notice for the colleague: a vehicle ready for quality check or sent back, a vehicle released at the gate, an inspection done, a support request waiting, a reminder, a decision on their request.',
     body: 'Hello {{1}}, there is an update for you at {{2}}. What: {{3}}\n\nDetails: {{4}}\n\nOpen it in the staff portal: {{5}}\n\nThank you.',
     params: [SAMPLE.name, SAMPLE.workshop, { key: 'what', example: 'Ready for quality check: Job Card JC-2026-000123' }, SAMPLE.details, SAMPLE.staffLink],
     footer: STAFF_FOOTER,
+    finance: { when: 'A work notice for the colleague: a vehicle ready for quality check or sent back, the customer answered the estimate, a deposit met, a vehicle released at the gate, an inspection done, a support request waiting, a reminder, a decision on their request.' },
   },
 ] as const satisfies readonly WhatsAppTemplateDef[];
 
-export type WhatsAppTemplate = (typeof WHATSAPP_TEMPLATES)[number];
+/** A template as this edition sends it: its Money-on wording (and name) while Money is switched on, its usual one otherwise. */
+export function inEdition(t: WhatsAppTemplateDef, finance: boolean = financeInEdition()): WhatsAppTemplateDef {
+  const f = t.finance;
+  if (!finance || !f) return t;
+  return { ...t, when: f.when ?? t.when, ...('body' in f ? { name: f.name, body: f.body } : {}) };
+}
+
+/** Every template as this edition sends it (Settings → WhatsApp, the senders). */
+export const WHATSAPP_TEMPLATES: readonly WhatsAppTemplateDef[] = (WHATSAPP_TEMPLATE_CATALOGUE as readonly WhatsAppTemplateDef[]).map((t) => inEdition(t));
+
+/** A template's Money-on variant as its own template in Meta, or null when it has none (or only a different "when"). */
+export function financeVariant(t: WhatsAppTemplateDef): WhatsAppTemplateDef | null {
+  return t.finance && 'body' in t.finance ? inEdition(t, true) : null;
+}
+
+export type WhatsAppTemplate = (typeof WHATSAPP_TEMPLATE_CATALOGUE)[number];
 export type WhatsAppTemplateKey = WhatsAppTemplate['key'];
 export type CustomerTemplateKey = Extract<WhatsAppTemplate, { audience: 'customer' }>['key'];
 export type StaffTemplateKey = Extract<WhatsAppTemplate, { audience: 'staff' }>['key'];
@@ -287,8 +344,9 @@ export type AutoParam = 'name' | 'workshop';
 /** What a caller passes: every parameter but the greeting name and the workshop (which it may still give). */
 export type ParamValues<K extends WhatsAppTemplateKey> = { [P in Exclude<ParamKeysOf<K>, AutoParam>]: string } & { [P in Extract<ParamKeysOf<K>, AutoParam>]?: string };
 
+/** The template for a key, as this edition sends it (its Money-on wording only while Money is switched on). */
 export function templateFor(key: string): WhatsAppTemplateDef | null {
-  return (WHATSAPP_TEMPLATES as readonly WhatsAppTemplateDef[]).find((t) => t.key === key) ?? null;
+  return WHATSAPP_TEMPLATES.find((t) => t.key === key) ?? null;
 }
 
 /** The numbered placeholders in a body, in the order they appear: "{{1}} … {{2}}" gives [1, 2]. */
@@ -387,7 +445,7 @@ export const EMAIL_COVERAGE: Record<string, EmailCoverage> = {
   },
   'portal:personal-mail': { emailOnly: 'A colleague’s own email, written and sent from Mail: it is an email by the sender’s choice.' },
   'portal:personal-mail-styles': { emailOnly: 'Not a message: the look of the emails sent from Mail.' },
-  'portal:staff-notice': { whatsapp: ['staff_update', 'staff_announcement'], note: 'The staff notice used at the gate (a vehicle released to leave), for reminders, inspections, staff broadcasts and branch notices (a bank account changed).' },
+  'portal:staff-notice': { whatsapp: ['staff_update', 'staff_announcement'], note: 'The staff notice used at the gate (a vehicle released to leave), for reminders, inspections, staff broadcasts and notices about the business’s own settings.' },
   // Staff — email-only
   'portal:job-card-cancelled-staff': { emailOnly: RECORD_ONLY },
   'portal:job-card-closed-staff': { emailOnly: RECORD_ONLY },
@@ -415,31 +473,16 @@ const pipe = (s: string) => s.replace(/\|/g, '\\|');
 
 /** docs/WHATSAPP_TEMPLATES.md, made from the catalogue (a test keeps the file the same). */
 export function renderTemplatesDoc(): string {
-  const all = WHATSAPP_TEMPLATES as readonly WhatsAppTemplateDef[];
+  // The doc is the same whichever edition runs: the usual (Money-off) wording first, then what Money adds.
+  const catalogue = WHATSAPP_TEMPLATE_CATALOGUE as readonly WhatsAppTemplateDef[];
+  const all = catalogue.filter((t) => !isMoneyTemplate(t));
+  const money = catalogue.filter((t) => isMoneyTemplate(t));
+  const variants = catalogue.flatMap((t) => { const v = financeVariant(t); return v ? [{ v, instead: t.name }] : []; });
   const out: string[] = [];
-  out.push('# WhatsApp templates (Rock Foundation Automobile)');
-  out.push('');
-  out.push('<!-- Made from packages/utils/src/whatsapp-templates.ts by `npm run whatsapp:templates-doc`. Do not edit by hand: change the catalogue and run it again. -->');
-  out.push('');
-  out.push('Every automatic WhatsApp message the portal and the customer portal send. WhatsApp only lets a business start a conversation with a **template Meta has approved**, so each one below must be created in **WhatsApp Manager → Message templates → Create template**, exactly as written: the name, the category, the language, the header, the body (copy it as it is, line breaks included), the footer and a sample for each `{{n}}`. Until a template is approved, its messages are refused by Meta and recorded as failed in **Settings → WhatsApp**; the email still goes.');
-  out.push('');
-  out.push('Customer messages end with the workshop’s number (0803 304 9194); the other line is +234 802 389 1766. Money is written ₦12,345.00 and dates DD/MM/YYYY, in Lagos time.');
-  out.push('');
-  out.push('- **Language:** English (`en`), unless `WHATSAPP_TEMPLATE_LANGUAGE` says otherwise — create every template in that same language.');
-  out.push('- **Header “Document”:** choose *Media → Document* and upload any sample PDF. When the message is sent, the real PDF (the estimate, invoice or receipt) goes in its place, named after its number (for example `INV-2026-000012.pdf`).');
-  out.push('- **Samples:** Meta asks for an example of each `{{n}}`; use the ones given. They are made up.');
-  out.push('- **Category:** UTILITY for messages about the customer’s own vehicle, job, money or request; MARKETING for announcements (Meta’s rule). Meta may change a category when it reviews a template; that is fine.');
-  out.push('- **Replies:** the portal does not read WhatsApp replies; the footer asks people to call. If the business number is also on the WhatsApp Business app (coexistence), replies arrive there.');
-  out.push('');
-  out.push(`## The ${all.length} templates`);
-  out.push('');
-  out.push('| Name in Meta | Category | Header | For | When it is sent |');
-  out.push('| --- | --- | --- | --- | --- |');
-  for (const t of all) out.push(`| \`${t.name}\` | ${t.category} | ${t.header === 'DOCUMENT' ? 'Document (PDF)' : 'None'} | ${t.audience === 'customer' ? 'Customers' : 'Staff'} | ${pipe(t.when)} |`);
-  out.push('');
-  for (const t of all) {
+  const detail = (t: WhatsAppTemplateDef, instead?: string) => {
     out.push(`### \`${t.name}\``);
     out.push('');
+    if (instead) out.push(`- **Sent instead of** \`${instead}\` while Money is switched on`);
     out.push(`- **Category:** ${t.category}`);
     out.push(`- **Language:** English (\`en\`)`);
     out.push(`- **Header:** ${t.header === 'DOCUMENT' ? 'Media → Document (upload any sample PDF)' : 'None'}`);
@@ -455,9 +498,42 @@ export function renderTemplatesDoc(): string {
     out.push('');
     out.push('| Variable | What it is | Sample |');
     out.push('| --- | --- | --- |');
-    t.params.forEach((p, i) => out.push(`| \`{{${i + 1}}}\` | ${p.key === 'name' ? 'Greeting name (a person’s first name, or the organisation’s name)' : p.key === 'workshop' ? 'Your organisation’s name' : pipe(p.key)} | ${pipe(p.example)} |`));
+    t.params.forEach((p, i) => out.push(`| \`{{${i + 1}}}\` | ${p.key === 'name' ? 'Greeting name (a person’s first name, or the organisation’s name)' : p.key === 'workshop' ? 'Your organisation’s name' : p.key === 'branch' && ONE_WORKSHOP ? 'Where to collect it: your organisation’s name' : pipe(p.key)} | ${pipe(p.example)} |`));
     out.push('');
-  }
+  };
+  out.push('# WhatsApp templates (Rock Foundation Automobile)');
+  out.push('');
+  out.push('<!-- Made from packages/utils/src/whatsapp-templates.ts by `npm run whatsapp:templates-doc`. Do not edit by hand: change the catalogue and run it again. -->');
+  out.push('');
+  out.push('Every automatic WhatsApp message the portal and the customer portal send. WhatsApp only lets a business start a conversation with a **template Meta has approved**, so each one below must be created in **WhatsApp Manager → Message templates → Create template**, exactly as written: the name, the category, the language, the header, the body (copy it as it is, line breaks included), the footer and a sample for each `{{n}}`. Until a template is approved, its messages are refused by Meta and recorded as failed in **Settings → WhatsApp**; the email still goes.');
+  out.push('');
+  out.push('Customer messages end with the workshop’s number (0803 304 9194); the other line is +234 802 389 1766. Dates are written DD/MM/YYYY, in Lagos time.');
+  out.push('');
+  out.push('- **Language:** English (`en`), unless `WHATSAPP_TEMPLATE_LANGUAGE` says otherwise — create every template in that same language.');
+  out.push('- **Samples:** Meta asks for an example of each `{{n}}`; use the ones given. They are made up.');
+  out.push('- **Category:** UTILITY for messages about the customer’s own vehicle, job or request; MARKETING for announcements (Meta’s rule). Meta may change a category when it reviews a template; that is fine.');
+  out.push('- **Replies:** the portal does not read WhatsApp replies; the footer asks people to call. If the business number is also on the WhatsApp Business app (coexistence), replies arrive there.');
+  out.push('');
+  out.push(`## The ${all.length} templates`);
+  out.push('');
+  out.push('| Name in Meta | Category | Header | For | When it is sent |');
+  out.push('| --- | --- | --- | --- | --- |');
+  for (const t of all) out.push(`| \`${t.name}\` | ${t.category} | ${t.header === 'DOCUMENT' ? 'Document (PDF)' : 'None'} | ${t.audience === 'customer' ? 'Customers' : 'Staff'} | ${pipe(t.when)} |`);
+  out.push('');
+  for (const t of all) detail(t);
+  out.push('## Only when Money is switched on');
+  out.push('');
+  out.push('Money is kept in QuickBooks Desktop in this edition, so none of these is sent and they need not be created in Meta now. If Money is switched on again (packages/utils/src/edition.ts), create them too: the estimate, invoice, payment and refund messages, and the wording that replaces some messages above. Money is written ₦12,345.00.');
+  out.push('');
+  out.push('- **Header “Document”:** choose *Media → Document* and upload any sample PDF. When the message is sent, the real PDF (the estimate, invoice or receipt) goes in its place, named after its number (for example `INV-2026-000012.pdf`).');
+  out.push('');
+  out.push('| Name in Meta | Category | Header | For | When it is sent |');
+  out.push('| --- | --- | --- | --- | --- |');
+  for (const t of money) out.push(`| \`${t.name}\` | ${t.category} | ${t.header === 'DOCUMENT' ? 'Document (PDF)' : 'None'} | ${t.audience === 'customer' ? 'Customers' : 'Staff'} | ${pipe(t.when)} |`);
+  for (const { v, instead } of variants) out.push(`| \`${v.name}\` | ${v.category} | ${v.header === 'DOCUMENT' ? 'Document (PDF)' : 'None'} | ${v.audience === 'customer' ? 'Customers' : 'Staff'} | Instead of \`${instead}\`: ${pipe(v.when)} |`);
+  out.push('');
+  for (const t of money) detail(t);
+  for (const { v, instead } of variants) detail(v, instead);
   out.push('## Emails that stay email-only');
   out.push('');
   out.push('| Email | Why |');

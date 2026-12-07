@@ -23,7 +23,8 @@ import { join } from 'node:path';
 import {
   DEFAULT_GRAPH_VERSION, cleanParameter, lastFour, listWhatsAppTemplates, mapGraphError, sendWhatsAppTemplate, templatePayload, whatsAppCloudConfig, whatsAppFailureText,
 } from '@ejo/utils/whatsapp-cloud';
-import { EMAIL_COVERAGE, WHATSAPP_TEMPLATES, bodyParameters, placeholdersOf, renderBody, renderTemplatesDoc, templateFor, type WhatsAppTemplateDef } from '@ejo/utils/whatsapp-templates';
+import { EMAIL_COVERAGE, WHATSAPP_TEMPLATES, WHATSAPP_TEMPLATE_CATALOGUE, bodyParameters, financeVariant, inEdition, isMoneyTemplate, placeholdersOf, renderBody, renderTemplatesDoc, templateFor, type WhatsAppTemplateDef } from '@ejo/utils/whatsapp-templates';
+import { EDITION } from '@ejo/utils/edition';
 import { greetingName, whatsAppNumber, whatsAppRecipient } from '@ejo/utils/whatsapp';
 import { DOCUMENT_KINDS, documentPdfFileName } from '../lib/document-links-core';
 import { balanceSentence, depositSentence, detailsLine, jobRecord, visitText, waDate, waLongDate } from '../lib/whatsapp/words';
@@ -33,6 +34,9 @@ const REPO = join(ROOT, '..', '..');
 const read = (rel: string) => readFileSync(join(ROOT, rel), 'utf8');
 const readRepo = (rel: string) => readFileSync(join(REPO, rel), 'utf8');
 const ALL = WHATSAPP_TEMPLATES as readonly WhatsAppTemplateDef[];
+const CATALOGUE = WHATSAPP_TEMPLATE_CATALOGUE as readonly WhatsAppTemplateDef[];
+/** The Money-on wording kept as templates of their own (rf_…_finance). */
+const VARIANTS = CATALOGUE.flatMap((t) => { const v = financeVariant(t); return v ? [{ v, of: t }] : []; });
 const ENV = { WHATSAPP_ACCESS_TOKEN: 'test-token-not-real', WHATSAPP_PHONE_NUMBER_ID: '100000000000001', WHATSAPP_BUSINESS_ACCOUNT_ID: '200000000000002' };
 // Reserved, obviously made-up numbers (0800 000 …).
 const TO = '2348000000101';
@@ -252,7 +256,8 @@ test('the sender checks configuration, then agreement and number, before anythin
 test('every template: an rf_ name, its placeholders {{1}}…{{n}} matching its parameters, within Meta’s rules', () => {
   const names = new Set<string>();
   const keys = new Set<string>();
-  for (const t of ALL) {
+  // The usual wording and every Money-on variant: each its own template in Meta.
+  for (const t of [...CATALOGUE, ...VARIANTS.map(({ v }) => ({ ...v, key: `${v.key}:finance` }))]) {
     assert.match(t.name, /^rf_[a-z0-9_]+$/, t.key);
     assert.ok(t.name.length <= 512);
     assert.ok(!names.has(t.name), `${t.name} twice`);
@@ -337,12 +342,60 @@ test('every email of both apps has its WhatsApp template, or is listed email-onl
 test('docs/WHATSAPP_TEMPLATES.md is the catalogue (npm run whatsapp:templates-doc)', () => {
   const doc = readRepo('docs/WHATSAPP_TEMPLATES.md');
   assert.equal(doc, renderTemplatesDoc(), 'out of date: run `npm run whatsapp:templates-doc`');
-  for (const t of ALL) {
+  for (const t of [...CATALOGUE, ...VARIANTS.map(({ v }) => v)]) {
     assert.ok(doc.includes(`### \`${t.name}\``), t.name);
     assert.ok(doc.includes(t.body), `${t.name}: the body word for word`);
   }
+  assert.match(doc, /## Only when Money is switched on/);
   assert.match(doc, /## Emails that stay email-only/);
+  // The money templates and the Money-on wording come after the usual templates, under their own heading.
+  const moneyAt = doc.indexOf('## Only when Money is switched on');
+  for (const t of CATALOGUE.filter((x) => isMoneyTemplate(x))) assert.ok(doc.indexOf(`### \`${t.name}\``) > moneyAt, `${t.name} under Money`);
+  for (const { v } of VARIANTS) assert.ok(doc.indexOf(`### \`${v.name}\``) > moneyAt, `${v.name} under Money`);
+  assert.doesNotMatch(doc.slice(0, moneyAt), /₦/, 'no ₦ before the Money section');
   assert.match(readRepo('package.json'), /"whatsapp:templates-doc": "npx tsx apps\/portal\/scripts\/whatsapp-templates-doc\.ts"/);
+});
+
+test('Money switched off: no template speaks of money or a branch; the Money-on wording is kept as rf_…_finance, sent only while Money is on', () => {
+  const MONEY_WORDS = /₦|\b(estimates?|invoices?|payments?|paid|pay|balance|deposits?|settled|refunds?|charges?|receipts?)\b/i;
+  for (const t of CATALOGUE.filter((x) => !isMoneyTemplate(x))) {
+    assert.doesNotMatch(t.body, MONEY_WORDS, `${t.name}: its usual body`);
+    assert.doesNotMatch(t.when, MONEY_WORDS, `${t.name}: when it is sent`);
+    for (const p of t.params) assert.doesNotMatch(p.example, MONEY_WORDS, `${t.name}.${p.key}`);
+    assert.doesNotMatch(t.body, /\bbranch\b/i, `${t.name}: the workshop, never a branch`);
+  }
+  // The four customer messages whose Money-on wording differs, each kept word for word as its own template.
+  assert.deepEqual(VARIANTS.map(({ of }) => of.key), ['ready_for_collection', 'job_cancelled', 'job_closed', 'welcome']);
+  for (const { v, of } of VARIANTS) {
+    assert.equal(v.name, `${of.name}_finance`);
+    assert.equal(v.key, of.key);
+    assert.deepEqual(v.params, of.params, `${v.name}: the same variables`);
+    assert.deepEqual(placeholdersOf(v.body), placeholdersOf(of.body));
+    assert.equal(v.footer, of.footer);
+    assert.deepEqual(inEdition(of, true), v);
+    assert.equal(inEdition(of, false), of);
+  }
+  const money = (k: string) => financeVariant(CATALOGUE.find((t) => t.key === k)!)!.body;
+  assert.match(money('ready_for_collection'), /storage charges may apply after that date\.[\s\S]*Please make sure any balance is paid before collection/);
+  assert.match(money('job_cancelled'), /If you paid anything towards this job, we will contact you about it\./);
+  assert.match(money('job_closed'), /The work and payment are settled/);
+  assert.match(money('welcome'), /Job Cards, estimates and payments online/);
+  // Staff templates keep their body (and name); only "when it is sent" mentions estimates and deposits while Money is on.
+  for (const k of ['staff_approval', 'staff_update']) {
+    const t = CATALOGUE.find((x) => x.key === k)!;
+    assert.equal(financeVariant(t), null);
+    assert.equal(inEdition(t, true).name, t.name);
+    assert.match(inEdition(t, true).when, /estimate/);
+  }
+  // This edition sends the usual wording; Money on sends the variant under its own name.
+  assert.equal(EDITION.money, false);
+  assert.equal(templateFor('ready_for_collection')!.name, 'rf_ready_for_collection');
+  assert.equal(templateFor('job_closed')!.body, CATALOGUE.find((t) => t.key === 'job_closed')!.body);
+  for (const t of ALL.filter((x) => !isMoneyTemplate(x))) assert.doesNotMatch(t.body, MONEY_WORDS, `${t.name} as sent`);
+  // One workshop: "ready for collection at …" names the workshop, never "the branch".
+  assert.equal(EDITION.multiBranch, false);
+  assert.equal(templateFor('ready_for_collection')!.params.find((p) => p.key === 'branch')!.example, 'Rock Foundation Automobile');
+  assert.match(read('lib/whatsapp/send.ts'), /\.\.\.\(EDITION\.multiBranch \? \{\} : \{ branch: c\.organisation\.name \}\)/);
 });
 
 // ── 4. The wiring ────────────────────────────────────────────────────
