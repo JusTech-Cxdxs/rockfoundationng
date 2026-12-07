@@ -288,10 +288,9 @@ function displayName(companyName: string): string {
   return n || PLATFORM.name;
 }
 
+/** The logo beside the organisation's whole name, in one colour over a short accent rule: a long name wraps only between words, never its first word on a line of its own. */
 function wordmark(name: string, logoUrl: string): SafeHtml {
-  const words = name.split(/\s+/);
-  const top = words[0] ?? name;
-  const bottom = words.slice(1).join(' ');
+  const top = name.trim();
   const logo = logoUrl
     ? html`<img src="${logoUrl}" alt="${name} logo" width="46" height="46" style="display: block; width: 46px; height: 46px; border: 0; outline: none; text-decoration: none; font-family: ${raw(EMAIL_FONT)}; font-size: 10px; color: ${raw(C.muted)};" />`
     : html`<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="46" height="46" align="center" valign="middle" style="width: 46px; height: 46px; background-color: ${raw(C.brand)}; border-radius: 8px; font-family: ${raw(EMAIL_FONT)}; font-size: 20px; font-weight: 800; color: #ffffff;">${top.charAt(0).toUpperCase()}</td></tr></table>`;
@@ -302,12 +301,11 @@ function wordmark(name: string, logoUrl: string): SafeHtml {
                   <td valign="middle">
                     <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                       <tr>
-                        <td colspan="2" class="ejo-strong" style="font-family: ${raw(EMAIL_FONT)}; font-size: 25px; line-height: 25px; font-weight: 800; letter-spacing: 0.01em; color: ${raw(C.text)}; white-space: nowrap; mso-line-height-rule: exactly;">${top}</td>
-                      </tr>${bottom ? html`
+                        <td class="ejo-strong" style="font-family: ${raw(EMAIL_FONT)}; font-size: 19px; line-height: 23px; font-weight: 800; letter-spacing: 0.01em; color: ${raw(C.text)}; mso-line-height-rule: exactly;">${top}</td>
+                      </tr>
                       <tr>
-                        <td valign="middle" style="padding: 6px 6px 0 0;"><div class="ejo-rule" style="min-width: 12px; height: 0; border-top: 1.5px solid ${raw(C.brand)}; font-size: 0; line-height: 0; mso-line-height-rule: exactly;">&nbsp;</div></td>
-                        <td valign="middle" width="1" class="ejo-muted" style="padding: 6px 0 0 0; font-family: ${raw(EMAIL_FONT)}; font-size: 11.5px; line-height: 12px; font-weight: 600; color: ${raw(C.muted)}; white-space: nowrap; mso-line-height-rule: exactly;">${bottom}</td>
-                      </tr>` : ''}
+                        <td style="padding: 5px 0 0 0;"><div class="ejo-rule" style="width: 40px; height: 0; border-top: 1.5px solid ${raw(C.brand)}; font-size: 0; line-height: 0; mso-line-height-rule: exactly;">&nbsp;</div></td>
+                      </tr>
                     </table>
                   </td>
                 </tr>
@@ -464,7 +462,6 @@ export function renderEmailLayout(opts: EmailLayoutOptions): string {
 <meta name="color-scheme" content="light dark" />
 <meta name="supported-color-schemes" content="light dark" />
 <title>${opts.heading}</title>
-${raw('<!--[if mso]><noscript><xml><o:OfficeDocumentSettings><o:PixelsPerInch>96</o:PixelsPerInch></o:OfficeDocumentSettings></xml></noscript><![endif]-->')}
 <style>${raw(STYLE_BASE)}
 </style>
 <style>${raw(STYLE_DARK)}
