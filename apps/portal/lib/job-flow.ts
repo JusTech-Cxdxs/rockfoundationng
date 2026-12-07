@@ -178,6 +178,8 @@ export function flowBadgeLabel(j: FlowJob): string {
   if (j.status === 'CHECKED_OUT') return 'Collected and closed';
   if (j.status === 'CLOSED') return 'Closed: waiting to be collected';
   if (j.status === 'READY_FOR_COLLECTION') return 'Ready for collection';
+  // Work finished, not yet ready: still the work step, but it says the work is done (it is on Accounts' list already).
+  if (j.status === 'COMPLETED') return 'Work in progress: finished';
   const now = currentStep(j);
   return FLOW_STEPS.find((s) => s.key === now)?.label ?? 'Check in';
 }

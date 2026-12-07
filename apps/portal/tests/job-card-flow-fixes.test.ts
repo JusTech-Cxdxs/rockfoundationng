@@ -108,7 +108,7 @@ test('the badge names the flow’s step (operations-only edition)', () => {
   assert.equal(flowBadgeLabel({ status: 'CHECKED_IN', inspection: null }), 'Inspection');
   assert.equal(flowBadgeLabel({ status: 'CHECKED_IN', inspection: { status: 'SKIPPED' } }), 'Parts needed');
   assert.equal(flowBadgeLabel({ status: 'AWAITING_PARTS' }), 'Parts needed');
-  assert.equal(flowBadgeLabel({ status: 'COMPLETED' }), 'Work in progress');
+  assert.equal(flowBadgeLabel({ status: 'COMPLETED' }), 'Work in progress: finished');
   assert.equal(flowBadgeLabel({ status: 'READY_FOR_COLLECTION' }), 'Ready for collection');
   assert.equal(flowBadgeLabel({ status: 'CLOSED' }), 'Closed: waiting to be collected');
   assert.equal(flowBadgeLabel({ status: 'CHECKED_OUT' }), 'Collected and closed');
