@@ -39,6 +39,7 @@ import { DEMO_DEPOSIT_FRACTION, DEMO_DISCOUNT_APPROVAL_PERCENT, DEMO_SERVICE_INT
 import { planWorkshopExtras } from './extras';
 import { planStaffMeetings } from './meetings';
 import { WASH_PRICES } from './catalogue';
+import { financeOn } from '../../modules';
 
 export type WorkshopDemoLoadResult = { branchName: string; removed: number; made: Record<string, number>; figures: Record<string, number> };
 
@@ -259,7 +260,7 @@ export async function loadWorkshopDemo(organisationId: string, anchor: Date = ne
       }
     }
     if (jc.payments.length) await prisma.payment.createMany({ data: jc.payments.map((p) => ({ id: reg('Payment', id()), jobCardId: jid, amount: money(p.amount), method: p.method, notes: p.note, recordedById: by(p.byKey), recordedAt: p.at, createdAt: p.at, idempotencyKey: `demo:${organisationId}:${p.key}`, receiptNumber: receiptNumbers.get(p.key)!, posReference: p.posReference ?? null })) });
-    if (jc.cancellation) await prisma.cancellationRequest.create({ data: { id: reg('CancellationRequest', id()), jobCardId: jid, reason: jc.cancellation.reason, requestedById: frontdesk, requestedAt: jc.cancellation.requestedAt, status: jc.cancellation.status, decidedById: jc.cancellation.decidedAt ? owner : null, decidedAt: jc.cancellation.decidedAt, decisionNotes: jc.cancellation.decidedAt ? 'Approved; the deposit is refunded where one was paid.' : null, createdAt: jc.cancellation.requestedAt } });
+    if (jc.cancellation) await prisma.cancellationRequest.create({ data: { id: reg('CancellationRequest', id()), jobCardId: jid, reason: jc.cancellation.reason, requestedById: frontdesk, requestedAt: jc.cancellation.requestedAt, status: jc.cancellation.status, decidedById: jc.cancellation.decidedAt ? owner : null, decidedAt: jc.cancellation.decidedAt, decisionNotes: jc.cancellation.decidedAt ? (financeOn() ? 'Approved; the deposit is refunded where one was paid.' : 'Approved: the vehicle is handed back to the customer.') : null, createdAt: jc.cancellation.requestedAt } });
     if (jc.refund) await prisma.refund.create({ data: { id: reg('Refund', id()), referenceNumber: await numbers.take('RF', jc.refund.at), jobCardId: jid, amount: money(jc.refund.amount), method: jc.refund.method, paidToName: jc.refund.paidToName, reason: jc.refund.reason, recordedById: accounts, recordedAt: jc.refund.at, createdAt: jc.refund.at, idempotencyKey: `demo:${organisationId}:${jc.key}:refund` } });
     if (jc.close) await prisma.closeRequest.create({ data: { id: reg('CloseRequest', id()), jobCardId: jid, requestedById: frontdesk, requestedAt: jc.close.requestedAt, status: jc.close.status, decidedById: jc.close.decidedAt ? owner : null, decidedAt: jc.close.decidedAt, createdAt: jc.close.requestedAt } });
     if (jc.gateExit) gateExits.push({ at: jc.gateExit.at, vehicleKey: jc.vehicleKey, driverName: jc.gateExit.driverName, jobCardId: jid });

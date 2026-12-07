@@ -20,6 +20,10 @@ import { EmptyState, PageHeader } from '@/components/ui';
 import { CustomerLink } from '@/components/CustomerLink';
 import { RefineTextButton } from '@/components/enyo/RefineTextButton';
 import { JobTypeBadge } from '@/components/JobTypeBadge';
+import { financeOn } from '@/lib/modules';
+
+/** The estimate reminder and the estimate on WhatsApp carry amounts: Money only (lib/modules.ts). */
+const MONEY_ON = financeOn();
 
 const STATUS_LABEL: Record<string, string> = {
   CHECKED_IN: 'Checked In',
@@ -311,10 +315,21 @@ export default async function WorkshopCustodyPage({
 
       <div className="mb-8 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-4 text-xs text-[var(--ejo-text-muted)]">
         <span className="font-medium text-[var(--ejo-text)]">Reminders:</span> a Send button appears when a reminder is due.
-        Approval reminders start 3 working days after the estimate is sent, collection reminders 2 working days after the
-        vehicle is ready, and cancelled-vehicle notices after the 7-working-day grace period; after that, every 2 working days.
-        Reminders are never sent automatically, and each email is numbered and signed with the sender&apos;s name. Overdue
-        approvals are not cancelled automatically; use a cancellation request.
+        {MONEY_ON ? (
+          <>
+            Approval reminders start 3 working days after the estimate is sent, collection reminders 2 working days after the
+            vehicle is ready, and cancelled-vehicle notices after the 7-working-day grace period; after that, every 2 working days.
+            Reminders are never sent automatically, and each email is numbered and signed with the sender&apos;s name. Overdue
+            approvals are not cancelled automatically; use a cancellation request.
+          </>
+        ) : (
+          <>
+            Collection reminders start 2 working days after the vehicle is ready, and cancelled-vehicle notices after the
+            7-working-day grace period; after that, every 2 working days. Reminders are never sent automatically, and each email
+            is numbered and signed with the sender&apos;s name. A vehicle waiting on the customer is never cancelled automatically;
+            use a cancellation request.
+          </>
+        )}
       </div>
 
       {showAwaiting ? (
@@ -366,12 +381,12 @@ export default async function WorkshopCustodyPage({
                   <PendingCancellationBlock entry={entry} isEligibleManager={isEligibleManager} />
                 ) : (
                   <>
-                  <ReminderStatus entry={entry} noun="approval reminder" />
+                  {MONEY_ON ? <ReminderStatus entry={entry} noun="approval reminder" /> : null}
                   <div className="mt-3 flex flex-wrap gap-2">
-                    {canNotify && entry.whatsApp && customerCanWhatsApp(entry.whatsApp) ? (
+                    {MONEY_ON && canNotify && entry.whatsApp && customerCanWhatsApp(entry.whatsApp) ? (
                       <WhatsAppSendButton prepare={{ document: { kind: 'ESTIMATE', id: entry.id } }} label="Estimate on WhatsApp" testId="custody-estimate-whatsapp" sendNow={whatsAppConfigured()} />
                     ) : null}
-                    {canNotify && entry.reminder?.dueNow ? (
+                    {MONEY_ON && canNotify && entry.reminder?.dueNow ? (
                       <form action={sendApprovalReminderFormAction}>
                         <FormPendingOverlay />
                         <input type="hidden" name="jobCardId" value={entry.id} />

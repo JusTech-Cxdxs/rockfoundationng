@@ -123,9 +123,16 @@ export function statusPanel(page: Page): Locator {
   return FINANCE_ON ? page.locator('#status-panel') : page.locator('#job-flow, #status-panel').first();
 }
 
+/** The Job Card's status, by the label the status panel shows (the money edition). */
+const STATUS_CODE: Record<string, string> = {
+  'Checked In': 'CHECKED_IN', 'Awaiting Customer Approval': 'AWAITING_CUSTOMER_APPROVAL', 'In Progress': 'IN_PROGRESS', 'Awaiting Parts': 'AWAITING_PARTS',
+  'Quality Check': 'QUALITY_CHECK', Completed: 'COMPLETED', 'Ready for Collection': 'READY_FOR_COLLECTION', Closed: 'CLOSED', 'Checked Out': 'CHECKED_OUT', Cancelled: 'CANCELLED',
+};
+
 export async function expectStatus(page: Page, label: string) {
   if (FINANCE_ON) await expect(statusPanel(page).locator('span').first()).toHaveText(label);
-  else await expect(page.locator('.ejo-hero').getByText(label, { exact: true })).toBeVisible();
+  // Operations only: the badge names the flow's step; the status itself is on the badge as data-status.
+  else await expect(page.locator('.ejo-hero').getByTestId('job-status')).toHaveAttribute('data-status', STATUS_CODE[label] ?? label);
 }
 
 /** Operations only: Front Desk writes the job's supervisor and/or technician on the Job Card (the page is open). */
@@ -160,12 +167,15 @@ export async function skipInspection(page: Page, reason = 'Not needed for this v
 }
 
 /** Operations only: one step of the job flow, as whoever is signed in (a reason is filled where the form asks for one). */
-export async function flowStep(page: Page, button: string | RegExp, opts: { reason?: string; collectedBy?: string; status?: string } = {}) {
+export async function flowStep(page: Page, button: string | RegExp, opts: { reason?: string; technicianReason?: string; collectedBy?: string; status?: string } = {}) {
   await test.step(`job flow: ${button}`, async () => {
     const flow = page.getByTestId('job-flow');
     const form = flow.locator('form').filter({ has: page.getByRole('button', { name: button }) });
     const reason = form.locator('input[name="reason"]');
     if (await reason.count()) await reason.fill(opts.reason ?? 'They are on another job');
+    // Ready for collection from work in progress also records the technician's "work done": their own reason.
+    const techReason = form.locator('input[name="technicianReason"]');
+    if (await techReason.count()) await techReason.fill(opts.technicianReason ?? 'Technician on another job');
     if (opts.collectedBy) await form.locator('input[name="collectedBy"]').fill(opts.collectedBy);
     await form.getByRole('button', { name: button }).click();
     await waitOutcome(page, /status=flow_|error=/);
