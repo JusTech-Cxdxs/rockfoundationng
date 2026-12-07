@@ -98,7 +98,8 @@ test('the technician finds their own job and its vehicle; Accounts finds Job Car
   await page.waitForURL(new RegExp(otherUrl));
   await expectHealthy(page);
   panel = await search(page, CUSTOMER.name);
-  const customer = panel.getByRole('option', { name: new RegExp(CUSTOMER.name) }).first();
+  // The customer's own entry (its label is the name), not a Job Card that mentions them.
+  const customer = panel.getByRole('option', { name: new RegExp(`^${CUSTOMER.name}`) }).first();
   await expect(customer).toContainText(/On JC-/);
   await customer.click();
   await page.waitForURL(/\/workshop\/job-cards\/[^/?#]+/);

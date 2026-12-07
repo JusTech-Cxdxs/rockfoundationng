@@ -1879,14 +1879,14 @@ export async function setJobPeople(jobCardId: string, input: { supervisorId?: st
   if (['CLOSED', 'CHECKED_OUT', 'CANCELLED'].includes(job.status)) throw new WorkshopActionError('This Job Card is finished — the people on it can no longer change.');
   const org = await myOrganisationId();
   // Workshop staff only (lib/workshop/job-people.ts); whoever is already on the job may stay.
-  const pick = async (raw: string | null | undefined, as: 'technician' | 'supervisor', current: string | null): Promise<{ id: string; fullName: string } | null> => {
+  const pick = async (raw: string | null | undefined, as: 'technician' | 'supervisor', current: string | null): Promise<{ id: string; fullName: string; email: string | null } | null> => {
     const id = (raw ?? '').trim();
     if (!id) return null;
-    const u = await prisma.user.findFirst({ where: { id, isActive: true, deletedAt: null, ...(org ? { organisationId: org } : {}), NOT: { roles: { some: { role: { isSuperAdmin: true } } } } }, select: { id: true, fullName: true, department: { select: { name: true, slug: true } }, roles: { select: { role: { select: { slug: true } } } } } });
+    const u = await prisma.user.findFirst({ where: { id, isActive: true, deletedAt: null, ...(org ? { organisationId: org } : {}), NOT: { roles: { some: { role: { isSuperAdmin: true } } } } }, select: { id: true, fullName: true, email: true, department: { select: { name: true, slug: true } }, roles: { select: { role: { select: { slug: true } } } } } });
     if (!u) throw new WorkshopActionError('Choose someone from the staff list.');
     const kinds = jobPersonKinds({ departmentSlug: u.department?.slug ?? null, departmentName: u.department?.name ?? null, roleSlugs: u.roles.map((r) => r.role.slug) });
     if (id !== current && !kinds[as]) throw new WorkshopActionError(`${u.fullName} is not on the workshop staff: choose the ${as} from the list.`);
-    return { id: u.id, fullName: u.fullName };
+    return { id: u.id, fullName: u.fullName, email: u.email };
   };
   const supervisor = await pick(input.supervisorId, 'supervisor', job.supervisorId);
   const technician = await pick(input.technicianId, 'technician', job.assignedTechnicianId);
@@ -1905,7 +1905,8 @@ export async function setJobPeople(jobCardId: string, input: { supervisorId?: st
     metadata: { jobNumber: job.jobNumber, supervisor: supervisor?.fullName ?? null, technician: technician?.fullName ?? null, previousSupervisorId: job.supervisorId, previousTechnicianId: job.assignedTechnicianId },
   });
   // Each person newly put on the job hears it, for the role(s) they now hold on it.
-  const told = [supervisor, technician].filter((x): x is { id: string; fullName: string } => Boolean(x) && x!.id !== user.id && x!.id !== job.supervisorId && x!.id !== job.assignedTechnicianId);
+  // Only those with a login have an address to email; a no-login record is told at the desk.
+  const told = [supervisor, technician].filter((x): x is NonNullable<typeof x> => Boolean(x) && hasLogin(x!.email) && x!.id !== user.id && x!.id !== job.supervisorId && x!.id !== job.assignedTechnicianId);
   const by = (await coverLabelFor(job.branchId)) ?? 'Front Desk';
   const byText = by.charAt(0).toUpperCase() + by.slice(1);
   for (const person of told.filter((t, i) => told.findIndex((x) => x.id === t.id) === i)) {

@@ -121,14 +121,13 @@ test('the blank "Application error" screen never shows: "Page not found" with "G
   await as(page, 'front-desk');
   await gotoSettled(page, '/dashboard');
   await gotoSettled(page, '/workshop/job-cards');
-  const reports: string[] = [];
-  page.on('request', (r) => { if (r.url().includes('/api/error-report') && r.method() === 'POST') reports.push(r.postData() ?? ''); });
+  const since = new Date();
   await drawNextFallback(page);
   const screen = page.getByTestId('crash-guard');
   await expect(screen.getByRole('heading', { name: 'Page not found' })).toBeVisible();
   await expect(page.getByText('Application error')).toHaveCount(0);
-  await expect.poll(() => reports.length).toBeGreaterThan(0);
-  expect(reports[0]).toContain('RouterFallback');
+  // Reported like our own error screens: stored under a reference IT can look up.
+  await expect.poll(async () => db().errorEvent.count({ where: { name: 'RouterFallback', createdAt: { gte: since } } }), { timeout: 15_000 }).toBeGreaterThan(0);
   await screen.getByRole('button', { name: 'Go back' }).click();
   await page.waitForURL(/\/dashboard$/);
   await expect(page.getByTestId('crash-guard')).toHaveCount(0);
