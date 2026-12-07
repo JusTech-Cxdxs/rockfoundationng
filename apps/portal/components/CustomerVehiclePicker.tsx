@@ -173,7 +173,7 @@ export function CustomerVehiclePicker({
               until at least one exists.
             </p>
           ) : (
-            <select aria-label="Supervisor"
+            <select data-search="person" aria-label="Supervisor"
               name="supervisorId"
               required
               defaultValue=""

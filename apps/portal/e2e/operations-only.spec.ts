@@ -168,6 +168,12 @@ test.describe.serial('the Job Card and QuickBooks', () => {
     await qb.getByRole('button', { name: 'Save QuickBooks numbers' }).click();
     await page.waitForURL(/status=quickbooks_saved/);
     await expect(page.getByTestId('qb-invoice-no')).toHaveValue('INV-9001');
+    // "QuickBooks reference": both numbers optional, and who changed them last, with the date (DD/MM/YYYY).
+    await expect(qb.getByRole('heading', { name: 'QuickBooks reference' })).toBeVisible();
+    await expect(qb.getByLabel('Estimate number (optional)')).toBeVisible();
+    await expect(qb.getByLabel('Invoice number (optional)')).toBeVisible();
+    await expect(qb.getByTestId('qb-last-changed')).toHaveText(/^Last changed by .+ on \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+    await expect(qb).not.toContainText('₦');
     await page.goto('/workshop/ready-to-invoice');
     await expect(page.getByTestId('ready-to-invoice').getByText(S.number)).toHaveCount(0);
     // Stored on the Job Card, with who and when.

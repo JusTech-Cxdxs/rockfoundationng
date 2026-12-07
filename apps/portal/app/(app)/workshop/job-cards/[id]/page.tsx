@@ -562,7 +562,9 @@ export default async function JobCardDetailPage({
   const mayEditParts = partsEditDecision.allowed && !['CLOSED', 'CHECKED_OUT', 'CANCELLED'].includes(jobCard.status);
   const mayViewParts = partsEditDecision.allowed || partsViewDecision.allowed;
   const partsNeeded = mayViewParts ? await prisma.jobCardPartNeed.findMany({ where: { jobCardId: jobCard.id }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, quantity: true, note: true, createdAt: true } }) : [];
-  const quickbooks = mayQuickbooks ? await prisma.jobCard.findUnique({ where: { id: jobCard.id }, select: { quickbooksEstimateNo: true, quickbooksInvoiceNo: true, quickbooksUpdatedAt: true } }) : null;
+  const quickbooks = mayQuickbooks ? await prisma.jobCard.findUnique({ where: { id: jobCard.id }, select: { quickbooksEstimateNo: true, quickbooksInvoiceNo: true, quickbooksUpdatedAt: true, quickbooksUpdatedById: true } }) : null;
+  // Who last changed the QuickBooks reference (a plain id on the Job Card: no relation, nothing added to the schema).
+  const quickbooksBy = quickbooks?.quickbooksUpdatedById ? (await prisma.user.findUnique({ where: { id: quickbooks.quickbooksUpdatedById }, select: { fullName: true } }))?.fullName ?? null : null;
   const washSteps = quickWash && (canFrontDesk || isApprover || isAssignedTechnician || isEligibleManager) ? carWashNextStatuses(jobCard.status) : [];
   const withWash = (xs: string[]) => [...new Set([...washSteps, ...xs])];
   const nextSteps = isCancelled
@@ -751,8 +753,14 @@ export default async function JobCardDetailPage({
           job={{
             id: jobCard.id,
             status: jobCard.status,
-            inspection: inspection ? { status: inspection.status } : null,
+            inspection: inspection ? { status: inspection.status, completedAt: inspection.completedAt ?? null, skippedAt: inspection.skippedAt ?? null, skipReason: inspection.skipReason ?? null, inspectedByName: inspection.inspectedBy?.fullName ?? null } : null,
             inspectionStartedOrDone: Boolean(inspection),
+            createdAt: jobCard.createdAt,
+            createdByName: jobCard.createdBy.fullName,
+            workStartedAt: jobCard.workStartedAt ?? null,
+            readyForCollectionAt: jobCard.readyForCollectionAt ?? null,
+            quickbooksUpdatedAt: jobCard.quickbooksUpdatedAt ?? null,
+            closedAt: jobCard.closedAt ?? null,
             partsCount: partsNeeded.length,
             collectedByName: jobCard.collectedByName ?? null,
             checkedOutAt: jobCard.checkedOutAt ?? null,
@@ -1070,23 +1078,23 @@ export default async function JobCardDetailPage({
 
           {mayQuickbooks && quickbooks ? (
             <div id="operations-links" className="scroll-mt-20 rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-6" data-testid="quickbooks-panel">
-              <h2 className="text-sm font-semibold text-[var(--ejo-text)]">QuickBooks</h2>
+              <h2 className="text-sm font-semibold text-[var(--ejo-text)]">QuickBooks reference</h2>
               <p className="mt-1 text-xs text-[var(--ejo-text-muted)]">
-                The estimate and the invoice for this job are written in QuickBooks. Type <span className="font-mono font-semibold text-[var(--ejo-text)]">{jobCard.jobNumber}</span> in their Memo field, then put their QuickBooks numbers here.
+                The estimate and the invoice for this job are written in QuickBooks. Type <span className="font-mono font-semibold text-[var(--ejo-text)]">{jobCard.jobNumber}</span> in their Memo field, then put their numbers here so each can be found from the other. Numbers only: no amounts are kept here. Only Accounts and the GMD see this.
               </p>
               <form action={setQuickbooksNumbersFormAction} className="mt-4 grid gap-3 sm:grid-cols-2">
                 <input type="hidden" name="jobCardId" value={jobCard.id} />
                 <div>
-                  <label htmlFor="qb-estimate-no" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">QuickBooks estimate no.</label>
+                  <label htmlFor="qb-estimate-no" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Estimate number (optional)</label>
                   <input id="qb-estimate-no" data-testid="qb-estimate-no" name="quickbooksEstimateNo" maxLength={40} defaultValue={quickbooks.quickbooksEstimateNo ?? ''} placeholder="e.g. 1042" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
                 </div>
                 <div>
-                  <label htmlFor="qb-invoice-no" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">QuickBooks invoice no.</label>
+                  <label htmlFor="qb-invoice-no" className="mb-1 block text-xs font-medium text-[var(--ejo-text-muted)]">Invoice number (optional)</label>
                   <input id="qb-invoice-no" data-testid="qb-invoice-no" name="quickbooksInvoiceNo" maxLength={40} defaultValue={quickbooks.quickbooksInvoiceNo ?? ''} placeholder="e.g. 2057" className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]" />
                 </div>
                 <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
                   <SubmitButton label="Save QuickBooks numbers" pendingLabel="Saving…" className="rounded-[var(--ejo-radius-md)] bg-[var(--ejo-primary)] px-4 py-2 text-sm font-medium text-white" />
-                  {quickbooks.quickbooksUpdatedAt ? <span className="text-xs text-[var(--ejo-text-muted)]">Last changed {formatDateTime(quickbooks.quickbooksUpdatedAt)}</span> : null}
+                  {quickbooks.quickbooksUpdatedAt ? <span className="text-xs text-[var(--ejo-text-muted)]" data-testid="qb-last-changed">Last changed{quickbooksBy ? ` by ${quickbooksBy}` : ''} on {formatDateTime(quickbooks.quickbooksUpdatedAt)}</span> : <span className="text-xs text-[var(--ejo-text-muted)]">Not filled in yet.</span>}
                 </div>
               </form>
             </div>
@@ -1838,7 +1846,7 @@ export default async function JobCardDetailPage({
                 <form action={reassignSupervisorFormAction} className="mt-3 space-y-2">
                   <FormPendingOverlay />
                   <input type="hidden" name="jobCardId" value={jobCard.id} />
-                  <select aria-label="Supervisor"
+                  <select data-search="person" aria-label="Supervisor"
                     name="supervisorId"
                     required
                     defaultValue=""
@@ -1874,7 +1882,7 @@ export default async function JobCardDetailPage({
               <form action={reassignSupervisorFormAction} className="mt-3 space-y-2">
                 <FormPendingOverlay />
                 <input type="hidden" name="jobCardId" value={jobCard.id} />
-                <select aria-label="New supervisor"
+                <select data-search="person" aria-label="New supervisor"
                   name="supervisorId"
                   required
                   defaultValue=""
@@ -2124,7 +2132,7 @@ export default async function JobCardDetailPage({
               <form action={assignTechnicianFormAction} className="mt-4 space-y-3">
                 <FormPendingOverlay />
               <input type="hidden" name="jobCardId" value={jobCard.id} />
-              <select aria-label="Technician"
+              <select data-search="person" aria-label="Technician"
                 name="technicianId"
                 defaultValue={jobCard.assignedTechnician?.id ?? ''}
                 className="w-full rounded-[var(--ejo-radius-md)] border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3 py-2 text-sm text-[var(--ejo-text)]"

@@ -1,9 +1,9 @@
 import { test, expect, type Page } from '@playwright/test';
-import { CUSTOMER, E2E_PASSWORD, OTHER_ORG_ADMIN, SEED_PARTS } from './people';
+import { CUSTOMER, E2E_PASSWORD, OTHER_ORG_ADMIN, SEED_PARTS, who } from './people';
 import { as, expectHealthy, signIn } from './helpers';
 import { freshVehicle } from './db';
-import { jobNumber, openJobCard } from './workflows';
-import { STORE_ON } from './edition';
+import { jobNumber, openJobCard, setJobPeople } from './workflows';
+import { FINANCE_ON, STORE_ON } from './edition';
 
 /**
  * The header search finds a Job Card by number, a customer by name, a
@@ -57,6 +57,52 @@ test('front desk finds the Job Card, the customer, the vehicle; Store finds the 
     panel = await search(page, SEED_PARTS.brakePads.number);
     await expect(panel.getByRole('option', { name: new RegExp(SEED_PARTS.brakePads.number) })).toHaveCount(0);
   }
+});
+
+/**
+ * Search finds what each person may open, and opens it: the technician their own
+ * jobs and those jobs' vehicles (each opens on the job); Accounts the Job Cards and
+ * their customers (each opens on the customer's job). Nobody is offered a record
+ * whose page would refuse them.
+ */
+test('the technician finds their own job and its vehicle; Accounts finds Job Cards and customers', async ({ page }) => {
+  test.skip(FINANCE_ON, 'the desk puts the technician on the job in the short flow (operations-only edition)');
+  test.setTimeout(180_000);
+  const tech = who('technician');
+  // The desk puts the technician on S's job; a second job stays with nobody.
+  await as(page, 'front-desk');
+  await page.goto(S.url);
+  await setJobPeople(page, { technician: tech });
+  const other = (await freshVehicle('SRO', { make: 'Kia', model: 'Rio' })).plate;
+  const otherUrl = await openJobCard(page, { plate: other, complaint: 'Not the technician’s job' });
+  const otherNumber = await jobNumber(page);
+
+  await as(page, 'technician');
+  let panel = await search(page, S.number);
+  await expect(panel.getByRole('option', { name: new RegExp(S.number) }).first()).toBeVisible();
+  panel = await search(page, S.plate);
+  const vehicle = panel.getByRole('option', { name: /Mazda CX-5/ }).first();
+  await expect(vehicle).toContainText(`On ${S.number}`);
+  await vehicle.click();
+  await page.waitForURL(new RegExp(S.url));
+  await expectHealthy(page);
+  // Not theirs: neither the job nor its vehicle.
+  panel = await search(page, otherNumber);
+  await expect(panel.getByRole('option', { name: new RegExp(otherNumber) })).toHaveCount(0);
+  panel = await search(page, other);
+  await expect(panel.getByRole('option', { name: /Kia Rio/ })).toHaveCount(0);
+
+  await as(page, 'accounts');
+  panel = await search(page, otherNumber);
+  await panel.getByRole('option', { name: new RegExp(otherNumber) }).first().click();
+  await page.waitForURL(new RegExp(otherUrl));
+  await expectHealthy(page);
+  panel = await search(page, CUSTOMER.name);
+  const customer = panel.getByRole('option', { name: new RegExp(CUSTOMER.name) }).first();
+  await expect(customer).toContainText(/On JC-/);
+  await customer.click();
+  await page.waitForURL(/\/workshop\/job-cards\/[^/?#]+/);
+  await expectHealthy(page);
 });
 
 test('special characters and emoji in the search never break it', async ({ page }) => {
