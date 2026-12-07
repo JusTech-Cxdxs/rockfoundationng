@@ -1,5 +1,7 @@
 import { renderEmailLayout, html, greeting, para, details, moneyTable, highlight, primaryButton, sectionTitle, strong, vehicleLabel, type MoneyTotal } from './layout';
 import { pluralizeWord } from '../utils/pluralize';
+import { branchLabel, theBranch } from '../customer-words';
+import { EDITION } from '@ejo/utils/edition';
 
 export type CustomerEstimateApprovedEmailOptions = {
   customerName: string;
@@ -66,7 +68,7 @@ export function renderCustomerEstimate(o: Omit<CustomerEstimateApprovedEmailOpti
     ${details([
       [o.recordLabel, o.recordNumber],
       ['Vehicle', vehicle],
-      ['Branch', o.branchName],
+      [branchLabel(), o.branchName],
     ])}
     ${sectionTitle('Estimate')}
     ${o.lineItems.length
@@ -78,7 +80,7 @@ export function renderCustomerEstimate(o: Omit<CustomerEstimateApprovedEmailOpti
       : moneyTable([], totals)}
     ${deposit ? highlight(depositCaption, deposit, 'Pay this amount or more to start the work. The balance is due before collection.', 'warning') : ''}
     ${o.approvalUrl ? sectionTitle('Approve or decline online') : ''}
-    ${o.approvalUrl ? para('Use the secure link below to approve the estimate or tell us you do not want the work. It works once, for 7 days. You can also reply in your customer portal or call the branch.') : ''}
+    ${o.approvalUrl ? para('Use the secure link below to approve the estimate or tell us you do not want the work. It works once, for 7 days. You can also reply in your customer portal or call ' + theBranch() + '.') : ''}
     ${o.approvalUrl ? primaryButton('Approve or decline online', o.approvalUrl) : ''}
     ${sectionTitle('How to pay')}
     ${para(html`${strong('Bank transfer.')} Use the payment reference below so we can match your payment to this ${o.recordLabel}.`)}
@@ -88,8 +90,8 @@ export function renderCustomerEstimate(o: Omit<CustomerEstimateApprovedEmailOpti
       ['Account number', o.accountNumber],
       ['Payment reference', o.paymentRemarkSuggestion],
     ])}
-    ${para(html`${strong('At the branch.')} Pay the cashier at ${o.branchName || 'the branch'}; they will record the payment while you wait.`)}
-    ${para('Once a transfer is made, it can take a short while for the branch to confirm it. You will receive an email as soon as your payment is recorded.', 'small')}`;
+    ${para(html`${strong(EDITION.multiBranch ? 'At the branch.' : 'At the workshop.')} Pay the cashier at ${o.branchName || theBranch()}; they will record the payment while you wait.`)}
+    ${para('Once a transfer is made, it can take a short while for ' + theBranch() + ' to confirm it. You will receive an email as soon as your payment is recorded.', 'small')}`;
 
   return renderEmailLayout({
     previewText: deposit ? `Estimate total ${o.totalAmount}. Deposit of ${deposit} to start work on your ${vehicle}.` : `Estimate total ${o.totalAmount} for your ${vehicle}. Approve it and we start the work.`,

@@ -1,6 +1,7 @@
 import { prisma } from '@ejo/database';
 import { whatsAppCloudConfig, sendWhatsAppTemplate, lastFour, cleanParameter, type WhatsAppCloudConfig } from '@ejo/utils/whatsapp-cloud';
 import { whatsAppRecipient, greetingName } from '@ejo/utils/whatsapp';
+import { EDITION } from '@ejo/utils/edition';
 import { templateFor, bodyParameters, type CustomerTemplateKey, type DocumentTemplateKey, type ParamValues, type StaffTemplateKey, type WhatsAppTemplateKey } from '@ejo/utils/whatsapp-templates';
 import { issueDocumentLink } from '@/lib/document-links';
 import { documentPdfFileName, type DocumentKind } from '@/lib/document-links-core';
@@ -122,7 +123,11 @@ export async function whatsAppToCustomer<K extends CustomerTemplateKey>(m: Custo
       await record({ organisationId: c.organisationId, key: m.key, number: c.whatsappPhone ?? c.phone ?? c.altPhone, status: 'SKIPPED', error: SKIP_WORDS[to.reason], related: m.related });
       return { status: 'SKIPPED', message: SKIP_WORDS[to.reason] };
     }
-    const values: Record<string, string | undefined> = { name: greetingName(c.fullName, String(c.customerType) === 'ORGANIZATION'), workshop: c.organisation.name, ...(m.values as Record<string, string>) };
+    const values: Record<string, string | undefined> = {
+      name: greetingName(c.fullName, String(c.customerType) === 'ORGANIZATION'), workshop: c.organisation.name, ...(m.values as Record<string, string>),
+      // One workshop: the vehicle waits at the workshop, never at "the branch".
+      ...(EDITION.multiBranch ? {} : { branch: c.organisation.name }),
+    };
     return await deliver(cfg, { organisationId: c.organisationId, key: m.key, number: to.number, values, document: m.document, related: m.related });
   } catch (err) {
     logFailure('WhatsApp message to a customer failed', m.key, m.related.type, m.related.id, err);

@@ -10,7 +10,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { EDITION, financeInEdition } from '@ejo/utils/edition';
-import { JOB_CARD_STATUS, JOB_CARD_STEPS, jobCardStatus, jobCardStepFor, jobCardSteps } from '../lib/customer-portal/status';
+import { JOB_CARD_STATUS, JOB_CARD_STEPS, jobCardProgress, jobCardStatus, jobCardStepFor, jobCardSteps } from '../lib/customer-portal/status';
+import { yourBranch, YourBranch, branchLabel } from '../lib/customer-portal/words';
 import { mentionsAmount } from '../lib/customer-portal/format';
 import { nextStepFor } from '../lib/enyo/rules';
 import { financeOffAnswer, type QuickInfo } from '../lib/enyo/quick-core';
@@ -42,6 +43,86 @@ test('statuses and the progress steps say nothing about estimates, approval, bal
   // Finance on: the words and steps as before.
   assert.match(jobCardStatus('AWAITING_CUSTOMER_APPROVAL', true).explain, /Approve it/);
   assert.deepEqual([...jobCardSteps(true)], [...JOB_CARD_STEPS]);
+});
+
+test('one list of step names: the status badge is always the step the stepper shows as current', () => {
+  const steps = jobCardSteps(false);
+  for (const s of Object.keys(JOB_CARD_STATUS)) {
+    const p = jobCardProgress(s, false, false);
+    if (s === 'CANCELLED') { assert.equal(p.info.label, 'Cancelled'); assert.equal(p.step, -1); continue; }
+    assert.equal(p.info.label, steps[Math.min(p.step, steps.length - 1)], s);
+    assert.ok(steps.includes(p.info.label), `${s}: "${p.info.label}" is one of the steps`);
+  }
+  // The reported mismatches: checked in shows Inspection (the current step); a closed job is ready for collection, not "Signed off".
+  assert.equal(jobCardProgress('CHECKED_IN', false, false).info.label, 'Inspection');
+  assert.equal(jobCardProgress('CLOSED', false, false).info.label, 'Ready for collection');
+  // Collected, then closed (Accounts invoiced later): collected everywhere, nothing still to come.
+  const after = jobCardProgress('CLOSED', true, false);
+  assert.equal(after.info.label, 'Collected');
+  assert.equal(after.phase, 'completed');
+  assert.equal(after.step, steps.length);
+  // Finance on: unchanged.
+  assert.equal(jobCardProgress('CLOSED', false, true).info.label, 'Signed off');
+  assert.deepEqual([...jobCardProgress('IN_PROGRESS', false, true).steps], [...JOB_CARD_STEPS]);
+  // Every page reads the one function, and the sign-in page shows the same list.
+  assert.match(read('lib/customer-portal/data.ts'), /const progress = jobCardProgress\(status, Boolean\(jc\.checkedOutAt\), finance\);/);
+  assert.match(read('components/customer/CustomerAuthShell.tsx'), /: jobCardSteps\(false\);/);
+  // The timeline is built from the same steps, and nothing passed shows as "coming up".
+  const detail = read('components/customer/ServiceDetail.tsx');
+  assert.match(detail, /if \(!finance\) return progressTimeline\(i\);/);
+  assert.doesNotMatch(detail.slice(detail.indexOf('function progressTimeline'), detail.indexOf('function timelineFor')), /Signed off|Work started|Work completed/);
+  // On a phone the steps keep their names (no "hidden sm:block" on the label).
+  const ui = read('components/customer/ui.tsx');
+  const stepper = ui.slice(ui.indexOf('export function Stepper'), ui.indexOf('export type TimelineEntry'));
+  assert.doesNotMatch(stepper, /hidden px-0\.5 text-\[11px\] leading-tight sm:block/);
+  assert.match(stepper, /flex-col gap-2 sm:flex-row/);
+});
+
+test('one workshop: the customer reads "the workshop", never "your branch"', () => {
+  assert.equal(EDITION.multiBranch, false);
+  assert.equal(yourBranch(), 'the workshop');
+  assert.equal(YourBranch(), 'The workshop');
+  assert.equal(branchLabel(), 'Workshop');
+  assert.equal(yourBranch(true), 'your branch', 'several branches: as before');
+  for (const s of Object.keys(JOB_CARD_STATUS)) assert.doesNotMatch(jobCardStatus(s, false).explain, /branch/i, s);
+  const files = [
+    'app/customer-portal/page.tsx', 'app/customer-portal/forgot-password/page.tsx', 'app/customer-portal/dashboard/page.tsx',
+    'app/customer-portal/dashboard/error.tsx', 'app/customer-portal/dashboard/profile/page.tsx', 'app/customer-portal/dashboard/support/page.tsx',
+    'components/customer/ServiceDetail.tsx', 'components/customer/NoticeList.tsx', 'components/customer/ProfileForms.tsx',
+    'lib/customer-portal/notifications.ts', 'lib/customer-portal/actions.ts', 'lib/customer-portal/support.ts', 'lib/enyo/rules.ts', 'lib/enyo/quick-core.ts',
+    'lib/email-templates/customer-password-reset.ts',
+  ];
+  for (const f of files) {
+    const visible = read(f).split('\n').filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join('\n');
+    assert.doesNotMatch(visible, /[Yy]our branch|the branch(?! that serviced)|title="Your branch"|label="Branch"/, f);
+  }
+});
+
+test('no money notes on the customer pages while finance is off', () => {
+  const detail = read('components/customer/ServiceDetail.tsx');
+  assert.doesNotMatch(detail, /estimate-sent-separately|Estimate and invoice/);
+  assert.match(detail, /finance && waiting >= COLLECTION_FRIENDLY_NOTICE_DAYS \? ' — after that, storage charges may apply\.'/);
+  const support = read('app/customer-portal/dashboard/support/page.tsx');
+  assert.doesNotMatch(support, /Where are my estimate and invoice/);
+  const ops = support.split('\n').filter((l) => /operations: true/.test(l)).join('\n');
+  assert.doesNotMatch(ops, MONEY_WORDS);
+  assert.doesNotMatch(ops, /storage charges/);
+  // The help answer names the setting as the profile shows it.
+  assert.match(support, /“Email me announcements too”/);
+  assert.match(read('components/customer/ProfileForms.tsx'), /label="Email me announcements too"/);
+  assert.doesNotMatch(read('app/customer-portal/dashboard/fleet-report/page.tsx'), /sends invoices and statements/);
+  assert.match(read('app/customer-portal/dashboard/page.tsx'), /\$\{finance \? ' — after that, storage charges may apply' : ''\}/);
+});
+
+test('profile: a new save hides the last message while it is on its way, and removing an address is confirmed', () => {
+  const forms = read('components/customer/ProfileForms.tsx');
+  assert.match(forms, /function Banner\(\{ state, pending = false \}/);
+  assert.match(forms, /if \(pending\) return null;/);
+  assert.match(forms, /<Banner key=\{state\.at \?\? state\.error\} state=\{state\} pending=\{pending\} \/>\n\s+<button type="submit" disabled=\{pending\} className=\{primaryBtn\}>\{pending \? <Spinner \/> : <Icon name="check"/);
+  // Removing lives in the list, so its "Address removed." (role="status") survives the row going away.
+  assert.match(forms, /useActionState\(removeAddress, initial\);/);
+  assert.match(forms, /\{last === 'remove' \? <Banner key=\{`rm-/);
+  assert.match(read('lib/customer-portal/actions.ts'), /return done\('Address removed\.'\);/);
 });
 
 test('the assistant’s next step never mentions an estimate, a balance or a refund while finance is off', () => {

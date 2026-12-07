@@ -142,7 +142,9 @@ export function welcomeMessage(o: {
   return [
     greeting(o.customerName, Boolean(o.organisation)),
     o.kind === 'welcome'
-      ? `Welcome to ${o.workshop.name}. Your customer portal account is ready: follow your vehicles, Job Cards, estimates and payments online.`
+      ? (financeInEdition()
+        ? `Welcome to ${o.workshop.name}. Your customer portal account is ready: follow your vehicles, Job Cards, estimates and payments online.`
+        : `Welcome to ${o.workshop.name}. Your customer portal account is ready: follow your vehicles and each visit online, step by step.`)
       : `Here is a new link to set your password for the ${o.workshop.name} customer portal.`,
     `Set your password here (the link works once, for ${o.hours} hours): ${o.setPasswordUrl}`,
     'This link replaces any earlier one we sent you, by email or WhatsApp; only the newest link works.',
@@ -173,14 +175,16 @@ export function jobCardNoticeMessage(o: {
   jobNumber: string; collectedByName?: string | null; portalUrl: string | null; workshop: WorkshopContact;
 }): string {
   const v = vehicleText(o.vehicle);
+  // Finance off (this edition): progress only, never an estimate, a payment or anything settled.
+  const finance = financeInEdition();
   const BODY: Record<JobCardNotice, string[]> = {
-    CHECKED_IN: [`Thank you for bringing your ${v} to ${o.workshop.name}. We have checked it in under Job Card ${o.jobNumber}, and the inspection will start shortly.`, 'We will let you know when the estimate is ready.'],
+    CHECKED_IN: [`Thank you for bringing your ${v} to ${o.workshop.name}. We have checked it in under Job Card ${o.jobNumber}, and the inspection will start shortly.`, finance ? 'We will let you know when the estimate is ready.' : 'We will keep you posted at each step.'],
     IN_PROGRESS: [`Our technicians have started work on your ${v} (Job Card ${o.jobNumber}).`, 'There is nothing you need to do for now.'],
     QUALITY_CHECK: [`The work on your ${v} is finished (Job Card ${o.jobNumber}). Our quality team is now carrying out final checks, including a road test.`],
     COMPLETED: [`Your ${v} has passed our final quality inspection (Job Card ${o.jobNumber}). We are preparing it for collection and will send you the collection details shortly.`],
     CHECKED_OUT: [`This confirms that your ${v} has been collected (Job Card ${o.jobNumber})${o.collectedByName ? `, by ${o.collectedByName}` : ''}.`, 'If you did not collect it yourself or authorise this person, contact us straight away.'],
-    CANCELLED: [`As requested, Job Card ${o.jobNumber} for your ${v} has been cancelled. No further work will be carried out under it.`, 'If your vehicle is still with us, please arrange to collect it. If you paid anything towards this job, we will contact you about it.'],
-    CLOSED: [`Job Card ${o.jobNumber} for your ${v} is now closed. The work and payment are settled.`],
+    CANCELLED: [`As requested, Job Card ${o.jobNumber} for your ${v} has been cancelled. No further work will be carried out under it.`, finance ? 'If your vehicle is still with us, please arrange to collect it. If you paid anything towards this job, we will contact you about it.' : 'If your vehicle is still with us, please arrange to collect it. If anything about this job is still open, we will contact you about it.'],
+    CLOSED: [finance ? `Job Card ${o.jobNumber} for your ${v} is now closed. The work and payment are settled.` : `Job Card ${o.jobNumber} for your ${v} is now closed. The full record stays in your customer portal.`],
   };
   const body = BODY[o.notice];
   return [
@@ -215,7 +219,7 @@ export function custodyReminderMessage(o: {
   return [
     greeting(o.customerName, Boolean(o.organisation)),
     o.kind === 'READY'
-      ? `A reminder that your ${v} is ready for collection (Job Card ${o.jobNumber}).${o.collectBy ? ` Please collect it by ${dayText(o.collectBy)}; storage charges may apply after that date.` : ''}`
+      ? `A reminder that your ${v} is ready for collection (Job Card ${o.jobNumber}).${o.collectBy ? ` Please collect it by ${dayText(o.collectBy)}${financeInEdition() ? '; storage charges may apply after that date' : ''}.` : ''}`
       : `Job Card ${o.jobNumber} for your ${v} was cancelled, and the vehicle is still with us. Please arrange to collect it as soon as you can.`,
     o.kind === 'READY' ? (financeInEdition() ? 'Please make sure any balance is paid before collection, and bring a form of identification.' : 'Please bring a form of identification when you come.') : 'If you need a different arrangement, reply to this message or call us.',
     signOff(o.workshop),

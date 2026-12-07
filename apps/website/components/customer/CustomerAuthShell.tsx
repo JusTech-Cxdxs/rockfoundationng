@@ -6,6 +6,7 @@ import { PoweredByEjo } from './PoweredByEjo';
 import { ThemeSwitch } from './ThemeSwitch';
 import { Icon, type IconName } from './Icon';
 import { WORKSHOP } from '@/lib/content/workshop';
+import { jobCardSteps } from '@/lib/customer-portal/status';
 
 const HIGHLIGHTS: { title: string; text: string; icon: IconName }[] = [
   { title: 'Follow every step', text: 'Every repair and service, from check-in to collection, as it happens.', icon: 'route' },
@@ -18,9 +19,10 @@ const HIGHLIGHTS: { title: string; text: string; icon: IconName }[] = [
   { title: 'Talk to a person', text: 'Open a request or complaint; our customer care replies by WhatsApp, email or phone.', icon: 'chat' },
 ];
 
-const STEPS = financeInEdition()
+// Finance off: the very steps every Job Card shows (the one list, jobCardSteps).
+const STEPS: readonly string[] = financeInEdition()
   ? ['Checked in', 'Estimate approved', 'Work in progress', 'Quality check', 'Ready to collect']
-  : ['Checked in', 'Work in progress', 'Quality check', 'Ready to collect', 'Collected'];
+  : jobCardSteps(false);
 
 /**
  * The frame of every customer sign-in page (sign in, forgot password, set a

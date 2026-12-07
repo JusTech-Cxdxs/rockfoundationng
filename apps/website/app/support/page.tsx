@@ -5,6 +5,7 @@ import { prisma } from '@ejo/database';
 import { siteOrganisation } from '@/lib/enyo/settings';
 import { siteConfig } from '@/lib/site-config';
 import { WORKSHOP } from '@/lib/content/workshop';
+import { multiBranchInEdition, yourBranch } from '@/lib/customer-portal/words';
 
 export const metadata: Metadata = { title: 'Customer support', description: 'How to reach our support teams: email, chat with our assistant, your customer portal, or a call.' };
 export const revalidate = 300;
@@ -55,13 +56,13 @@ export default async function SupportPage() {
               </li>
             ))}
           </ul>
-          <p className="mt-3 text-sm text-slate-500">If your vehicle is unsafe to drive or you are stranded, please call your branch now instead of emailing.</p>
+          <p className="mt-3 text-sm text-slate-500">If your vehicle is unsafe to drive or you are stranded, please call {yourBranch()} now instead of emailing.</p>
         </section>
       ) : null}
 
       {branches.length ? (
         <section className="mt-12">
-          <h2 className="text-xl font-bold text-slate-900">Call a branch</h2>
+          <h2 className="text-xl font-bold text-slate-900">{multiBranchInEdition() ? 'Call a branch' : 'Call the workshop'}</h2>
           <ul className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {branches.map((b) => (
               <li key={b.id} className="rounded-2xl border border-slate-200 bg-white p-5">
