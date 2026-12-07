@@ -58,7 +58,14 @@ export async function afterSignIn(page: Page, target: RegExp = /\/customer-porta
 
 /** Signed in and on the overview. */
 export async function customerSignedIn(page: Page, c: Customer, password = c.password) {
-  await page.goto(portal());
+  // A page left open from an earlier step (e.g. a staff page whose cookies were just
+  // cleared) can redirect itself and cancel this navigation: start from a blank page.
+  const go = (url: string) => page.goto(url).catch(async (e: Error) => {
+    if (!/ERR_ABORTED|interrupted by another navigation/.test(e.message)) throw e;
+    return page.goto(url);
+  });
+  await go('about:blank');
+  await go(portal());
   await submitSignIn(page, c.email, password);
   await afterSignIn(page);
   await expect(page.getByRole('heading', { level: 1, name: `Welcome back, ${firstName(c)}` })).toBeVisible();
