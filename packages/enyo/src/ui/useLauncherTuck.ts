@@ -20,7 +20,9 @@ export function useLauncherTuck(launcher: RefObject<HTMLElement | null>, active:
   useEffect(() => {
     if (!active || typeof window === 'undefined') { setTucked(false); return; }
     const small = window.matchMedia(query);
-    let lastY = window.scrollY;
+    // Staff pages scroll inside <main>, not the window: follow whatever scrolls (capture), each with its own last position.
+    const lastY = new WeakMap<object, number>();
+    const yOf = (t: EventTarget | null): [object, number] => (t instanceof Element ? [t, t.scrollTop] : [document, window.scrollY]);
     let rest = 0;
     let typing = false;
 
@@ -29,9 +31,10 @@ export function useLauncherTuck(launcher: RefObject<HTMLElement | null>, active:
       const el = launcher.current;
       if (!el) return false;
       const r = el.getBoundingClientRect();
-      // Measure where the untucked button sits, even while it is tucked (its transform moves it).
-      const tf = getComputedStyle(el).transform;
-      const left = r.left - (tf && tf !== 'none' ? new DOMMatrixReadOnly(tf).m41 : 0);
+      // Measure where the untucked button sits, even while it is tucked (its `translate` moves it).
+      const tr = getComputedStyle(el).translate;
+      const dx = tr && tr !== 'none' ? parseFloat(tr) || 0 : 0;
+      const left = r.left - dx;
       const points: [number, number][] = [
         [left + r.width / 2, r.top + r.height / 2],
         [left + 4, r.top + 4], [left + r.width - 4, r.top + 4],
@@ -49,18 +52,18 @@ export function useLauncherTuck(launcher: RefObject<HTMLElement | null>, active:
       window.clearTimeout(rest);
       rest = window.setTimeout(() => setTucked(small.matches && (typing || covering())), 180);
     };
-    const onScroll = () => {
+    const onScroll = (e: Event) => {
       if (!small.matches) return;
-      const y = window.scrollY;
-      if (y > lastY + 4) setTucked(true);
-      lastY = y;
+      const [key, y] = yOf(e.target);
+      if (y > (lastY.get(key) ?? 0) + 4) setTucked(true);
+      lastY.set(key, y);
       settle();
     };
     const isField = (t: EventTarget | null) => t instanceof HTMLElement && t.matches('input:not([type="button"]):not([type="submit"]):not([type="checkbox"]):not([type="radio"]),textarea,select,[contenteditable="true"]');
     const onFocusIn = (e: FocusEvent) => { if (isField(e.target) && !launcher.current?.contains(e.target as Node)) { typing = true; if (small.matches) setTucked(true); } };
     const onFocusOut = () => { typing = false; settle(); };
 
-    window.addEventListener('scroll', onScroll, { passive: true });
+    document.addEventListener('scroll', onScroll, { passive: true, capture: true });
     window.addEventListener('resize', settle);
     document.addEventListener('focusin', onFocusIn);
     document.addEventListener('focusout', onFocusOut);
@@ -71,7 +74,7 @@ export function useLauncherTuck(launcher: RefObject<HTMLElement | null>, active:
     return () => {
       window.clearTimeout(rest);
       window.clearInterval(watch);
-      window.removeEventListener('scroll', onScroll);
+      document.removeEventListener('scroll', onScroll, { capture: true });
       window.removeEventListener('resize', settle);
       document.removeEventListener('focusin', onFocusIn);
       document.removeEventListener('focusout', onFocusOut);
@@ -82,5 +85,10 @@ export function useLauncherTuck(launcher: RefObject<HTMLElement | null>, active:
   return tucked;
 }
 
-/** The tucked look: slid right so only a 12 px tab shows at the screen's edge, inside the page margin. */
-export const TUCKED_STYLE = { transform: 'translateX(calc(100% + 1rem + env(safe-area-inset-right) - 12px))', opacity: 0.85 } as const;
+/**
+ * The tucked look: slid right so only a 12 px tab shows at the screen's edge, inside the page margin.
+ * It uses the separate `translate` property, not `transform`, and switches off any entrance
+ * animation: an animation that holds its last frame (e.g. `ejo-rise`, fill-mode both) wins over
+ * inline `transform` and `opacity`, which left the button in place while marked tucked.
+ */
+export const TUCKED_STYLE = { translate: 'calc(100% + 1rem + env(safe-area-inset-right) - 12px) 0', opacity: 0.85, animation: 'none' } as const;

@@ -37,7 +37,7 @@ const PANEL_CSS = `
 .enyo-sheet{animation:enyo-sheet-in .28s cubic-bezier(.2,.8,.2,1)}
 .enyo-scrim{animation:ejo-fade .2s ease}
 .enyo-bubble{animation:enyo-bubble-in .45s cubic-bezier(.2,.9,.3,1.2)}
-.enyo-launcher{transition:transform .2s ease, box-shadow .2s ease}
+.enyo-launcher{transition:transform .2s ease, translate .2s ease, opacity .2s ease, box-shadow .2s ease}
 .enyo-launcher:hover{transform:translateY(-2px)}
 .enyo-typing{display:inline-flex;gap:3px}
 .enyo-typing i{width:5px;height:5px;border-radius:50%;background:var(--ejo-primary);animation:enyo-type 1.1s ease-in-out infinite}
@@ -433,7 +433,7 @@ export function EnyoPanel({ userId, userName, roleName, canManage }: { userId: s
             data-enyo-launcher=""
             data-tucked={tucked ? 'true' : undefined}
             style={tucked ? TUCKED_STYLE : undefined}
-            className={`enyo-launcher pointer-events-auto relative inline-flex h-14 w-14 transition-[transform,opacity] duration-200 ease-out motion-reduce:transition-none items-center justify-center rounded-full border-2 border-[var(--ejo-bg)] bg-[var(--ejo-bg)] shadow-[0_10px_28px_-10px_rgba(22,163,74,0.55),0_2px_6px_rgba(15,23,42,0.18)] ring-2 ring-[color-mix(in_srgb,var(--ejo-primary)_55%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ejo-primary)] ${ready ? '' : 'opacity-70 grayscale-[0.6]'}`}
+            className={`enyo-launcher pointer-events-auto relative inline-flex h-14 w-14 transition-[transform,translate,opacity] duration-200 ease-out motion-reduce:transition-none items-center justify-center rounded-full border-2 border-[var(--ejo-bg)] bg-[var(--ejo-bg)] shadow-[0_10px_28px_-10px_rgba(22,163,74,0.55),0_2px_6px_rgba(15,23,42,0.18)] ring-2 ring-[color-mix(in_srgb,var(--ejo-primary)_55%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ejo-primary)] ${ready ? '' : 'opacity-70 grayscale-[0.6]'}`}
           >
             <EnyoAvatar mood={wave ? 'wave' : 'idle'} size={50} hair={prefs.hair} glasses={prefs.glasses} />
           </button>

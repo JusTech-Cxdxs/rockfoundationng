@@ -356,14 +356,14 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
 
   await skipInspection(page, 'customer in a hurry');
   // Each step of theirs asks for a reason naming whose step it is.
-  await expect(page.getByTestId('job-flow').getByText(`Reason (you are doing this for the Technician (${tech.name}))`).first()).toBeVisible();
+  await expect(page.getByTestId('job-flow').getByText(`Reason: you are doing this for the Technician (${tech.name})`).first()).toBeVisible();
   await flowStep(page, 'Start the work', { reason: 'technician on another job', status: 'In Progress' });
   await flowStep(page, 'Waiting for parts', { reason: 'covering: parts', status: 'Awaiting Parts' });
   await flowStep(page, 'Parts arrived: carry on with the work', { reason: 'covering: parts arrived', status: 'In Progress' });
   // Ready passes through the technician's "work done" and the supervisor's sign-off: a reason for each, labelled for whom.
   const ready = page.getByTestId('job-flow').locator('form').filter({ has: page.getByRole('button', { name: 'Ready for collection' }) });
-  await expect(ready.getByText(`Reason (you are doing this for the Technician (${tech.name}))`)).toBeVisible();
-  await expect(ready.getByText(`Reason (you are doing this for the Workshop Supervisor (${sup.name}))`)).toBeVisible();
+  await expect(ready.getByText(`Reason: you are doing this for the Technician (${tech.name})`)).toBeVisible();
+  await expect(ready.getByText(`Reason: you are doing this for the Workshop Supervisor (${sup.name})`)).toBeVisible();
   await flowStep(page, 'Ready for collection', { reason: 'supervisor at the dealer today', technicianReason: 'technician off sick', status: 'Ready for Collection' });
   // Each step is recorded for its own person, with that person's reason.
   const hops = await db().auditLog.findMany({ where: { entityType: 'JobCard', entityId: id, action: 'job_card.status_updated' }, select: { metadata: true } });

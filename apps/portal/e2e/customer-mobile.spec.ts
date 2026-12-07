@@ -189,3 +189,50 @@ test('customer portal: the blank "Application error" screen never shows; "Go bac
   await page.waitForURL(first);
   await expect(page.getByTestId('crash-guard')).toHaveCount(0);
 });
+
+/**
+ * The customer site's Enyo button never sits on a link, button or field. At
+ * each resting point it is either clear, or really tucked to a thin tab at the
+ * right edge (its measured position, not only the data-tucked mark: an
+ * entrance animation once held it in place while marked tucked).
+ */
+test('phone: the Enyo button never covers something to tap, and tucks for real', async ({ page }) => {
+  test.setTimeout(120_000);
+  await customerSignedIn(page, PORTAL_CUSTOMER);
+  const button = page.getByTestId('enyo-chat-button');
+  const clearOrTucked = async (where: string) => {
+    await page.waitForTimeout(400);
+    const verdict = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-testid="enyo-chat-button"]');
+      if (!el) return 'gone';
+      const r = el.getBoundingClientRect();
+      if (el.dataset.tucked === 'true') return r.left >= window.innerWidth - 16 ? 'tucked' : `marked tucked but ${Math.round(window.innerWidth - r.left)}px still show`;
+      const tappable = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="link"]';
+      for (const [x, y] of [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 4, r.top + 4], [r.right - 4, r.bottom - 4]] as const) {
+        for (const hit of document.elementsFromPoint(x, y)) {
+          if (el.contains(hit)) continue;
+          const t = hit.closest(tappable);
+          if (t) return `covers ${t.tagName.toLowerCase()} “${(t.textContent ?? '').trim().slice(0, 40)}”`;
+        }
+      }
+      return 'clear';
+    });
+    expect(['clear', 'tucked', 'gone'], `${where}: ${verdict}`).toContain(verdict);
+  };
+  for (const path of ['/dashboard', '/dashboard/services', '/dashboard/support', '/dashboard/profile']) {
+    await open(page, portal(path));
+    await clearOrTucked(`${path} (top)`);
+    for (let i = 0; i < 5; i++) {
+      await page.mouse.wheel(0, 250);
+      await clearOrTucked(`${path} (scrolled ${(i + 1) * 250}px)`);
+    }
+  }
+  if (await button.count()) {
+    // Typing: tucked for real while the keyboard is up; the tab still opens Enyo.
+    await page.getByLabel('Phone number').focus();
+    await expect(button).toHaveAttribute('data-tucked', 'true');
+    await expect.poll(async () => (await button.boundingBox())!.x).toBeGreaterThanOrEqual(360 - 16);
+    await button.click({ position: { x: 4, y: 28 } });
+    await expect(page.getByTestId('enyo-chat')).toBeVisible();
+  }
+});

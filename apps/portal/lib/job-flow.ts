@@ -111,7 +111,9 @@ const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
  */
 export function flowTimeline(j: TimelineJob, opts: { invoiceNumber?: boolean } = {}): TimelineStep[] {
   const insp = j.inspection ?? null;
-  return flowSteps(j).map((s) => {
+  return flowSteps(j).map((step) => {
+    // A cancelled job was still checked in: that step is done, with its date.
+    const s = j.status === 'CANCELLED' && step.key === 'check_in' ? { ...step, state: 'done' as StepState } : step;
     let at: Date | null = null;
     let detail: string | null = null;
     switch (s.key) {
@@ -122,7 +124,7 @@ export function flowTimeline(j: TimelineJob, opts: { invoiceNumber?: boolean } =
       case 'inspection':
         if (insp?.status === 'COMPLETED') { at = insp.completedAt ?? null; detail = insp.inspectedByName ? `Done by ${insp.inspectedByName}` : 'Done'; }
         else if (insp?.status === 'SKIPPED') { at = insp.skippedAt ?? null; detail = `Skipped${insp.skipReason ? `: ${insp.skipReason}` : ''}${insp.inspectedByName ? ` (${insp.inspectedByName})` : ''}`; }
-        else if (s.state === 'skipped') detail = 'The work started without an inspection';
+        else if (s.state === 'skipped') detail = 'The work started without an inspection (it can still be done)';
         else if (s.state === 'current' && insp) detail = 'Started, not finished yet';
         else if (s.state === 'current') detail = 'Optional: do it, or skip it with a reason';
         break;
@@ -135,17 +137,22 @@ export function flowTimeline(j: TimelineJob, opts: { invoiceNumber?: boolean } =
       }
       case 'work':
         at = j.workStartedAt ?? null;
-        detail = j.completedAt ? 'Work finished' : at ? 'Started' : null;
-        if (s.state === 'current' && j.status === 'AWAITING_PARTS') detail = 'Paused: waiting for parts';
+        // Work started, then stopped for a part: the job is back at "Parts needed"; this step says it was started.
+        if (j.status === 'AWAITING_PARTS') detail = at ? 'Started, now paused: waiting for parts' : null;
+        else detail = j.completedAt ? 'Work finished' : at ? 'Started' : null;
         break;
       case 'ready':
         at = j.readyForCollectionAt ?? null;
         if (s.state === 'current' || (s.state === 'todo' && j.completedAt)) detail = 'Waiting for the final checks';
+        else if (s.state === 'done') detail = at ? 'The vehicle was ready for the customer' : 'Not marked ready before it left the workshop';
         break;
       case 'invoice':
-        if (j.quickbooksInvoiceNo) { at = j.quickbooksUpdatedAt ?? null; detail = opts.invoiceNumber ? `QuickBooks invoice ${j.quickbooksInvoiceNo}` : 'Done in QuickBooks'; }
-        else if (s.state === 'skipped') detail = 'Collected before the QuickBooks invoice number was put on';
+        if (j.quickbooksInvoiceNo && s.state === 'todo') detail = 'QuickBooks invoice number already put on (before the work finished)';
+        else if (j.quickbooksInvoiceNo) { at = j.quickbooksUpdatedAt ?? null; detail = opts.invoiceNumber ? `QuickBooks invoice ${j.quickbooksInvoiceNo}` : 'Done in QuickBooks'; }
+        else if (s.state === 'skipped') detail = j.status === 'CLOSED' ? 'Closed before the QuickBooks invoice number was put on' : 'Collected before the QuickBooks invoice number was put on';
         else if (s.state === 'current') detail = 'Waiting for Accounts (QuickBooks invoice number)';
+        // Work finished: the job is already on Accounts' Ready to invoice list.
+        else if (s.state === 'todo' && j.completedAt) detail = 'Accounts can put the QuickBooks invoice number on now';
         break;
       case 'closed':
         at = j.checkedOutAt ?? j.closedAt ?? null;

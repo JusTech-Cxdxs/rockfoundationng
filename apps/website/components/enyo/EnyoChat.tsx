@@ -313,7 +313,7 @@ export function EnyoChat({ variant }: { variant: 'portal' | 'public' }) {
           data-testid="enyo-chat-button"
           data-tucked={tucked ? 'true' : undefined}
           style={tucked ? TUCKED_STYLE : undefined}
-          className={`ejo-rise fixed right-[calc(env(safe-area-inset-right)+1rem)] z-[45] flex h-14 min-w-14 items-center justify-center gap-2 rounded-full bg-[var(--ejo-primary)] px-4 text-white shadow-lg shadow-[var(--ejo-primary)]/25 transition-[transform,opacity] duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ejo-primary)]/35 motion-reduce:transition-none motion-reduce:hover:scale-100 sm:right-6 ${lift}`}
+          className={`ejo-rise fixed right-[calc(env(safe-area-inset-right)+1rem)] z-[45] flex h-14 min-w-14 items-center justify-center gap-2 rounded-full bg-[var(--ejo-primary)] px-4 text-white shadow-lg shadow-[var(--ejo-primary)]/25 transition-[transform,translate,opacity] duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ejo-primary)]/35 motion-reduce:transition-none motion-reduce:hover:scale-100 sm:right-6 ${lift}`}
         >
           <span className="-ml-2 overflow-hidden rounded-full bg-white/95"><EnyoAvatar size={40} mood="idle" /></span>
           <span className="hidden text-sm font-semibold sm:inline">Ask {name}</span>

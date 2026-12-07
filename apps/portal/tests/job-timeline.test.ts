@@ -29,7 +29,7 @@ test('the inspection: done by whom, or skipped with the reason', () => {
   assert.equal(skipped.detail, 'Skipped: car wash only (Bola Desk)');
   const passed = step({ ...base, status: 'IN_PROGRESS', workStartedAt: d('2026-12-01T11:00:00') }, 'inspection');
   assert.equal(passed.state, 'skipped');
-  assert.equal(passed.detail, 'The work started without an inspection');
+  assert.equal(passed.detail, 'The work started without an inspection (it can still be done)');
   assert.equal(step(base, 'inspection').detail, 'Optional: do it, or skip it with a reason');
 });
 
@@ -41,6 +41,16 @@ test('parts and work: what is listed, when the work started, paused for parts', 
   const waiting = { ...working, status: 'AWAITING_PARTS', partsCount: 1 };
   assert.equal(step(waiting, 'parts').state, 'current');
   assert.equal(step(waiting, 'parts').detail, 'Waiting for parts (1 part listed)');
+  // Started, then stopped for a part: the work step (still to come) says so, not a bare "Started".
+  assert.equal(step(waiting, 'work').state, 'todo');
+  assert.equal(step(waiting, 'work').detail, 'Started, now paused: waiting for parts');
+});
+
+test('finished work is already on Accounts\' list: the invoice step says Accounts can do it now', () => {
+  const finished = { ...base, status: 'COMPLETED', inspection: { status: 'SKIPPED' }, workStartedAt: d('2026-12-02T08:15:00'), completedAt: d('2026-12-02T16:00:00') };
+  assert.equal(step(finished, 'work').detail, 'Work finished');
+  assert.equal(step(finished, 'invoice').state, 'todo');
+  assert.equal(step(finished, 'invoice').detail, 'Accounts can put the QuickBooks invoice number on now');
 });
 
 test('ready to invoice: the number only for Accounts and the GMD; "Done in QuickBooks" for everyone else', () => {
@@ -62,6 +72,18 @@ test('collected: who took it and when; collected before Accounts finished shows 
   assert.equal(closed.detail, 'Collected by Ada (driver)');
   assert.deepEqual(closed.at, d('2026-12-04T10:00:00'));
   assert.equal(step(gone, 'invoice').state, 'skipped');
+  assert.equal(step(gone, 'invoice').detail, 'Collected before the QuickBooks invoice number was put on');
+  // Ready for collection: a line either way (a date when it was marked ready).
+  assert.equal(step(gone, 'ready').detail, 'Not marked ready before it left the workshop');
+  assert.equal(step({ ...gone, readyForCollectionAt: d('2026-12-03T13:00:00') }, 'ready').detail, 'The vehicle was ready for the customer');
+});
+
+test('closed at the desk but not collected: never says "Collected"', () => {
+  const desk = { ...base, status: 'CLOSED', completedAt: d('2026-12-03T12:00:00'), readyForCollectionAt: d('2026-12-03T13:00:00'), closedAt: d('2026-12-03T17:00:00'), quickbooksInvoiceNo: null };
+  assert.equal(step(desk, 'invoice').state, 'skipped');
+  assert.equal(step(desk, 'invoice').detail, 'Closed before the QuickBooks invoice number was put on');
+  assert.equal(step(desk, 'closed').detail, 'Closed at the desk: waiting to be collected');
+  for (const s of flowTimeline(desk)) assert.doesNotMatch(s.detail ?? '', /^Collected/, `${s.key}: ${s.detail}`);
 });
 
 test('the panel is a vertical timeline with the action under the current step', () => {

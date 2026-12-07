@@ -564,6 +564,8 @@ export default async function JobCardDetailPage({
   const mayEditParts = partsEditDecision.allowed && !['CLOSED', 'CHECKED_OUT', 'CANCELLED'].includes(jobCard.status);
   const mayViewParts = partsEditDecision.allowed || partsViewDecision.allowed;
   const partsNeeded = mayViewParts ? await prisma.jobCardPartNeed.findMany({ where: { jobCardId: jobCard.id }, orderBy: { createdAt: 'asc' }, select: { id: true, name: true, quantity: true, note: true, createdAt: true } }) : [];
+  // The timeline says how many parts were listed, also to people who may not open the list itself (a number, no names).
+  const partsListed = mayViewParts ? partsNeeded.length : await prisma.jobCardPartNeed.count({ where: { jobCardId: jobCard.id } });
   const quickbooks = mayQuickbooks ? await prisma.jobCard.findUnique({ where: { id: jobCard.id }, select: { quickbooksEstimateNo: true, quickbooksInvoiceNo: true, quickbooksUpdatedAt: true, quickbooksUpdatedById: true } }) : null;
   // Who last changed the QuickBooks reference (a plain id on the Job Card: no relation, nothing added to the schema).
   const quickbooksBy = quickbooks?.quickbooksUpdatedById ? (await prisma.user.findUnique({ where: { id: quickbooks.quickbooksUpdatedById }, select: { fullName: true } }))?.fullName ?? null : null;
@@ -763,7 +765,7 @@ export default async function JobCardDetailPage({
             readyForCollectionAt: jobCard.readyForCollectionAt ?? null,
             quickbooksUpdatedAt: jobCard.quickbooksUpdatedAt ?? null,
             closedAt: jobCard.closedAt ?? null,
-            partsCount: partsNeeded.length,
+            partsCount: partsListed,
             collectedByName: jobCard.collectedByName ?? null,
             checkedOutAt: jobCard.checkedOutAt ?? null,
             quickbooksInvoiceNo: jobCard.quickbooksInvoiceNo ?? null,
