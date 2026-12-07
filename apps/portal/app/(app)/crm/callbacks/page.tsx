@@ -1,5 +1,6 @@
 import Link from 'next/link';
-import { guardPage, guardRoute } from '@/lib/authz/server';
+import { getPrincipal, guardPage, guardRoute } from '@/lib/authz/server';
+import { routeAllowed } from '@/lib/authz/routes';
 import { listCallbacks, getCareOverview, type CallbackRow } from '@/lib/actions/customer-care';
 import { addCallbackForm, callbackNoAnswerForm, cancelCallbackForm, completeCallbackForm } from '@/lib/actions/customer-care-form-handlers';
 import { FOLLOW_UP_REASONS, FOLLOW_UP_STATUS_LABEL, MANUAL_FOLLOW_UP_REASONS, lagosDay } from '@/lib/customer-care/rules';
@@ -23,7 +24,7 @@ const NOTICE: Record<string, string> = {
   callback_cancelled: 'Call cancelled.',
 };
 
-function CallbackCard({ r, returnTo }: { r: CallbackRow; returnTo: string }) {
+function CallbackCard({ r, returnTo, jobsOpen }: { r: CallbackRow; returnTo: string; jobsOpen: boolean }) {
   const tone = r.bucket === 'overdue' ? 'border-[var(--ejo-error)]/40' : r.bucket === 'today' ? 'border-[var(--ejo-warning)]/40' : 'border-[var(--ejo-border)]';
   return (
     <li className={`rounded-[var(--ejo-radius-lg)] border ${tone} bg-[var(--ejo-bg)] p-4`} data-testid="callback">
@@ -32,7 +33,7 @@ function CallbackCard({ r, returnTo }: { r: CallbackRow; returnTo: string }) {
           <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ejo-text-muted)]">{r.reasonLabel}</p>
           <Link href={`/crm/customers/${r.customer.id}`} className="mt-0.5 block text-base font-semibold text-[var(--ejo-text)] hover:underline">{r.customer.name}</Link>
           <p className="mt-0.5 text-sm text-[var(--ejo-text-muted)]">
-            {r.customer.phone ?? 'No phone on file'}{r.vehicle ? ` · ${r.vehicle}` : ''}{r.job ? <> · <Link className="hover:underline" href={`/workshop/job-cards/${r.job.id}`}>{r.job.number}</Link></> : null}
+            {r.customer.phone ?? 'No phone on file'}{r.vehicle ? ` · ${r.vehicle}` : ''}{r.job ? <> · {jobsOpen ? <Link className="hover:underline" href={`/workshop/job-cards/${r.job.id}`}>{r.job.number}</Link> : r.job.number}</> : null}
           </p>
           {r.note ? <p className="mt-2 text-sm text-[var(--ejo-text)]">{r.note}</p> : null}
           <p className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--ejo-text-muted)]">
@@ -74,6 +75,8 @@ function CallbackCard({ r, returnTo }: { r: CallbackRow; returnTo: string }) {
 export default async function CallbacksPage({ searchParams }: { searchParams: Promise<{ show?: string; status?: string; error?: string; customer?: string; customerName?: string; jobCardId?: string }> }) {
   await guardRoute('/crm/callbacks');
   await guardPage('crm.manage', '/crm/callbacks');
+  const principal = await getPrincipal();
+  const jobsOpen = routeAllowed(principal, '/workshop/job-cards/[id]');
   const sp = await searchParams;
   const [list, overview] = await Promise.all([listCallbacks({ show: sp.show }), getCareOverview()]);
   const returnTo = `/crm/callbacks${list.show === 'open' ? '' : `?show=${list.show}`}`;
@@ -94,7 +97,7 @@ export default async function CallbacksPage({ searchParams }: { searchParams: Pr
         <StatTile icon="alert" label="Overdue" value={overview.callbacksOverdue} tone={overview.callbacksOverdue ? 'error' : 'neutral'} href="/crm/callbacks#cb-overdue" />
         <StatTile icon="phone" label="Due today" value={overview.callbacksToday} tone={overview.callbacksToday ? 'warning' : 'neutral'} href="/crm/callbacks#cb-today" />
         <StatTile icon="star" label="Rating (30 days)" value={overview.average30 ?? '–'} suffix={overview.average30 ? ' / 5' : undefined} decimals={1} />
-        <StatTile icon="chat" label="Open complaints" value={overview.openComplaints} href="/crm/complaints" />
+        <StatTile icon="chat" label="Open complaints" value={overview.openComplaints} href={routeAllowed(principal, '/crm/complaints') ? '/crm/complaints' : undefined} />
       </div>
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -139,7 +142,7 @@ export default async function CallbacksPage({ searchParams }: { searchParams: Pr
           {groups.map((g) => (
             <section key={g.key} aria-labelledby={`cb-${g.key}`} className="scroll-mt-6">
               <h2 id={`cb-${g.key}`} className="mb-3 text-base font-semibold text-[var(--ejo-text)]">{g.title} <span className="text-sm font-normal text-[var(--ejo-text-muted)]">({g.rows.length})</span></h2>
-              {g.rows.length ? <ul className="space-y-3">{g.rows.map((r) => <CallbackCard key={r.id} r={r} returnTo={returnTo} />)}</ul> : <p className="rounded-[var(--ejo-radius-md)] border border-dashed border-[var(--ejo-border)] px-4 py-6 text-center text-sm text-[var(--ejo-text-muted)]">{g.key === 'overdue' ? 'Nothing overdue. Well done.' : 'Nothing here.'}</p>}
+              {g.rows.length ? <ul className="space-y-3">{g.rows.map((r) => <CallbackCard key={r.id} r={r} returnTo={returnTo} jobsOpen={jobsOpen} />)}</ul> : <p className="rounded-[var(--ejo-radius-md)] border border-dashed border-[var(--ejo-border)] px-4 py-6 text-center text-sm text-[var(--ejo-text-muted)]">{g.key === 'overdue' ? 'Nothing overdue. Well done.' : 'Nothing here.'}</p>}
             </section>
           ))}
         </div>
