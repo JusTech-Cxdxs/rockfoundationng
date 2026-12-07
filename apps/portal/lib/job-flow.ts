@@ -126,7 +126,7 @@ export function flowTimeline(j: TimelineJob, opts: { invoiceNumber?: boolean } =
       case 'inspection':
         if (insp?.status === 'COMPLETED') { at = insp.completedAt ?? null; detail = insp.inspectedByName ? `Done by ${insp.inspectedByName}` : 'Done'; }
         else if (insp?.status === 'SKIPPED') { at = insp.skippedAt ?? null; detail = `Skipped${insp.skipReason ? `: ${insp.skipReason}` : ''}${insp.inspectedByName ? ` (${insp.inspectedByName})` : ''}`; }
-        else if (s.state === 'skipped') detail = 'The work started without an inspection (it can still be done)';
+        else if (s.state === 'skipped') { at = j.workStartedAt ?? null; detail = 'The work started without an inspection (it can still be done)'; }
         else if (s.state === 'current' && insp) detail = 'Started, not finished yet';
         else if (s.state === 'current') detail = 'Optional: do it, or skip it with a reason';
         break;

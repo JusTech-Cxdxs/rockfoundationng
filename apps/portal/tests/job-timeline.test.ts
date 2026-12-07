@@ -30,6 +30,7 @@ test('the inspection: done by whom, or skipped with the reason', () => {
   const passed = step({ ...base, status: 'IN_PROGRESS', workStartedAt: d('2026-12-01T11:00:00') }, 'inspection');
   assert.equal(passed.state, 'skipped');
   assert.equal(passed.detail, 'The work started without an inspection (it can still be done)');
+  assert.deepEqual(passed.at, d('2026-12-01T11:00:00'), 'dated when the work started');
   assert.equal(step(base, 'inspection').detail, 'Optional: do it, or skip it with a reason');
 });
 
