@@ -49,3 +49,11 @@ test('every PDF letterhead prints the business name in one piece', () => {
     assert.match(s, /<Text style=\{styles\.wordmark\}>\{wordmark\}<\/Text>/, f);
   }
 });
+
+test('PDF letterheads say the workshop, not branch or HQ, with one workshop', () => {
+  for (const f of ['estimate', 'inspection', 'invoice', 'receipt']) {
+    const s = read(`lib/pdf/${f}-pdf.tsx`);
+    assert.doesNotMatch(s, /<Text style=\{styles\.eyebrow\}>(BRANCH|EXECUTING FACILITY \/ BRANCH|LEGAL OPERATIONAL LEDGER \/ CORPORATE HQ)<\/Text>/, f);
+    assert.doesNotMatch(s, />Facility Hotlines:/, f);
+  }
+});

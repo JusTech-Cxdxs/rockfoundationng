@@ -1,6 +1,7 @@
 import { registrationLine as registrationLineOf } from '../utils/registration-line';
 import { Document, Page, Text, View, Image, StyleSheet } from '@react-pdf/renderer';
 import { PLATFORM } from '../brand';
+import { EDITION } from '@ejo/utils/edition';
 import { PDF_FONT, registerPdfFonts } from './fonts';
 import type { InspectionPdfItem, InspectionPdfProps } from './document-types';
 export type { InspectionPdfItem, InspectionPdfProps } from './document-types';
@@ -100,7 +101,7 @@ export function InspectionPdf(props: InspectionPdfProps) {
         <View style={styles.ruleThick}>
           {organisation.legalName ? (
             <>
-              <Text style={styles.eyebrow}>LEGAL OPERATIONAL LEDGER / CORPORATE HQ</Text>
+              <Text style={styles.eyebrow}>{EDITION.multiBranch ? 'LEGAL OPERATIONAL LEDGER / CORPORATE HQ' : 'REGISTERED BUSINESS'}</Text>
               <Text style={styles.legalName}>{organisation.legalName}</Text>
             </>
           ) : null}
@@ -112,10 +113,10 @@ export function InspectionPdf(props: InspectionPdfProps) {
         </View>
 
         <View style={styles.ruleThin}>
-          <Text style={styles.eyebrow}>EXECUTING FACILITY / BRANCH</Text>
+          <Text style={styles.eyebrow}>{EDITION.multiBranch ? 'EXECUTING FACILITY / BRANCH' : 'WORKSHOP'}</Text>
           <Text style={styles.legalName}>{branch.name}</Text>
           {branch.address ? <Text style={styles.smallMuted}>{branch.address}</Text> : null}
-          {branch.hotlines.length > 0 ? <Text style={styles.smallMuted}>Facility Hotlines: {branch.hotlines.join('  |  ')}</Text> : null}
+          {branch.hotlines.length > 0 ? <Text style={styles.smallMuted}>{EDITION.multiBranch ? 'Facility Hotlines' : 'Workshop Hotlines'}: {branch.hotlines.join('  |  ')}</Text> : null}
           {branch.email ? <Text style={styles.smallMuted}>Email: {branch.email}</Text> : null}
         </View>
 

@@ -1,6 +1,7 @@
 import { registrationLine as registrationLineOf } from '../utils/registration-line';
 import { Document, Page, Text, View, Image, StyleSheet } from '@react-pdf/renderer';
 import { PLATFORM } from '../brand';
+import { EDITION } from '@ejo/utils/edition';
 import { PDF_FONT, registerPdfFonts } from './fonts';
 import type { ReceiptPdfProps } from './document-types';
 export type { ReceiptPdfProps } from './document-types';
@@ -88,7 +89,7 @@ export function ReceiptPdf(props: ReceiptPdfProps) {
         </View>
 
         <View style={styles.ruleThin}>
-          <Text style={styles.eyebrow}>BRANCH</Text>
+          <Text style={styles.eyebrow}>{EDITION.multiBranch ? 'BRANCH' : 'WORKSHOP'}</Text>
           <Text style={styles.legalName}>{branch.name}</Text>
           {branch.address ? <Text style={styles.smallMuted}>{branch.address}</Text> : null}
           {branch.hotlines.length > 0 ? <Text style={styles.smallMuted}>Hotlines: {branch.hotlines.join('  |  ')}</Text> : null}
