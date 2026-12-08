@@ -78,8 +78,15 @@ test.describe('Job types at check-in', () => {
     const photos = page.getByTestId('job-card-photos');
     // Visible without hovering (phones), on the desk's own photos.
     await expect(photos.getByTestId('photo-remove')).toHaveCount(2);
-    page.once('dialog', (d) => void d.accept());
-    await photos.getByTestId('photo-remove').last().click();
+    // Pressed before the page is ready, the button does nothing yet: press until it asks.
+    let asked = false;
+    const accept = (d: import('@playwright/test').Dialog) => { asked = true; void d.accept(); };
+    page.on('dialog', accept);
+    await expect(async () => {
+      if (!asked) await photos.getByTestId('photo-remove').last().click();
+      expect(asked).toBe(true);
+    }).toPass({ timeout: 15_000 });
+    page.off('dialog', accept);
     await expect(photos.getByTestId('photo-notice')).toHaveText('Photo removed. The job history shows it.');
     await eventually(page, async () => { expect(await db().jobCardPhoto.count({ where: { jobCardId: S.spraying } })).toBe(1); });
     const log = await db().auditLog.findFirstOrThrow({ where: { entityType: 'JobCard', entityId: S.spraying, action: 'job_card.photo_removed' }, select: { metadata: true } });

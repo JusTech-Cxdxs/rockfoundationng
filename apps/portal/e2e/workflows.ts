@@ -63,7 +63,8 @@ export const suggestion = (page: Page, option: RegExp | string): Locator =>
  * the form is already beside the list and the button is hidden.
  */
 export async function revealSideForm(page: Page, target: string): Promise<void> {
-  const button = page.locator(`button[aria-controls="${target}"]`);
+  // The visible one: while the page streams in, Next can briefly hold a hidden second copy of it.
+  const button = page.locator(`button[aria-controls="${target}"]`).filter({ visible: true }).first();
   // Wide screens (1280 px and over) show the form beside the list: nothing to press.
   if ((page.viewportSize()?.width ?? 1366) >= 1280) return;
   await button.waitFor({ state: 'visible' });

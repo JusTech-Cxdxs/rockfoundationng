@@ -30,16 +30,14 @@ export function useLauncherTuck(launcher: RefObject<HTMLElement | null>, active:
     const covering = (): boolean => {
       const el = launcher.current;
       if (!el) return false;
-      const r = el.getBoundingClientRect();
-      // Measure where the untucked button sits, even while it is tucked (its `translate` moves it).
-      const tr = getComputedStyle(el).translate;
-      const dx = tr && tr !== 'none' ? parseFloat(tr) || 0 : 0;
-      const left = r.left - dx;
+      // Where the untucked button sits, even while it is tucked: from layout, which ignores its `translate`
+      // (the computed `translate` keeps its calc(100% …) text, so it cannot be read back as pixels).
+      const r = untucked(el);
       const points: [number, number][] = [
-        [left + r.width / 2, r.top + r.height / 2],
-        [left + 4, r.top + 4], [left + r.width - 4, r.top + 4],
-        [left + 4, r.bottom - 4], [left + r.width - 4, r.bottom - 4],
-        [left - 8, r.top + r.height / 2],
+        [r.left + r.width / 2, r.top + r.height / 2],
+        [r.left + 4, r.top + 4], [r.left + r.width - 4, r.top + 4],
+        [r.left + 4, r.bottom - 4], [r.left + r.width - 4, r.bottom - 4],
+        [r.left - 8, r.top + r.height / 2],
       ];
       return points.some(([x, y]) => document.elementsFromPoint(x, y).some((hit) => {
         if (el.contains(hit) || hit.closest('[data-enyo-launcher-box]')) return false;
@@ -83,6 +81,20 @@ export function useLauncherTuck(launcher: RefObject<HTMLElement | null>, active:
   }, [active, launcher, query]);
 
   return tucked;
+}
+
+/** The element's box on screen as laid out, before any transform or translate (offsets ignore both). */
+function untucked(el: HTMLElement): { left: number; top: number; width: number; height: number; bottom: number } {
+  let x = 0;
+  let y = 0;
+  let fixed = false;
+  for (let n: HTMLElement | null = el; n; n = n.offsetParent as HTMLElement | null) {
+    x += n.offsetLeft + (n === el ? 0 : n.clientLeft);
+    y += n.offsetTop + (n === el ? 0 : n.clientTop);
+    if (getComputedStyle(n).position === 'fixed') { fixed = true; break; }
+  }
+  if (!fixed) { x -= window.scrollX; y -= window.scrollY; }
+  return { left: x, top: y, width: el.offsetWidth, height: el.offsetHeight, bottom: y + el.offsetHeight };
 }
 
 /**
