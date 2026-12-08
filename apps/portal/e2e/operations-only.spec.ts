@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { as, expectNoUrlError, latestMail, mailSince, open, uniq, waitOutcome } from './helpers';
+import { as, expectNoUrlError, latestMail, settledMail, open, uniq, waitOutcome } from './helpers';
 import { PORTAL_CUSTOMER, who } from './people';
 import { openJobCard, supervisorApproves, assignTechnician, technicianAccepts, expectStatus, jobNumber, jcForm, flowStep, setJobPeople, skipInspection } from './workflows';
 import { websiteUp, customerSignedIn, portal } from './customer';
@@ -382,16 +382,17 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
   expect(hop('COMPLETED')?.onBehalf).toMatchObject({ ofRole: 'Workshop Supervisor', reason: 'both at the dealer today' });
   // Collected before Accounts' QuickBooks invoice number: the desk says why.
   const job = await db().jobCard.findUniqueOrThrow({ where: { id }, select: { jobNumber: true, customer: { select: { email: true } } } });
-  // The ready step's own email is sent after the page answers: let it land before the collection window opens.
+  // The earlier steps' emails are sent after the page answers: let them all land, then count only what collection adds.
   if (job.customer.email) await latestMail(request, job.customer.email, new RegExp(`Your vehicle is ready for collection — Job Card ${job.jobNumber}`));
+  const before = job.customer.email ? await settledMail(request, job.customer.email, job.jobNumber) : new Map<string, string>();
   const sentBefore = Date.now();
   await flowStep(page, 'Collected and closed', { collectedBy: 'Ada Customer (driver)', reason: 'customer sent a driver to collect it', status: 'Checked Out' });
   // One email to the customer: "collected, thank you" (it says the job is closed). "How did we do?" waits for the next morning.
   if (job.customer.email) {
     const mail = await latestMail(request, job.customer.email, new RegExp(`Collected, thank you — Job Card ${job.jobNumber} is closed`), { since: sentBefore });
     expect(mail.html).toContain('is now closed');
-    await page.waitForTimeout(3000); // anything else sent with it has arrived by now
-    expect(await mailSince(request, job.customer.email, job.jobNumber, sentBefore)).toEqual([`Collected, thank you — Job Card ${job.jobNumber} is closed`]);
+    const after = await settledMail(request, job.customer.email, job.jobNumber);
+    expect([...after].filter(([mid]) => !before.has(mid)).map(([, subject]) => subject)).toEqual([`Collected, thank you — Job Card ${job.jobNumber} is closed`]);
     expect(await db().auditLog.count({ where: { action: 'job_card.rating_requested', entityId: id } })).toBe(0);
   }
 
