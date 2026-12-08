@@ -475,7 +475,9 @@ test('wiring: the customer’s Job Card journey, reminders, refunds, the welcome
   const status = w.slice(w.indexOf('export async function updateJobCardStatus('), w.indexOf('export async function approveJobCard('));
   for (const k of ['job_work_update', 'job_work_started', 'job_quality_check', 'job_completed', 'ready_for_collection', 'vehicle_collected']) assert.match(status, new RegExp(`key: '${k}'`), k);
   assert.match(body(w, 'createJobCard'), /key: 'job_checked_in'[\s\S]*visit: visitText\(visit\.jobType\)/, 'the check-in says what the visit is for');
-  assert.match(body(read('lib/customer-care/server.ts'), 'onJobCheckedOut'), /key: 'rating_request'[\s\S]*link: rating\.link/, '"How did we do?" on WhatsApp too');
+  // "How did we do?" goes out the morning after collection (the daily run), on WhatsApp too; not at collection itself.
+  assert.match(body(read('lib/customer-care/server.ts'), 'sendRatingRequests'), /key: 'rating_request'[\s\S]*link: rating\.link/, '"How did we do?" on WhatsApp too');
+  assert.doesNotMatch(body(read('lib/customer-care/server.ts'), 'onJobCheckedOut'), /key: 'rating_request'|renderCustomerRatingRequestEmail/, 'not with the collection');
   assert.match(body(w, 'sendApprovalReminder'), /key: 'estimate_reminder'/);
   assert.match(body(w, 'notifyOverdueCancelledVehicle'), /key: 'cancelled_vehicle_waiting'/);
   assert.match(body(w, 'sendReadyForCollectionReminder'), /key: 'ready_for_collection'/);
@@ -483,7 +485,8 @@ test('wiring: the customer’s Job Card journey, reminders, refunds, the welcome
   // Both ways of closing (the Owner's approval, and Front Desk at the desk) send the same notice.
   assert.match(body(w, 'notifyJobCardClosed'), /key: 'job_closed'/);
   assert.match(body(w, 'approveCloseRequest'), /notifyJobCardClosed\(/);
-  assert.match(body(w, 'closeJobCardDirectly'), /notifyJobCardClosed\(/);
+  assert.match(body(w, 'closeJobCardDirectly'), /closeAtDesk\(jobCardId, notes, true\)/, 'closing at the desk tells the customer');
+  assert.match(body(w, 'closeAtDesk'), /notifyJobCardClosed\(/);
   assert.match(body(read('lib/actions/customer-approval.ts'), 'sendEstimateApprovalLink'), /key: 'estimate_approval_link'[\s\S]*link: url/);
   assert.match(read('lib/actions/refunds.ts'), /key: 'refund'/);
   const remind = body(read('lib/service-reminders-core.ts'), 'sendServiceReminder');

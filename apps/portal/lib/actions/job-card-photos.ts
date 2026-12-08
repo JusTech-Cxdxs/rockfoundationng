@@ -5,7 +5,7 @@ import { prisma } from '@ejo/database';
 import { allows, seeJobCard, NOT_AVAILABLE } from '@/lib/authz/server';
 import { requireUser } from './workshop';
 import { writeAuditLog } from '@/lib/workshop-core';
-import { isPhotoStage, MAX_PHOTO_BYTES, MAX_PHOTOS_PER_JOB, sniffImage } from '@/lib/workshop/photo-rules';
+import { isPhotoStage, mayRemovePhoto, MAX_PHOTO_BYTES, MAX_PHOTOS_PER_JOB, photoStageLabel, sniffImage } from '@/lib/workshop/photo-rules';
 
 /**
  * Photos on a Job Card: front desk at check-in and collection, the
@@ -68,16 +68,24 @@ export async function uploadJobCardPhoto(f: FormData): Promise<{ ok: true } | { 
   }
 }
 
-/** Removes a photo taken by mistake: the person who took it, or the Owner. */
+/**
+ * Removes a photo added by mistake: only the person who added it, and only
+ * until its stage is finished (lib/workshop/photo-rules.ts). The job history
+ * records the removal: who, which stage, and when the photo had been added.
+ */
 export async function deleteJobCardPhoto(photoId: string): Promise<{ ok: true } | { ok: false; error: string }> {
   try {
     const user = await requireUser();
-    const photo = typeof photoId === 'string' && /^[a-z0-9]{20,40}$/.test(photoId) ? await prisma.jobCardPhoto.findUnique({ where: { id: photoId }, select: { id: true, jobCardId: true, takenById: true, stage: true } }) : null;
+    const photo = typeof photoId === 'string' && /^[a-z0-9]{20,40}$/.test(photoId) ? await prisma.jobCardPhoto.findUnique({ where: { id: photoId }, select: { id: true, jobCardId: true, takenById: true, stage: true, caption: true, createdAt: true, jobCard: { select: { status: true } } } }) : null;
     if (!photo) throw new PhotoError(NOT_AVAILABLE);
     await seeJobCard(photo.jobCardId, 'deleteJobCardPhoto');
-    if (photo.takenById !== user.id && !(await allows('workshop.close.approve'))) throw new PhotoError('Only the person who took the photo, or the Owner, can remove it.');
+    if (photo.takenById !== user.id) throw new PhotoError('Only the person who added the photo can remove it.');
+    // And still one of the people who may add photos to this job (front desk, or someone on the job).
+    const rec = await photoRecord(photo.jobCardId);
+    if (!rec || !(await Promise.all(ADD_PHOTOS.map((k) => allows(k, rec)))).some(Boolean)) throw new PhotoError('Only the person who added the photo can remove it.');
+    if (!mayRemovePhoto(photo, user.id, photo.jobCard.status)) throw new PhotoError(`That step is finished, so the photo (${photoStageLabel(photo.stage).toLowerCase()}) stays on the Job Card.`);
     await prisma.jobCardPhoto.delete({ where: { id: photo.id } });
-    await writeAuditLog({ userId: user.id, action: 'job_card.photo_removed', entityType: 'JobCard', entityId: photo.jobCardId, metadata: { photoId: photo.id, stage: photo.stage } });
+    await writeAuditLog({ userId: user.id, action: 'job_card.photo_removed', entityType: 'JobCard', entityId: photo.jobCardId, metadata: { photoId: photo.id, stage: photo.stage, stageLabel: photoStageLabel(photo.stage), caption: photo.caption, addedAt: photo.createdAt.toISOString(), reason: 'Added by mistake' } });
     revalidatePath(`/workshop/job-cards/${photo.jobCardId}`);
     return { ok: true };
   } catch (err) {

@@ -114,7 +114,10 @@ export function planSearch(raw: string): SearchPlan {
   const short = q.length === 1;
   const dashed = compact.replace(/^([A-Z]+)(\d)/, '$1-$2');
   // Matching ignores case, so forms that differ only in case are asked once.
-  const codeForms = [q, compact, dashed].filter((f, i, all) => (f === q || f.length >= 2) && all.findIndex((x) => x.toUpperCase() === f.toUpperCase()) === i);
+  // Plates are kept as written ("LND 455 TE"): one typed without spaces ("LND455TE") also tries the spaced and dashed forms.
+  const plate = /^([A-Z]{2,3})(\d{1,4})([A-Z]{1,3})$/.exec(compact);
+  const plateForms = plate ? [`${plate[1]} ${plate[2]} ${plate[3]}`, `${plate[1]}-${plate[2]}-${plate[3]}`, `${plate[1]}-${plate[2]}${plate[3]}`] : [];
+  const codeForms = [q, compact, dashed, ...plateForms].filter((f, i, all) => (f === q || f.length >= 2) && all.findIndex((x) => x.toUpperCase() === f.toUpperCase()) === i);
   const base = { q, digits, compact, codeForms, short, take: short ? 3 : 5, phones: phonesFor(q, digits) };
   if (!q) return { ...base, kind: 'empty', prefixes: [], textScope: 'none', take: 0 };
 
@@ -148,6 +151,12 @@ function phonesFor(q: string, digits: string): string[] {
   // A local number typed with its leading 0 also matches the international form.
   if (digits.startsWith('0') && digits.length >= 5) out.add(digits.slice(1));
   if (digits.startsWith('234') && digits.length >= 6) out.add(`0${digits.slice(3)}`);
+  // Numbers are kept as written ("0803 123 4567"): a full number typed without spaces also tries that spacing.
+  const local = digits.startsWith('234') && digits.length === 13 ? `0${digits.slice(3)}` : digits;
+  if (local.length === 11 && local.startsWith('0')) {
+    out.add(`${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`);
+    out.add(`+234 ${local.slice(1, 4)} ${local.slice(4, 7)} ${local.slice(7)}`);
+  }
   return [...out];
 }
 

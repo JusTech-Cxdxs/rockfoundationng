@@ -63,7 +63,8 @@ export const suggestion = (page: Page, option: RegExp | string): Locator =>
  * the form is already beside the list and the button is hidden.
  */
 export async function revealSideForm(page: Page, target: string): Promise<void> {
-  const button = page.locator(`button[aria-controls="${target}"]`);
+  // The visible one: while the page streams in, Next can briefly hold a hidden second copy of it.
+  const button = page.locator(`button[aria-controls="${target}"]`).filter({ visible: true }).first();
   // Wide screens (1280 px and over) show the form beside the list: nothing to press.
   if ((page.viewportSize()?.width ?? 1366) >= 1280) return;
   await button.waitFor({ state: 'visible' });
@@ -139,8 +140,12 @@ export async function expectStatus(page: Page, label: string) {
 export async function setJobPeople(page: Page, people: { supervisor?: Person | null; technician?: Person | null }) {
   await test.step(`front desk puts ${[people.supervisor?.name, people.technician?.name].filter(Boolean).join(' and ') || 'nobody'} on the job`, async () => {
     const box = page.getByTestId('job-people');
-    if (!(await box.evaluate((d) => (d as HTMLDetailsElement).open))) await box.locator('summary').click();
     const form = box.locator('form');
+    // Open "Change" until the pickers show (a click landing while the page is still settling can be lost).
+    await expect(async () => {
+      if (!(await box.evaluate((d) => (d as HTMLDetailsElement).open))) await box.locator('summary').click();
+      await expect(form.locator('select[name="technicianId"]')).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 20_000 });
     if (people.supervisor !== undefined) await form.locator('select[name="supervisorId"]').selectOption(people.supervisor ? { label: await optionLabel(form.locator('select[name="supervisorId"]'), people.supervisor.name) } : '');
     if (people.technician !== undefined) await form.locator('select[name="technicianId"]').selectOption(people.technician ? { label: await optionLabel(form.locator('select[name="technicianId"]'), people.technician.name) } : '');
     await form.getByRole('button', { name: 'Save' }).click();

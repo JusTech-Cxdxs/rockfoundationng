@@ -84,6 +84,89 @@ export function flowSteps(j: FlowJob): { key: FlowStepKey; label: string; state:
   });
 }
 
+/** What the timeline needs beyond the status: the dates and who/why (all optional; missing ones are left out). */
+export type TimelineJob = FlowJob & {
+  createdAt?: Date | null;
+  createdByName?: string | null;
+  inspection?: { status: string; completedAt?: Date | null; skippedAt?: Date | null; skipReason?: string | null; inspectedByName?: string | null } | null;
+  partsCount?: number;
+  /** When the last part was listed. */
+  partsListedAt?: Date | null;
+  workStartedAt?: Date | null;
+  readyForCollectionAt?: Date | null;
+  quickbooksUpdatedAt?: Date | null;
+  checkedOutAt?: Date | null;
+  closedAt?: Date | null;
+  collectedByName?: string | null;
+};
+
+export type TimelineStep = { key: FlowStepKey; label: string; state: StepState; at: Date | null; detail: string | null };
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/**
+ * The job's timeline on the Job Card (top to bottom): each step with when it
+ * happened and one line of detail (who opened it, why the inspection was
+ * skipped, the parts, who collected it). The QuickBooks invoice number itself
+ * is only for Accounts and the GMD (`invoiceNumber`); everyone else reads
+ * "Done in QuickBooks". Pure: the page and the tests read the same lines.
+ */
+export function flowTimeline(j: TimelineJob, opts: { invoiceNumber?: boolean } = {}): TimelineStep[] {
+  const insp = j.inspection ?? null;
+  return flowSteps(j).map((step) => {
+    // A cancelled job was still checked in: that step is done, with its date.
+    const s = j.status === 'CANCELLED' && step.key === 'check_in' ? { ...step, state: 'done' as StepState } : step;
+    let at: Date | null = null;
+    let detail: string | null = null;
+    switch (s.key) {
+      case 'check_in':
+        at = j.createdAt ?? null;
+        detail = j.createdByName ? `Opened by ${j.createdByName}` : null;
+        break;
+      case 'inspection':
+        if (insp?.status === 'COMPLETED') { at = insp.completedAt ?? null; detail = insp.inspectedByName ? `Done by ${insp.inspectedByName}` : 'Done'; }
+        else if (insp?.status === 'SKIPPED') { at = insp.skippedAt ?? null; detail = `Skipped${insp.skipReason ? `: ${insp.skipReason}` : ''}${insp.inspectedByName ? ` (${insp.inspectedByName})` : ''}`; }
+        else if (s.state === 'skipped') { at = j.workStartedAt ?? null; detail = 'The work started without an inspection (it can still be done)'; }
+        else if (s.state === 'current' && insp) detail = 'Started, not finished yet';
+        else if (s.state === 'current') detail = 'Optional: do it, or skip it with a reason';
+        break;
+      case 'parts': {
+        const n = j.partsCount ?? 0;
+        if (n && s.state !== 'todo') at = j.partsListedAt ?? null;
+        if (j.status === 'AWAITING_PARTS') detail = `Waiting for parts${n ? ` (${plural(n, 'part')} listed)` : ''}`;
+        else if (n) detail = `${plural(n, 'part')} listed`;
+        else if (s.state === 'done') detail = 'No parts listed';
+        break;
+      }
+      case 'work':
+        at = j.workStartedAt ?? null;
+        // Work started, then stopped for a part: the job is back at "Parts needed"; this step says it was started.
+        if (j.status === 'AWAITING_PARTS') detail = at ? 'Started, now paused: waiting for parts' : null;
+        else detail = j.completedAt ? 'Work finished' : at ? 'Started' : null;
+        break;
+      case 'ready':
+        at = j.readyForCollectionAt ?? null;
+        if (s.state === 'current' || (s.state === 'todo' && j.completedAt)) detail = 'Waiting for the final checks';
+        else if (s.state === 'done') detail = at ? 'The vehicle was ready for the customer' : 'Not marked ready before it left the workshop';
+        break;
+      case 'invoice':
+        if (j.quickbooksInvoiceNo && s.state === 'todo') detail = 'QuickBooks invoice number already put on (before the work finished)';
+        else if (j.quickbooksInvoiceNo) { at = j.quickbooksUpdatedAt ?? null; detail = opts.invoiceNumber ? `QuickBooks invoice ${j.quickbooksInvoiceNo}` : 'Done in QuickBooks'; }
+        else if (s.state === 'skipped') detail = j.status === 'CLOSED' ? 'Closed before the QuickBooks invoice number was put on' : 'Collected before the QuickBooks invoice number was put on';
+        else if (s.state === 'current') detail = 'Waiting for Accounts (QuickBooks invoice number)';
+        // Work finished: the job is already on Accounts' Ready to invoice list.
+        else if (s.state === 'todo' && j.completedAt) detail = 'Accounts can put the QuickBooks invoice number on now';
+        break;
+      case 'closed':
+        at = j.checkedOutAt ?? j.closedAt ?? null;
+        if (j.status === 'CHECKED_OUT') detail = j.collectedByName ? `Collected by ${j.collectedByName}` : 'Collected';
+        else if (j.status === 'CLOSED') detail = 'Closed at the desk: waiting to be collected';
+        break;
+    }
+    return { ...s, at, detail };
+  });
+}
+
 /**
  * The Job Card's status badge in this edition: the name of the step the job
  * is at in the flow (so the badge and the stepper never disagree), with the
@@ -95,6 +178,8 @@ export function flowBadgeLabel(j: FlowJob): string {
   if (j.status === 'CHECKED_OUT') return 'Collected and closed';
   if (j.status === 'CLOSED') return 'Closed: waiting to be collected';
   if (j.status === 'READY_FOR_COLLECTION') return 'Ready for collection';
+  // Work finished, not yet ready: still the work step, but it says the work is done (it is on Accounts' list already).
+  if (j.status === 'COMPLETED') return 'Work in progress: finished';
   const now = currentStep(j);
   return FLOW_STEPS.find((s) => s.key === now)?.label ?? 'Check in';
 }

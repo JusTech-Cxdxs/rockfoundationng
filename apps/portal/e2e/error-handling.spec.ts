@@ -101,3 +101,45 @@ test('a missing record shows the branded "Page not found", never an error screen
     await page.waitForURL(/\/dashboard/, { waitUntil: 'commit', timeout: 10_000 });
   }).toPass({ timeout: 45_000 });
 });
+
+/**
+ * Next.js's own last-resort screen ("Application error: a client-side
+ * exception…") sits above every error screen of ours. When it appears (the
+ * React #310 fault while a not-found page opens), the crash guard
+ * (packages/utils/src/crash-guard.ts) shows "Page not found" with "Go back"
+ * instead, and Go back returns to the page before. Here the fallback is drawn
+ * exactly as Next.js draws it.
+ */
+async function drawNextFallback(page: import('@playwright/test').Page) {
+  await page.evaluate(() => {
+    document.documentElement.id = '__next_error__';
+    document.body.innerHTML = '<div><div><h2>Application error: a client-side exception has occurred while loading localhost (see the browser console for more information).</h2></div></div>';
+  });
+}
+
+test('the blank "Application error" screen never shows: "Page not found" with "Go back" instead (staff portal)', async ({ page }) => {
+  await as(page, 'front-desk');
+  await gotoSettled(page, '/dashboard');
+  await gotoSettled(page, '/workshop/job-cards');
+  const since = new Date();
+  await drawNextFallback(page);
+  const screen = page.getByTestId('crash-guard');
+  await expect(screen.getByRole('heading', { name: 'Page not found' })).toBeVisible();
+  await expect(page.getByText('Application error')).toHaveCount(0);
+  // Reported like our own error screens: stored under a reference IT can look up.
+  await expect.poll(async () => db().errorEvent.count({ where: { name: 'RouterFallback', createdAt: { gte: since } } }), { timeout: 15_000 }).toBeGreaterThan(0);
+  await screen.getByRole('button', { name: 'Go back' }).click();
+  await page.waitForURL(/\/dashboard$/);
+  await expect(page.getByTestId('crash-guard')).toHaveCount(0);
+  await expect(page.locator('main').first()).toBeVisible();
+});
+
+test('a working page is never touched by the guard', async ({ page }) => {
+  await as(page, 'front-desk');
+  await gotoSettled(page, '/dashboard');
+  // Our own error screens and ordinary pages carry no __next_error__ marker: nothing is replaced.
+  await page.evaluate(() => { document.body.insertAdjacentHTML('beforeend', '<p id="probe">Application error is just words here</p>'); });
+  await page.waitForTimeout(300);
+  await expect(page.locator('#probe')).toBeVisible();
+  await expect(page.getByTestId('crash-guard')).toHaveCount(0);
+});

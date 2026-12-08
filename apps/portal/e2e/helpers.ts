@@ -263,6 +263,30 @@ export async function countMail(request: APIRequestContext, to: string, subject:
   return list.filter((m) => subject.test(m.Subject)).length;
 }
 
+/** The subjects of every email to `to` about `text` (e.g. a Job Card number) that arrived after `since`. */
+export async function mailSince(request: APIRequestContext, to: string, text: string, since: number): Promise<string[]> {
+  const res = await request.get(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}&limit=200`);
+  const list = ((await res.json()) as { messages?: { Subject: string; Created: string }[] }).messages ?? [];
+  return list.filter((m) => m.Subject.includes(text) && +new Date(m.Created) >= since - 2000).map((m) => m.Subject);
+}
+
+/** Every email to this address whose subject contains the text, by id, once nothing new has arrived for `quiet` ms. */
+export async function settledMail(request: APIRequestContext, to: string, text: string, quiet = 3000): Promise<Map<string, string>> {
+  const read = async () => {
+    const res = await request.get(`${MAIL}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}&limit=200`);
+    const list = ((await res.json()) as { messages?: { ID: string; Subject: string }[] }).messages ?? [];
+    return new Map(list.filter((m) => m.Subject.includes(text)).map((m) => [m.ID, m.Subject]));
+  };
+  let last = await read();
+  for (let i = 0; i < 10; i++) {
+    await new Promise((r) => setTimeout(r, quiet));
+    const now = await read();
+    if (now.size === last.size) return now;
+    last = now;
+  }
+  return last;
+}
+
 /** The first link in an email whose text or URL matches. */
 export function linkIn(html: string, match: RegExp): string {
   const links = [...html.matchAll(/href="([^"]+)"/g)].map((m) => m[1]!.replace(/&amp;/g, '&'));

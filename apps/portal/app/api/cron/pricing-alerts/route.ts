@@ -19,7 +19,7 @@ import { prisma } from '@ejo/database';
 import { runDemoPulseForAll } from '@/lib/demo/pulse';
 import { runDueExportSchedules } from '@/lib/exports/schedule-server';
 import { moduleIsOn } from '@/lib/modules';
-import { fillCallbackList } from '@/lib/customer-care/server';
+import { fillCallbackList, sendRatingRequests } from '@/lib/customer-care/server';
 
 // The daily run does many jobs one after another, the demo's day last.
 export const maxDuration = 60;
@@ -48,6 +48,9 @@ export async function GET(request: NextRequest) {
   // birthdays today and services due within a week (each call made once).
   const care = await fillCallbackList().catch((err) => { logFailure('Callback list run failed', err); return null; });
   if (care) await recordJobRun('callback-list', { birthdayCalls: care.birthdays, serviceDueCalls: care.serviceDue });
+  // "How did we do?" the morning after collection (the collection itself sends one email: "collected, thank you").
+  const ratings = await sendRatingRequests().catch((err) => { logFailure('"How did we do?" run failed', err); return null; });
+  if (ratings) await recordJobRun('rating-requests', { asked: ratings.asked });
 
   const groups = moduleIsOn('inventory') ? await getOpenPricingAlertsForDigest() : [];
   const portalUrl = portalBaseUrl();

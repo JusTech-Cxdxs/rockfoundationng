@@ -1,3 +1,5 @@
+import { crashGuardScript } from '@ejo/utils/crash-guard';
+
 // Sets the .dark class on <html> before hydration/paint so toggling
 // between light/dark never causes a visible flash of the wrong theme.
 // Also restores the saved language + text direction the same way, so a
@@ -17,4 +19,6 @@ export const themeInitScript = `
     }
   } catch (e) {}
 })();
-`;
+`
+  // The crash guard rides with it (same hash in the Content-Security-Policy): packages/utils/src/crash-guard.ts.
+  + crashGuardScript({ home: '/', homeLabel: 'Home', reportUrl: '/api/error-report' });

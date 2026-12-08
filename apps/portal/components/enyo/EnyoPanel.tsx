@@ -17,6 +17,7 @@ import { DEFAULT_PREFS, readPrefs, writePrefs, type EnyoPrefs } from './prefs';
 import { ENYO_ASK_EVENT } from './ask-event';
 import { createMouthDriver, joinSpoken, useSpeechInput, useSpeechOutput, type MouthDriver } from './voice';
 import { useChatViewport } from '@ejo/enyo/src/ui/useChatViewport';
+import { TUCKED_STYLE, useLauncherTuck } from '@ejo/enyo/src/ui/useLauncherTuck';
 
 /**
  * Enyo in the staff portal: a floating launcher (bottom-right) and a chat
@@ -36,7 +37,7 @@ const PANEL_CSS = `
 .enyo-sheet{animation:enyo-sheet-in .28s cubic-bezier(.2,.8,.2,1)}
 .enyo-scrim{animation:ejo-fade .2s ease}
 .enyo-bubble{animation:enyo-bubble-in .45s cubic-bezier(.2,.9,.3,1.2)}
-.enyo-launcher{transition:transform .2s ease, box-shadow .2s ease}
+.enyo-launcher{transition:transform .2s ease, translate .2s ease, opacity .2s ease, box-shadow .2s ease}
 .enyo-launcher:hover{transform:translateY(-2px)}
 .enyo-typing{display:inline-flex;gap:3px}
 .enyo-typing i{width:5px;height:5px;border-radius:50%;background:var(--ejo-primary);animation:enyo-type 1.1s ease-in-out infinite}
@@ -387,6 +388,9 @@ export function EnyoPanel({ userId, userName, roleName, canManage }: { userId: s
         : streaming ? 'Answering…'
           : ready ? 'Here to help' : 'Not switched on yet';
 
+  // Phones: the button tucks to the screen's edge whenever it would cover something to tap (scrolling, typing).
+  const tucked = useLauncherTuck(launcherRef, !open);
+
   if (!visible) return null;
 
   const onComposerKey = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
@@ -407,7 +411,7 @@ export function EnyoPanel({ userId, userName, roleName, canManage }: { userId: s
       {/* The launcher, and the once-a-day greeting above it. */}
       {!open ? (
         <div className="pointer-events-none fixed bottom-[calc(1rem+env(safe-area-inset-bottom))] print:hidden right-[calc(1rem+env(safe-area-inset-right))] z-[45] flex flex-col items-end gap-3">
-          {greeting ? (
+          {greeting && !tucked ? (
             <div role="status" className="enyo-bubble pointer-events-auto relative w-[min(19rem,calc(100vw-2rem))] rounded-[var(--ejo-radius-lg)] rounded-br-md border border-[var(--ejo-border)] bg-[var(--ejo-bg)] p-1 shadow-[0_18px_40px_-18px_rgba(15,23,42,0.45)]">
               <button type="button" onClick={openPanel} className="block w-full rounded-[calc(var(--ejo-radius-lg)-4px)] py-2.5 pl-3 pr-10 text-left text-sm leading-snug text-[var(--ejo-text)] hover:bg-[var(--ejo-surface)]">
                 {greeting}
@@ -427,7 +431,9 @@ export function EnyoPanel({ userId, userName, roleName, canManage }: { userId: s
             aria-haspopup="dialog"
             title={`${name} (Ctrl+J)`}
             data-enyo-launcher=""
-            className={`enyo-launcher pointer-events-auto relative inline-flex h-14 w-14 items-center justify-center rounded-full border-2 border-[var(--ejo-bg)] bg-[var(--ejo-bg)] shadow-[0_10px_28px_-10px_rgba(22,163,74,0.55),0_2px_6px_rgba(15,23,42,0.18)] ring-2 ring-[color-mix(in_srgb,var(--ejo-primary)_55%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ejo-primary)] ${ready ? '' : 'opacity-70 grayscale-[0.6]'}`}
+            data-tucked={tucked ? 'true' : undefined}
+            style={tucked ? TUCKED_STYLE : undefined}
+            className={`enyo-launcher pointer-events-auto relative inline-flex h-14 w-14 transition-[transform,translate,opacity] duration-200 ease-out motion-reduce:transition-none items-center justify-center rounded-full border-2 border-[var(--ejo-bg)] bg-[var(--ejo-bg)] shadow-[0_10px_28px_-10px_rgba(22,163,74,0.55),0_2px_6px_rgba(15,23,42,0.18)] ring-2 ring-[color-mix(in_srgb,var(--ejo-primary)_55%,transparent)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[var(--ejo-primary)] ${ready ? '' : 'opacity-70 grayscale-[0.6]'}`}
           >
             <EnyoAvatar mood={wave ? 'wave' : 'idle'} size={50} hair={prefs.hair} glasses={prefs.glasses} />
           </button>

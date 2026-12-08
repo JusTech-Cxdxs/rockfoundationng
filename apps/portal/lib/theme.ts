@@ -1,3 +1,5 @@
+import { crashGuardScript } from '@ejo/utils/crash-guard';
+
 /** Light / Dark / System — stored per device in a cookie (1 year). */
 export type ThemeChoice = 'light' | 'dark' | 'system';
 export const THEME_COOKIE = 'ejo-theme';
@@ -10,4 +12,6 @@ export function parseTheme(v: string | null | undefined): ThemeChoice {
 /** Runs in <head> before the first paint: an explicit choice is applied at
  * once (System needs nothing — the CSS media query handles it), so no page
  * ever flashes the wrong colours. Kept tiny and dependency-free. */
-export const THEME_BOOT_SCRIPT = `(function(){try{var m=document.cookie.match(/(?:^|; )${THEME_COOKIE}=(light|dark)/);if(m)document.documentElement.setAttribute('data-theme',m[1]);}catch(e){}})();`;
+export const THEME_BOOT_SCRIPT = `(function(){try{var m=document.cookie.match(/(?:^|; )${THEME_COOKIE}=(light|dark)/);if(m)document.documentElement.setAttribute('data-theme',m[1]);}catch(e){}})();`
+  // The crash guard rides with it (same hash in the Content-Security-Policy): packages/utils/src/crash-guard.ts.
+  + crashGuardScript({ home: '/dashboard', homeLabel: 'Dashboard', reportUrl: '/api/error-report' });

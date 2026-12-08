@@ -14,7 +14,8 @@
     "./appointments": "./src/appointments.ts",
     "./fleet-report": "./src/fleet-report.ts",
     "./edition": "./src/edition.ts",
-    "./dates": "./src/dates.ts"
+    "./dates": "./src/dates.ts",
+    "./crash-guard": "./src/crash-guard.ts"
   },
   "typesVersions": {
     "*": {
@@ -44,6 +45,9 @@
       ],
       "dates": [
         "src/dates.ts"
+      ],
+      "crash-guard": [
+        "src/crash-guard.ts"
       ]
     }
   }

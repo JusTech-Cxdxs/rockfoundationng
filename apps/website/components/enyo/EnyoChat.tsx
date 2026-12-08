@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent, type Keyboard
 import { EnyoAvatar } from '@ejo/enyo/src/ui/EnyoAvatar';
 import { readEvents, type EnyoEvent } from '@ejo/enyo/src/protocol';
 import { useChatViewport } from '@ejo/enyo/src/ui/useChatViewport';
+import { TUCKED_STYLE, useLauncherTuck } from '@ejo/enyo/src/ui/useLauncherTuck';
 import { joinSpoken, useSpeechInput } from '@ejo/enyo/src/ui/speechInput';
 import { EnyoMarkdown } from './EnyoMarkdown';
 import { usePathname } from 'next/navigation';
@@ -282,6 +283,9 @@ export function EnyoChat({ variant }: { variant: 'portal' | 'public' }) {
     input.current?.focus();
   };
 
+  // Phones: the button tucks to the screen's edge whenever it would cover something to tap (scrolling, typing).
+  const tucked = useLauncherTuck(button, !open && Boolean(status?.ready));
+
   if (!status?.ready) return null;
 
   const lift = variant === 'portal' ? 'bottom-[calc(env(safe-area-inset-bottom)+5.25rem)] lg:bottom-6' : 'bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:bottom-6';
@@ -289,7 +293,7 @@ export function EnyoChat({ variant }: { variant: 'portal' | 'public' }) {
 
   return (
     <>
-      {!open && nudge ? (
+      {!open && nudge && !tucked ? (
         <div role="status" aria-live="polite" data-testid="enyo-nudge" className={`ejo-rise fixed right-[calc(env(safe-area-inset-right)+1rem)] z-[45] mb-16 w-[min(18rem,calc(100vw-2rem))] rounded-[var(--ejo-radius-lg)] border border-[var(--ejo-border)] bg-[var(--ejo-surface)] p-3 text-sm text-[var(--ejo-text)] shadow-xl sm:right-6 ${variant === 'portal' ? '' : 'bottom-[calc(env(safe-area-inset-bottom)+1.25rem)] sm:bottom-6'}`}>
           <p className="pr-6">{nudge.line}</p>
           <button type="button" aria-label="No thanks" onClick={() => setNudge(null)} className="absolute right-1.5 top-1.5 flex h-8 w-8 items-center justify-center rounded-full text-[var(--ejo-text-muted)] hover:bg-[var(--ejo-bg)]">×</button>
@@ -307,7 +311,9 @@ export function EnyoChat({ variant }: { variant: 'portal' | 'public' }) {
           aria-haspopup="dialog"
           aria-label={`Ask ${name}`}
           data-testid="enyo-chat-button"
-          className={`ejo-rise fixed right-[calc(env(safe-area-inset-right)+1rem)] z-[45] flex h-14 min-w-14 items-center justify-center gap-2 rounded-full bg-[var(--ejo-primary)] px-4 text-white shadow-lg shadow-[var(--ejo-primary)]/25 transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ejo-primary)]/35 motion-reduce:transition-none motion-reduce:hover:scale-100 sm:right-6 ${lift}`}
+          data-tucked={tucked ? 'true' : undefined}
+          style={tucked ? TUCKED_STYLE : undefined}
+          className={`ejo-rise fixed right-[calc(env(safe-area-inset-right)+1rem)] z-[45] flex h-14 min-w-14 items-center justify-center gap-2 rounded-full bg-[var(--ejo-primary)] px-4 text-white shadow-lg shadow-[var(--ejo-primary)]/25 transition-[transform,translate,opacity] duration-200 hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[var(--ejo-primary)]/35 motion-reduce:transition-none motion-reduce:hover:scale-100 sm:right-6 ${lift}`}
         >
           <span className="-ml-2 overflow-hidden rounded-full bg-white/95"><EnyoAvatar size={40} mood="idle" /></span>
           <span className="hidden text-sm font-semibold sm:inline">Ask {name}</span>

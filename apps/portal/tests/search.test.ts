@@ -73,7 +73,7 @@ test('"KJA-219" is a plate, not a reference: names and codes, no number columns'
   assert.equal(p.textScope, 'all');
   assert.equal(p.compact, 'KJA219');
   assert.deepEqual(p.codeForms, ['KJA-219', 'KJA219']);
-  assert.deepEqual(planSearch('kja219gx').codeForms, ['kja219gx', 'KJA-219GX'], 'typed without the dash still finds KJA-219GX');
+  assert.deepEqual(planSearch('kja219gx').codeForms, ['kja219gx', 'KJA-219GX', 'KJA 219 GX', 'KJA-219-GX'], 'typed without the dash or spaces still finds KJA-219GX or KJA 219 GX');
   for (const x of REFERENCE_PREFIXES) assert.deepEqual(numberFilters(p, x), []);
 });
 
@@ -158,4 +158,25 @@ test('the search hint offers only the references of areas that are on (no invoic
   for (const x of ['INV', 'RCT', 'CN', 'RF', 'QBX', 'GRN', 'PRS', 'CS', 'SC', 'CLM']) assert.ok(!(off as string[]).includes(x), x);
   for (const x of ['JC', 'VX', 'BC', 'SUP', 'IMP', 'EXP', 'MTG']) assert.ok((off as string[]).includes(x), x);
   assert.deepEqual(searchablePrefixes(() => true), REFERENCE_PREFIXES);
+});
+
+test('a plate or phone typed without spaces still finds the one kept with spaces', () => {
+  const plate = planSearch('LND455TE');
+  assert.ok(plate.codeForms.includes('LND 455 TE'), plate.codeForms.join(' | '));
+  assert.ok(plate.codeForms.includes('LND-455-TE'));
+  assert.ok(planSearch('ota150ne').codeForms.includes('OTA 150 NE'));
+  const phone = planSearch('08000000203');
+  assert.ok(phone.phones.includes('0800 000 0203'), phone.phones.join(' | '));
+  assert.ok(phone.phones.includes('+234 800 000 0203'));
+  assert.ok(planSearch('2348000000203').phones.includes('0800 000 0203'));
+  // Names are untouched.
+  assert.deepEqual(planSearch('Emeka').codeForms, ['Emeka']);
+});
+
+test('technicians see no customer phone in search, the same rule as the Job Card', () => {
+  const src = readFileSync(join(process.cwd(), 'lib', 'actions', 'search.ts'), 'utf8');
+  assert.match(src, /const hideContact = await hidesCustomerContact\(\);/);
+  assert.match(src, /phones: customerPhones\(\['customer\.phone'\]\)/, 'a phone typed finds no Job Card through its customer');
+  assert.match(src, /phones: customerPhones\(\['phone', 'altPhone'\]\)/, 'nor the customer');
+  assert.match(src, /sub: dot\(hideContact \? null : r\.phone, `On \$\{job\.jobNumber\}`\)/);
 });

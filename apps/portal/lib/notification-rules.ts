@@ -41,7 +41,7 @@ export const ALL_ACTIVITY_ROLES = ['owner'];
 // Kept in Audit Logs and on the customer's CRM page, but not news for staff:
 // routine sign-ins and password activity by customers on their own portal.
 export const HIDDEN_ACTIONS = [
-  'security.email_sent', 'security.email_failed', 'system.job_run',
+  'security.email_sent', 'security.email_failed', 'system.job_run', 'job_card.rating_requested',
   'customer.signed_in', 'customer.password_reset_requested', 'customer.password_reset', 'customer.password_changed', 'customer.preferences_updated',
   // Personal: a person's own reminders (kept in Audit Logs, never news for colleagues).
   'reminder.sent', 'reminder.created', 'reminder.changed', 'reminder.snoozed', 'reminder.done', 'reminder.cancelled', 'reminder.delegate_granted', 'reminder.delegate_withdrawn',
@@ -70,6 +70,9 @@ export const MONEY_AND_STORE_ACTIONS = [
   'quickbooks.online_connected', 'quickbooks.online_disconnected', 'quickbooks.online_sent', 'refund.completed', 'refund.recorded',
   'stock_count.approved', 'stock_count.recorded', 'stock_count.rejected',
 ];
+
+/** Shown as news to Accounts and managers, never to a technician who cannot see the QuickBooks numbers. */
+export const TECHNICIAN_HIDDEN_ACTIONS = ['job_card.quickbooks_numbers_set'] as const;
 
 /** The actions never shown as news in this edition. */
 export const HIDDEN_ACTIONS_IN_EDITION: string[] = financeInEdition() ? HIDDEN_ACTIONS : [...HIDDEN_ACTIONS, ...MONEY_AND_STORE_ACTIONS];

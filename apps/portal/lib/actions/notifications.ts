@@ -16,7 +16,7 @@ import { getDashboardNotifications, type DashboardNotification } from './dashboa
 import { securityActionLabel, securityActionDetail } from '@/lib/security-labels';
 import {
   entityTypesForRoles, recordUrl, areaOf, HIDDEN_ACTIONS_IN_EDITION, describeApiEntry, BROADCAST_CATEGORIES, DURATIONS,
-  broadcastEnd, durationLabel, broadcastState, reaches, isCustomerAudience, type BroadcastState,
+  broadcastEnd, durationLabel, broadcastState, reaches, isCustomerAudience, type BroadcastState, TECHNICIAN_HIDDEN_ACTIONS,
   BROADCAST_ANALYTICS_PERIOD, broadcastAnalyticsSince,
 } from '@/lib/notification-rules';
 import { deliverDueBroadcastEmails } from '@/lib/broadcast-delivery';
@@ -36,6 +36,13 @@ async function meUncached(): Promise<Me> {
   if (!u) throw new NotificationError('Not signed in.');
   const slugs = u.roles.map((r: { role: { slug: string } }) => r.role.slug);
   return { id: u.id, fullName: u.fullName, organisationId: u.organisationId, branchId: u.branchId, departmentId: u.departmentId, roleSlugs: slugs, isMaster: u.roles.some((r: { role: { isSuperAdmin: boolean } }) => r.role.isSuperAdmin) };
+}
+
+/** Events this person is never shown as activity: a technician (who cannot see or set the
+ * QuickBooks numbers) is not told when Accounts sets them. */
+async function actionsHiddenFrom(m: Me): Promise<string[]> {
+  if (m.isMaster || !m.roleSlugs.includes('technician')) return [];
+  return (await allows('workshop.quickbooks_ref.manage').catch(() => false)) ? [] : [...TECHNICIAN_HIDDEN_ACTIONS];
 }
 
 // ── Activity (from the audit trail) ───────────────────────────────────
@@ -85,11 +92,13 @@ export async function getActivityFeed(opts: { unreadOnly?: boolean; take?: numbe
   // so they know when money is expected or moves.
   const financeWatch = m.roleSlugs.includes('accounts') ? [{ action: { contains: 'payment' } }, { action: { contains: 'refund' } }, { action: { contains: 'customer_notified' } }] : [];
   const involved = [...byType.entries()].map(([entityType, ids]) => ({ entityType, entityId: { in: ids } }));
+  // The QuickBooks numbers are Accounts' business: a technician on the job is not told when they are set.
+  const hiddenForMe = await actionsHiddenFrom(m);
   const where = {
     // Only this organisation's events (the platform team sees every organisation).
     ...(m.isMaster ? {} : { organisationId: m.organisationId ?? '__no_organisation__' }),
     createdAt: { gte: since },
-    action: { notIn: HIDDEN_ACTIONS_IN_EDITION },
+    action: { notIn: [...HIDDEN_ACTIONS_IN_EDITION, ...hiddenForMe] },
     // Not the low-level data journal, and not failed API attempts.
     NOT: [{ entityType: { startsWith: 'db:' } }, { action: { endsWith: '.failed' } }, ...(privateHelp.length ? [{ entityType: 'SupportTicket', entityId: { in: privateHelp } }] : [])],
     OR: [{ userId: null }, { userId: { not: m.id } }],

@@ -81,7 +81,7 @@ export function AppointmentForm({
       ) : (
         <div>
           <label htmlFor="appointment-form-ownerId" className={label}>Whose calendar</label>
-          <select id="appointment-form-ownerId" name="ownerId" required defaultValue={defaults?.ownerId ?? owners.find((o) => o.mine)?.id ?? ''} className={input}>
+          <select data-search="person" id="appointment-form-ownerId" name="ownerId" required defaultValue={defaults?.ownerId ?? owners.find((o) => o.mine)?.id ?? ''} className={input}>
             <option value="" disabled>Choose…</option>
             {owners.map((o) => <option key={o.id} value={o.id}>{o.fullName}{o.mine ? ' (mine)' : ''}</option>)}
           </select>

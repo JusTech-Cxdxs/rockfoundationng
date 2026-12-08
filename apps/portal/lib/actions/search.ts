@@ -15,6 +15,7 @@ import { moduleIsOn } from '@/lib/modules';
 import { financeOn } from '@/lib/modules';
 import { routeAllowed, ruleFor } from '@/lib/authz/routes';
 import { EDITION } from '@ejo/utils/edition';
+import { hidesCustomerContact } from '@/lib/workshop/customer-contact';
 
 /** Operations-only edition: invoices, receipts, refunds and credit notes are in QuickBooks, never in search. */
 const MONEY = financeOn();
@@ -108,8 +109,10 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
     return reaches.some((r) => r.branchId === undefined) ? {} : { OR: reaches };
   };
   const canWorkshop = allowed('workshop.view');
+  // Job Cards: whoever may open one (Accounts opens them from their lists without the workshop board; a technician opens their own).
+  const canJobs = allowed('workshop.job_card.view');
   const [jobReach, storeReach, securityReach, prsReach, grnReach, saleReach, countReach] = await Promise.all([
-    canWorkshop ? reachAny(['workshop.job_card.view']) : null,
+    canJobs ? reachAny(['workshop.job_card.view']) : null,
     storeOn ? reachAny(['store.view']) : null,
     reachAny(['security.view']),
     canWorkshop && storeOn ? reachAny(['workshop.job_card.view', 'store.view']) : null,
@@ -147,10 +150,14 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
   }
   const W = <T,>(w: Where) => w as T;
   const newest = { createdAt: 'desc' } as const;
+  const JOB_PEOPLE = { id: true, jobNumber: true, branchId: true, supervisorId: true, assignedTechnicianId: true, createdById: true } as const;
+  // Technicians do not see a customer's phone (the same rule as the Job Card): none shown, and a phone number typed finds no customer.
+  const hideContact = await hidesCustomerContact();
+  const customerPhones = (fields: string[]) => (hideContact ? [] : fields);
 
   const [jcs, prs, grns, sales, counts, refunds, invoices, receipts, creditNotes, supplierClaims, exits, broadcasts, tickets, imports, exportJobs, qbExports, meetings, vehicles, customers, parts, branches, departments, staff] = await Promise.all([
-    find(jobReach, { numbers: [['JC', 'jobNumber']], text: ['customer.fullName'], codes: ['vehicle.plateNumber'], phones: ['customer.phone'] },
-      (w) => prisma.jobCard.findMany({ where: W<Prisma.JobCardWhereInput>(w), take, orderBy: newest, select: { id: true, branchId: true, jobNumber: true, status: true, customer: { select: { fullName: true } }, vehicle: { select: { plateNumber: true } } } })),
+    find(jobReach, { numbers: [['JC', 'jobNumber']], text: ['customer.fullName'], codes: ['vehicle.plateNumber'], phones: customerPhones(['customer.phone']) },
+      (w) => prisma.jobCard.findMany({ where: W<Prisma.JobCardWhereInput>(w), take, orderBy: newest, select: { id: true, branchId: true, jobNumber: true, status: true, supervisorId: true, assignedTechnicianId: true, createdById: true, customer: { select: { fullName: true } }, vehicle: { select: { plateNumber: true } } } })),
     find(prsReach, { numbers: [['PRS', 'referenceNumber']] },
       (w) => prisma.partRequestSlip.findMany({ where: W<Prisma.PartRequestSlipWhereInput>(w), take, orderBy: newest, select: { id: true, branchId: true, referenceNumber: true, status: true, jobCard: { select: { jobNumber: true } } } })),
     find(grnReach, { numbers: [['GRN', 'referenceNumber']], text: ['supplierName'] },
@@ -189,10 +196,12 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
     // Scheduling: appointments on the calendars this person keeps or books for, or takes part in (all, for a Scheduling Admin).
     find((allowed('schedule.view') || allowed('schedule.manage')) && { branch: { businessUnit: mineOrg }, ...(allowed('schedule.manage') ? {} : { OR: [{ ownerId: user.id }, { createdById: user.id }, { participants: { some: { userId: user.id } } }, { owner: { calendarDelegatesAsOwner: { some: { delegateId: user.id } } } }] }) }, { numbers: [['MTG', 'number']], text: ['title'] },
       (w) => prisma.staffAppointment.findMany({ where: W<Prisma.StaffAppointmentWhereInput>(w), take, orderBy: { startsAt: 'desc' }, select: { id: true, number: true, title: true, startsAt: true } })),
-    find(canCustomers && { customer: mineOrg }, { text: ['make', 'model'], codes: ['plateNumber', 'chassisNumber', 'engineNumber'] },
-      (w) => prisma.customerVehicle.findMany({ where: W<Prisma.CustomerVehicleWhereInput>(w), take, select: { id: true, make: true, model: true, plateNumber: true, chassisNumber: true, customer: { select: { fullName: true } } } })),
-    find(canCustomers && mineOrg, { text: ['fullName', 'email'], phones: ['phone', 'altPhone'] },
-      (w) => prisma.customer.findMany({ where: W<Prisma.CustomerWhereInput>(w), take, select: { id: true, fullName: true, phone: true } })),
+    // The desk finds every vehicle and customer; anyone else who opens Job Cards (Accounts, a technician)
+    // finds those on the jobs they may open, and each opens on that job.
+    find(canCustomers ? { customer: mineOrg } : jobReach && { customer: mineOrg, jobCards: { some: jobReach } }, { text: ['make', 'model'], codes: ['plateNumber', 'chassisNumber', 'engineNumber'] },
+      (w) => prisma.customerVehicle.findMany({ where: W<Prisma.CustomerVehicleWhereInput>(w), take, select: { id: true, make: true, model: true, plateNumber: true, chassisNumber: true, customer: { select: { fullName: true } }, jobCards: canCustomers ? false : { where: W<Prisma.JobCardWhereInput>(jobReach ?? {}), orderBy: newest, take: 5, select: JOB_PEOPLE } } })),
+    find(canCustomers ? mineOrg : jobReach && { ...mineOrg, jobCards: { some: jobReach } }, { text: ['fullName', hideContact ? '' : 'email'].filter(Boolean), phones: customerPhones(['phone', 'altPhone']) },
+      (w) => prisma.customer.findMany({ where: W<Prisma.CustomerWhereInput>(w), take, select: { id: true, fullName: true, phone: true, jobCards: canCustomers ? false : { where: W<Prisma.JobCardWhereInput>(jobReach ?? {}), orderBy: newest, take: 5, select: JOB_PEOPLE } } })),
     find(storeReach, { text: ['name'], codes: ['partNumber', 'barcode'] },
       (w) => prisma.part.findMany({ where: W<Prisma.PartWhereInput>(w), take, select: { id: true, branchId: true, partNumber: true, name: true } })),
     // Branches: only while several branches are switched on (EDITION.multiBranch).
@@ -208,6 +217,11 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
   // department-scoped approver reaches their own branch only, though the query fence is wider).
   const opens = (keys: PermissionKey[], branchId: string | null | undefined) => keys.some((k) => decide(principal, k, { branchId: branchId ?? null }).allowed);
   const JOB: PermissionKey[] = ['workshop.job_card.view'];
+  /** The Job Card page's own decision (lib/actions/workshop.ts getJobCard): branch, and for "their own jobs" the people on it. */
+  const opensJob = (r: { branchId: string | null; supervisorId?: string | null; assignedTechnicianId?: string | null; createdById?: string | null }) =>
+    decide(principal, 'workshop.job_card.view', { branchId: r.branchId ?? null, assigneeIds: [r.supervisorId, r.assignedTechnicianId], ownerIds: [r.createdById] }).allowed;
+  /** Vehicles and customers found through jobs: the newest of those jobs this person opens. */
+  const jobOf = (r: { jobCards?: { id: string; jobNumber: string; branchId: string | null; supervisorId: string | null; assignedTechnicianId: string | null; createdById: string | null }[] | null }) => (r.jobCards ?? []).find(opensJob) ?? null;
   const SEC: PermissionKey[] = ['security.view'];
   const words = (s: string) => s.toLowerCase().replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
   const dot = (...parts: (string | null | undefined)[]) => parts.filter(Boolean).join(' · ') || undefined;
@@ -215,7 +229,7 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
   const ref = (prefix: RefPrefix, group: string, hits: SearchHit[]): SearchGroup => ({ group, prefix, hits });
   const groups: SearchGroup[] = [
     { group: 'Pages', hits: pages },
-    ref('JC', 'Job Cards', jcs.filter((r) => opens(JOB, r.branchId)).map((r) => ({ label: r.jobNumber, sub: dot(r.customer.fullName, r.vehicle?.plateNumber, words(r.status)), href: referenceUrl('JC', r.id) }))),
+    ref('JC', 'Job Cards', jcs.filter(opensJob).map((r) => ({ label: r.jobNumber, sub: dot(r.customer.fullName, r.vehicle?.plateNumber, words(r.status)), href: referenceUrl('JC', r.id) }))),
     ref('PRS', 'Parts requests', prs.filter((r) => opens(['workshop.job_card.view', 'store.view'], r.branchId)).map((r) => ({ label: r.referenceNumber, sub: dot(r.jobCard?.jobNumber, words(r.status)), href: referenceUrl('PRS', r.id) }))),
     ref('GRN', 'Goods receipts', grns.map((r) => ({ label: r.referenceNumber, sub: r.supplierName, href: referenceUrl('GRN', r.id) }))),
     ref('CS', 'Counter sales', sales.map((r) => ({ label: r.number, sub: dot(r.buyerName, `₦${Number(r.total).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`), href: referenceUrl('CS', r.id) }))),
@@ -234,9 +248,18 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
     ref('QBX', 'QuickBooks exports', qbExports.map((r) => ({ label: r.number, sub: dot(`${r.fromDay.split('-').reverse().join('/')} to ${r.toDay.split('-').reverse().join('/')}`, r.format), href: referenceUrl('QBX', r.id) }))),
     ref('MTG', 'Appointments', meetings.map((r) => ({ label: r.number, sub: dot(r.title, lagosDate(r.startsAt)), href: referenceUrl('MTG', r.id) }))),
     // A vehicle with a VIN opens its one page (its whole history); one without opens its workshop record.
-    { group: 'Vehicles', hits: vehicles.map((r) => ({ label: [r.make, r.model].filter(Boolean).join(' ') || 'Vehicle', sub: dot(r.plateNumber, r.chassisNumber, r.customer?.fullName), href: r.chassisNumber && isChassisLike(r.chassisNumber) ? vehiclePagePath(r.chassisNumber) : `/workshop/vehicles/${r.id}/edit` })) },
+    { group: 'Vehicles', hits: vehicles.flatMap((r) => {
+      const label = [r.make, r.model].filter(Boolean).join(' ') || 'Vehicle';
+      if (canCustomers) return [{ label, sub: dot(r.plateNumber, r.chassisNumber, r.customer?.fullName), href: r.chassisNumber && isChassisLike(r.chassisNumber) ? vehiclePagePath(r.chassisNumber) : `/workshop/vehicles/${r.id}/edit` }];
+      const job = jobOf(r);
+      return job ? [{ label, sub: dot(r.plateNumber, r.customer?.fullName, `On ${job.jobNumber}`), href: referenceUrl('JC', job.id) }] : [];
+    }) },
     // The customer's 360° page (CRM), or the Workshop customer list for people without the CRM.
-    { group: 'Customers', hits: customers.map((r) => ({ label: r.fullName, sub: r.phone ?? undefined, href: canCrm ? `/crm/customers/${r.id}` : `/workshop/customers?q=${encodeURIComponent(r.fullName)}` })) },
+    { group: 'Customers', hits: customers.flatMap((r) => {
+      if (canCustomers) return [{ label: r.fullName, sub: hideContact ? undefined : r.phone ?? undefined, href: canCrm ? `/crm/customers/${r.id}` : `/workshop/customers?q=${encodeURIComponent(r.fullName)}` }];
+      const job = jobOf(r);
+      return job ? [{ label: r.fullName, sub: dot(hideContact ? null : r.phone, `On ${job.jobNumber}`), href: referenceUrl('JC', job.id) }] : [];
+    }) },
     { group: 'Parts', hits: parts.filter((r) => opens(['store.view'], r.branchId)).map((r) => ({ label: r.partNumber ?? r.name, sub: r.partNumber ? r.name : undefined, href: `/inventory/parts/${r.id}` })) },
     { group: 'Branches', hits: branches.map((r) => ({ label: r.name, href: `/branches/${r.id}` })) },
     // Departments are edited on their branch's page.
@@ -247,7 +270,7 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
   // Numbers the old system (QuickBooks or a spreadsheet) gave records: every match, labelled with its kind and year.
   // Only a bare prefix ("JC") or a complete EJO reference (JC-2026-000031) skips them.
   const oldFits = plan.kind !== 'prefix' && !(plan.kind === 'reference' && plan.textScope === 'none');
-  const old = !oldFits ? [] : await oldNumberHits(plan.q, { mineOrg, sameOrg, canWorkshop, canCrm, canCustomers, storeReach, canSuppliers: storeOn && allowed('store.view'), canUsers: allowed('admin.users.manage'), opens });
+  const old = !oldFits ? [] : await oldNumberHits(plan.q, { mineOrg, sameOrg, canWorkshop, canCrm, canCustomers, jobReach, opensJob, storeReach, canSuppliers: storeOn && allowed('store.view'), canUsers: allowed('admin.users.manage'), opens });
   if (old.length) groups.splice(1, 0, { group: OLD_GROUP, hits: old });
   // A VIN typed or scanned (a handheld scanner types it): that vehicle first.
   const vin = plan.kind === 'reference' || plan.kind === 'prefix' ? [] : await vinHits(plan.q, mineOrg, any(['workshop.view', 'security.view', 'crm.view']));
@@ -278,7 +301,7 @@ async function vinHits(q: string, mineOrg: Where, mayOpen: boolean): Promise<Sea
  * reach as the other results. Every match is listed; "125262 2026" narrows
  * invoices to one year.
  */
-async function oldNumberHits(q: string, ctx: { mineOrg: Where; sameOrg: Where; canWorkshop: boolean; canCrm: boolean; canCustomers: boolean; storeReach: Where | null; canSuppliers: boolean; canUsers: boolean; opens: (keys: PermissionKey[], branchId: string | null | undefined) => boolean }): Promise<SearchHit[]> {
+async function oldNumberHits(q: string, ctx: { mineOrg: Where; sameOrg: Where; canWorkshop: boolean; canCrm: boolean; canCustomers: boolean; jobReach: Where | null; opensJob: (r: { branchId: string | null; supervisorId?: string | null; assignedTechnicianId?: string | null; createdById?: string | null }) => boolean; storeReach: Where | null; canSuppliers: boolean; canUsers: boolean; opens: (keys: PermissionKey[], branchId: string | null | undefined) => boolean }): Promise<SearchHit[]> {
   const n = oldNumberQuery(q);
   if (!n) return [];
   const ext = { in: n.forms };
@@ -286,7 +309,7 @@ async function oldNumberHits(q: string, ctx: { mineOrg: Where; sameOrg: Where; c
   const take = 6;
   const [customers, vehicles, suppliers, parts, invoices, pastJobs, openJobs, people] = await Promise.all([
     ctx.canCustomers ? prisma.customer.findMany({ where: { AND: [ctx.mineOrg as Prisma.CustomerWhereInput, { externalId: ext }] }, take, select: { id: true, fullName: true, externalId: true } }).catch(() => []) : [],
-    ctx.canWorkshop ? prisma.customerVehicle.findMany({ where: { customer: ctx.mineOrg as Prisma.CustomerWhereInput, externalId: ext }, take, select: { id: true, make: true, model: true, plateNumber: true, externalId: true } }).catch(() => []) : [],
+    ctx.canCustomers ? prisma.customerVehicle.findMany({ where: { customer: ctx.mineOrg as Prisma.CustomerWhereInput, externalId: ext }, take, select: { id: true, make: true, model: true, plateNumber: true, externalId: true } }).catch(() => []) : [],
     ctx.canSuppliers ? prisma.supplier.findMany({ where: { ...(ctx.sameOrg as Prisma.SupplierWhereInput), externalId: ext }, take, select: { id: true, name: true, externalId: true } }).catch(() => []) : [],
     ctx.storeReach ? prisma.part.findMany({ where: { AND: [ctx.storeReach as Prisma.PartWhereInput, { externalId: ext }] }, take, select: { id: true, branchId: true, name: true, partNumber: true, externalId: true, branch: { select: { name: true } } } }).catch(() => []) : [],
     MONEY && ctx.canCrm ? prisma.historicalInvoice.findMany({
@@ -295,16 +318,16 @@ async function oldNumberHits(q: string, ctx: { mineOrg: Where; sameOrg: Where; c
       select: { id: true, invoiceNumber: true, invoiceDate: true, amount: true, customerId: true },
     }).catch(() => []) : [],
     // Job cards from the old system, by their number.
-    ctx.canWorkshop || ctx.canCrm ? prisma.historicalJob.findMany({
+    ctx.canCustomers || ctx.canCrm ? prisma.historicalJob.findMany({
       where: { ...(ctx.sameOrg as Prisma.HistoricalJobWhereInput), voidedAt: null, jobNumber: ext },
       orderBy: [{ openedAt: 'desc' }], take: 10,
       select: { id: true, jobNumber: true, kind: true, openedAt: true, completedAt: true, mileage: true, description: true, totalAmount: true, customerId: true, vehicleId: true },
     }).catch(() => []) : [],
     // Open job cards brought in on the go-live day: found by their old number; they open as EJO job cards.
-    ctx.canWorkshop ? prisma.jobCard.findMany({
-      where: { customer: ctx.mineOrg as Prisma.CustomerWhereInput, externalId: ext },
+    ctx.jobReach ? prisma.jobCard.findMany({
+      where: { AND: [ctx.jobReach as Prisma.JobCardWhereInput, { customer: ctx.mineOrg as Prisma.CustomerWhereInput, externalId: ext }] },
       orderBy: { createdAt: 'desc' }, take: 10,
-      select: { id: true, jobNumber: true, externalId: true, status: true, branchId: true, vehicle: { select: { plateNumber: true, make: true, model: true } } },
+      select: { id: true, jobNumber: true, externalId: true, status: true, branchId: true, supervisorId: true, assignedTechnicianId: true, createdById: true, vehicle: { select: { plateNumber: true, make: true, model: true } } },
     }).catch(() => []) : [],
     // Colleagues brought in from the old system, by their staff number — for those who manage people.
     ctx.canUsers ? prisma.user.findMany({ where: { ...(ctx.sameOrg as Prisma.UserWhereInput), externalId: ext }, take, select: { id: true, fullName: true, email: true, employeeId: true, externalId: true } }).catch(() => []) : [],
@@ -323,7 +346,7 @@ async function oldNumberHits(q: string, ctx: { mineOrg: Where; sameOrg: Where; c
       sub: dot(names.get(i.customerId), day(i.invoiceDate), naira(i.amount)),
       href: `/crm/customers/${i.customerId}?tab=jobs`,
     })),
-    ...openJobs.filter((j) => ctx.opens(['workshop.job_card.view'], j.branchId)).map((j) => ({
+    ...openJobs.filter(ctx.opensJob).map((j) => ({
       label: `${label} job card ${j.externalId} → ${j.jobNumber}`,
       sub: dot(j.status.toLowerCase().replace(/_/g, ' '), [j.vehicle.make, j.vehicle.model].filter(Boolean).join(' '), j.vehicle.plateNumber),
       href: `/workshop/job-cards/${j.id}`,
@@ -332,7 +355,7 @@ async function oldNumberHits(q: string, ctx: { mineOrg: Where; sameOrg: Where; c
     ...pastJobs.map((j) => ({
       label: `${label} job card ${j.jobNumber}${j.kind === 'SERVICE' ? ' · service' : ''}`,
       sub: dot(names.get(j.customerId), day(j.completedAt ?? j.openedAt), j.mileage !== null ? `${j.mileage.toLocaleString('en-NG')} km` : null, MONEY && j.totalAmount !== null ? naira(j.totalAmount) : null, j.description),
-      href: j.vehicleId && ctx.canWorkshop ? `/workshop/vehicles/${j.vehicleId}/edit#before-ejo` : `/crm/customers/${j.customerId}?tab=jobs`,
+      href: j.vehicleId && ctx.canCustomers ? `/workshop/vehicles/${j.vehicleId}/edit#before-ejo` : `/crm/customers/${j.customerId}?tab=jobs`,
     })),
   ];
 }

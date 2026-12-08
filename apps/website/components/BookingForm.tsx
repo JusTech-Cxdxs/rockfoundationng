@@ -1,6 +1,7 @@
 'use client';
 
-import { useActionState, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import { useSaveWith } from '@/components/customer/useSave';
 import { bookVisitAction, type BookingState } from '@/app/book/actions';
 
 const field = 'w-full rounded-xl border border-[var(--ejo-border)] bg-[var(--ejo-bg)] px-3.5 py-3 text-base text-[var(--ejo-text)]';
@@ -8,9 +9,12 @@ const label = 'mb-1.5 block text-sm font-medium text-[var(--ejo-text)]';
 
 type Day = { day: string; when: string; left: number; slots?: string[] };
 
+const bookingFailed = (): BookingState => ({ ok: false, message: 'We couldn’t reach our booking system just now. Please check your connection and try again.' });
+
 /** The booking form: a day with a place left, a time, and who and what is coming. A signed-in customer chooses one of their vehicles. */
 export function BookingForm({ jobType, days, slots, signedIn, vehicles }: { jobType: string; days: Day[]; slots: string[]; signedIn: { name: string } | null; vehicles: { id: string; label: string }[] }) {
-  const [state, action, pending] = useActionState<BookingState, FormData>(bookVisitAction, null);
+  // Not React's form-action state: the button follows the server's answer only, so it never stays on "Booking…" (components/customer/useSave.ts).
+  const { state, onSubmit, pending } = useSaveWith<BookingState>(bookVisitAction, null, bookingFailed);
   const firstOpen = useMemo(() => days.find((d) => d.left > 0)?.day ?? '', [days]);
   const [day, setDay] = useState(firstOpen);
   // Two weeks at first (a long list on a phone); the rest on request.
@@ -29,7 +33,7 @@ export function BookingForm({ jobType, days, slots, signedIn, vehicles }: { jobT
   }
   if (!firstOpen) return <p className="rounded-2xl border border-[var(--ejo-border)] p-6 text-[var(--ejo-text-muted)]">There are no places left for this kind of visit in the coming weeks. Please call us and we will fit you in.</p>;
   return (
-    <form action={action} className="space-y-5" data-testid="booking-form">
+    <form onSubmit={onSubmit} className="space-y-5" data-testid="booking-form">
       <input type="hidden" name="jobType" value={jobType} />
       <input type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden className="hidden" />
       <fieldset>

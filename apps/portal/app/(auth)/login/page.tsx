@@ -36,6 +36,20 @@ function explain(err: { status?: number; code?: string; message?: string }): str
   return 'Could not sign you in. Please try again.';
 }
 
+/**
+ * One sign-in at a time on this page, however many copies of the form are on
+ * screen. Next.js 15.5 can now and then draw this form twice (a fault in its
+ * bundled React); both copies share this module, so only the first press
+ * sends anything. Released when a sign-in fails, or after 30 seconds.
+ */
+let signInLock: { since: number } | null = null;
+const takeSignInLock = (): boolean => {
+  if (signInLock && Date.now() - signInLock.since < 30_000) return false;
+  signInLock = { since: Date.now() };
+  return true;
+};
+const releaseSignInLock = () => { signInLock = null; };
+
 function LoginForm() {
   const router = useRouter();
   const params = useSearchParams();
@@ -60,12 +74,14 @@ function LoginForm() {
     const cleanEmail = email.trim().toLowerCase();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) { setError('Enter a valid work email address.'); return; }
     if (!password) { setError('Enter your password.'); return; }
+    if (!takeSignInLock()) return;
     setState('working');
     try {
       const { error: signInError } = await authClient.signIn.email({ email: cleanEmail, password, rememberMe });
       if (signInError) {
         setError(explain(signInError as { status?: number; code?: string; message?: string }));
         setState('idle');
+        releaseSignInLock();
         return;
       }
       setState('success');
@@ -74,6 +90,7 @@ function LoginForm() {
     } catch {
       setError('Could not reach the server. Check your connection and try again.');
       setState('idle');
+      releaseSignInLock();
     }
   }
 

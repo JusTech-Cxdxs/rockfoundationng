@@ -195,3 +195,50 @@ test.describe('phone', () => {
     expect(await page.evaluate(() => document.body.style.position)).toBe('');
   });
 });
+
+/**
+ * Phones: the Enyo button never sits on a button, link or field. Wherever the
+ * page comes to rest it is either clear of everything tappable or tucked to a
+ * thin tab at the screen's edge; typing in a field tucks it too.
+ */
+test('[engine] on a phone the button never covers something to tap', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await signedInWithEnyo(page);
+  const clearOrTucked = async (where: string) => {
+    await page.waitForTimeout(400); // the page has come to rest (the button looks again 180 ms after scrolling stops)
+    const verdict = await page.evaluate(() => {
+      const el = document.querySelector<HTMLElement>('[data-enyo-launcher]');
+      if (!el) return 'gone';
+      if (el.dataset.tucked === 'true') {
+        const r = el.getBoundingClientRect();
+        return r.left >= window.innerWidth - 16 ? 'tucked' : `tucked but ${Math.round(window.innerWidth - r.left)}px still show`;
+      }
+      const r = el.getBoundingClientRect();
+      const tappable = 'a[href],button,input,select,textarea,summary,label,[role="button"],[role="link"]';
+      for (const [x, y] of [[r.left + r.width / 2, r.top + r.height / 2], [r.left + 4, r.top + 4], [r.right - 4, r.bottom - 4]] as const) {
+        for (const hit of document.elementsFromPoint(x, y)) {
+          if (el.contains(hit)) continue;
+          const t = hit.closest(tappable);
+          if (t) return `covers ${t.tagName.toLowerCase()} “${(t.textContent ?? '').trim().slice(0, 40)}”`;
+        }
+      }
+      return 'clear';
+    });
+    expect(['clear', 'tucked', 'gone'], `${where}: ${verdict}`).toContain(verdict);
+  };
+  for (const path of ['/dashboard', '/workshop/job-cards', '/workshop/job-cards/new']) {
+    await open(page, path);
+    await clearOrTucked(`${path} (top)`);
+    for (let i = 0; i < 6; i++) {
+      await page.mouse.wheel(0, 300);
+      await clearOrTucked(`${path} (scrolled ${(i + 1) * 300}px)`);
+    }
+  }
+  // Typing in a field: tucked while the keyboard is up.
+  const field = page.locator('main input[type="text"], main input:not([type]), main textarea').first();
+  if (await field.count()) {
+    await field.focus();
+    await expect(page.locator('[data-enyo-launcher]')).toHaveAttribute('data-tucked', 'true');
+  }
+});

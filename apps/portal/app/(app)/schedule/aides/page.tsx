@@ -58,7 +58,7 @@ export default async function AidesPage({ searchParams }: { searchParams: Promis
             ) : (
               <div>
                 <label htmlFor="schedule-aides-ownerId" className={label}>Official</label>
-                <select id="schedule-aides-ownerId" name="ownerId" required defaultValue="" className={input}>
+                <select data-search="person" id="schedule-aides-ownerId" name="ownerId" required defaultValue="" className={input}>
                   <option value="" disabled>Choose…</option>
                   {officials.map((o) => <option key={o.id} value={o.id}>{o.fullName}</option>)}
                 </select>

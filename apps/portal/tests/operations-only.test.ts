@@ -207,3 +207,11 @@ test('the gate, the customer page, the audit trail and the estimate email carry 
   const at = ws.indexOf('export async function notifyCustomerOfApprovedEstimate(');
   assert.match(ws.slice(at, at + 300), /await requireModuleOn\('money', 'notifyCustomerOfApprovedEstimate'\)/);
 });
+
+test('a technician is never told the QuickBooks numbers were set; Accounts and managers are', () => {
+  assert.match(read('lib/notification-rules.ts'), /export const TECHNICIAN_HIDDEN_ACTIONS = \['job_card\.quickbooks_numbers_set'\] as const;/);
+  const src = read('lib/actions/notifications.ts');
+  assert.match(src, /if \(m\.isMaster \|\| !m\.roleSlugs\.includes\('technician'\)\) return \[\];/);
+  assert.match(src, /allows\('workshop\.quickbooks_ref\.manage'\)/);
+  assert.match(src, /action: \{ notIn: \[\.\.\.HIDDEN_ACTIONS_IN_EDITION, \.\.\.hiddenForMe\] \}/);
+});
