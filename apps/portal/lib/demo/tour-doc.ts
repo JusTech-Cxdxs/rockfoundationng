@@ -4,7 +4,7 @@
  * or from what the catalogue allows: `npm run demo:tour-doc` writes it and
  * tests/demo-tour.test.ts fails when it is out of date. Pure.
  */
-import { DEMO_CUSTOMERS, DEMO_STAFF, DEMO_DOMAIN, type DemoBranch } from './people';
+import { DEMO_CUSTOMERS, DEMO_STAFF, DEMO_STAFF_NO_LOGIN, DEMO_DOMAIN, type DemoBranch } from './people';
 import { DIRECTOR_TOUR, tourFor, type TourLink } from './tour';
 import { DEMO_ORG_NAME, DEMO_ORG_SLUG, REAL_ORG_SLUG } from './organisation';
 import { financeOn } from '../modules';
@@ -179,6 +179,11 @@ that is set and the staff password otherwise.
       const role = `${cell(s.jobTitle)}${s.alsoRoles?.length ? ` (also ${s.alsoRoles.join(', ')})` : ''}${s.dept ? ` · ${s.dept}` : ''} · ${s.employeeId}`;
       const mustNot = t.mustNot.length ? links(t.mustNot) : 'Sees everything read-only; opens no job and approves no money (no page to refuse).';
       out.push(`| \`${s.email}\` — ${cell(s.name)} | ${role} | ${cell(t.firstView)} | ${numbered(t.clicks)} | ${mustNot} |`);
+    }
+    const noLogin = DEMO_STAFF_NO_LOGIN.filter((x) => x.branch === b);
+    if (noLogin.length) {
+      out.push(`\nNo login (cannot sign in):\n`);
+      for (const s of noLogin) out.push(`- ${cell(s.name)} — ${cell(s.jobTitle)}${s.dept ? ` · ${s.dept}` : ''} · ${s.employeeId}. ${cell(s.show)}`);
     }
   }
   out.push(`\n### Customer portal\n\n| Sign in as | Who | What to show |\n|---|---|---|`);

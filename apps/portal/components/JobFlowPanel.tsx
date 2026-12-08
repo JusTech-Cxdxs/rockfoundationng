@@ -135,9 +135,8 @@ export function JobFlowPanel(p: JobFlowPanelProps) {
             {signs ? (
               <form action={runJobFlowStepFormAction} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
                 <Hidden jobCardId={job.id} action="ready" />
-                {/* From work in progress, Ready also records the technician's "work done": their reason too. */}
-                {S === 'IN_PROGRESS' ? <Reason whose={p.behalf.technician} id="flow-reason-ready-technician" name="technicianReason" testId="flow-reason-technician" /> : null}
-                <Reason whose={p.behalf.signOff} id="flow-reason-ready" />
+                {/* From work in progress, Ready also records the technician's "work done": one reason, recorded for each person the desk covers. */}
+                <Reason whose={[S === 'IN_PROGRESS' ? p.behalf.technician : null, p.behalf.signOff].filter(Boolean).join(' and ') || null} id="flow-reason-ready" />
                 <SubmitButton label="Ready for collection" pendingLabel="Saving…" className={primary} />
               </form>
             ) : null}

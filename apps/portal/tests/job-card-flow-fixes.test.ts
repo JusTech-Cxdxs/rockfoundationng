@@ -23,16 +23,16 @@ const fn = (src: string, name: string) => {
   return src.slice(i, next === -1 ? undefined : next);
 };
 
-test('Ready for collection: the technician’s step and the supervisor’s sign-off each take their own reason', () => {
+test('Ready for collection done at the desk for both: one reason, recorded against the technician’s step and the supervisor’s sign-off', () => {
   const src = fn(read('lib/actions/workshop.ts'), 'runJobFlowStep');
-  assert.match(src, /technicianReason/);
+  assert.match(src, /const technicianReason = input\.technicianReason\?\.trim\(\) \|\| reason;/, 'one reason given covers both people');
   assert.match(src, /statusStepRole\(from, to, Boolean\(job\.assignedTechnicianId\)\) === 'Technician' \? technicianReason : reason/);
   assert.match(src, /reasonFor\(from, to\)/, 'each hop is recorded with the reason given for its own person');
   assert.doesNotMatch(src, /moveJobCardStatus\(jobCardId, to, undefined, undefined, reason,/, 'no hop borrows the supervisor’s reason');
   assert.match(read('lib/actions/workshop-form-handlers.ts'), /technicianReason: str\(formData, 'technicianReason'\)/);
   const panel = read('components/JobFlowPanel.tsx');
-  assert.match(panel, /name="technicianReason"/);
-  assert.match(panel, /behalf\.technician/);
+  assert.doesNotMatch(panel, /name="technicianReason"/, 'one reason box, not two');
+  assert.match(panel, /\[S === 'IN_PROGRESS' \? p\.behalf\.technician : null, p\.behalf\.signOff\]\.filter\(Boolean\)\.join\(' and '\)/);
   // The page asks only where the server asks (needsOnBehalf), labelled for whom.
   const page = read('app/(app)/workshop/job-cards/[id]/page.tsx');
   assert.match(page, /asksReason\('IN_PROGRESS', 'QUALITY_CHECK'\) \? whose\('Technician', tech\)/);

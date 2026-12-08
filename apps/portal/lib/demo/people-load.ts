@@ -27,7 +27,8 @@
 import type { PrismaClient } from '@prisma/client';
 import { hashPassword } from 'better-auth/crypto';
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from '../authz/catalogue';
-import { DEMO_CUSTOMERS, DEMO_DOMAIN, DEMO_PASSWORD_MIN, DEMO_STAFF, type DemoBranch, type DemoStaff } from './people';
+import { DEMO_CUSTOMERS, DEMO_DOMAIN, DEMO_PASSWORD_MIN, DEMO_STAFF, DEMO_STAFF_NO_LOGIN, type DemoBranch, type DemoStaff, type DemoStaffNoLogin } from './people';
+import { noLoginEmail } from '../staff-rules';
 import { DEMO_ORG_SLUG, REAL_ORG_SLUG } from './organisation';
 
 export type DemoPeopleEnv = Record<string, string | undefined>;
@@ -175,10 +176,40 @@ async function placeStaff(prisma: PrismaClient, organisationId: string, s: DemoS
   return userId;
 }
 
+/**
+ * A staff member with no login: found by the employee number (the placeholder address is
+ * made from it), placed with the role, branch and department; never given a password.
+ */
+async function placeNoLoginStaff(prisma: PrismaClient, organisationId: string, s: DemoStaffNoLogin, branches: Awaited<ReturnType<typeof demoBranches>>, roles: Map<string, string>, reset: boolean, r: DemoPeopleResult): Promise<string | null> {
+  const branchId = s.branch === 'BIZ' ? null : branches[s.branch].id;
+  const dept = s.dept && branchId ? await prisma.department.findUnique({ where: { branchId_slug: { branchId, slug: s.dept } }, select: { id: true } }) : null;
+  const email = noLoginEmail(s.employeeId);
+  const existing = (await prisma.user.findUnique({ where: { employeeId: s.employeeId }, select: { id: true, email: true, organisationId: true, isActive: true } }))
+    ?? (await prisma.user.findUnique({ where: { email }, select: { id: true, email: true, organisationId: true, isActive: true } }));
+  if (existing && existing.organisationId !== organisationId) { r.notes.push(`${s.employeeId} belongs to another organisation; left as it is.`); return null; }
+  let userId: string;
+  if (!existing) {
+    userId = (await prisma.user.create({
+      data: { email, fullName: s.name, organisationId, branchId, departmentId: dept?.id ?? null, accountType: 'EMPLOYEE', emailVerified: false, isActive: true, employeeId: s.employeeId },
+      select: { id: true },
+    })).id;
+    r.staffCreated += 1;
+  } else {
+    // Given a login in the portal since: theirs to keep. Switched off by an administrator: stays off unless reset.
+    userId = existing.id;
+    if (!existing.isActive && reset) { await prisma.user.update({ where: { id: userId }, data: { isActive: true } }); r.staffRefreshed += 1; }
+  }
+  const roleId = roles.get(s.role);
+  if (!roleId) throw new Error(`Demo people: the role ${s.role} is missing.`);
+  await prisma.userRole.upsert({ where: { userId_roleId: { userId, roleId } }, update: {}, create: { userId, roleId } });
+  return userId;
+}
+
 /** Job title and reporting line, set once (an HR change made in the portal is kept). */
 async function placeProfiles(prisma: PrismaClient, ids: Map<string, string>): Promise<void> {
-  for (const s of DEMO_STAFF) {
-    const userId = ids.get(s.email);
+  const everyone = [...DEMO_STAFF.map((s) => ({ ...s, key: s.email })), ...DEMO_STAFF_NO_LOGIN.map((s) => ({ ...s, key: s.employeeId, email: s.employeeId }))];
+  for (const s of everyone) {
+    const userId = ids.get(s.key);
     if (!userId || (await prisma.employeeProfile.findUnique({ where: { userId }, select: { id: true } }))) continue;
     await prisma.employeeProfile.create({
       data: {
@@ -243,6 +274,10 @@ export async function loadDemoPeople(prisma: PrismaClient, organisationId: strin
   if (passwords.staff) {
     const [hash, branches, roles] = await Promise.all([hashPassword(passwords.staff), demoBranches(prisma, organisationId), ensureRoles(prisma, organisationId)]);
     for (const s of DEMO_STAFF) ids.set(s.email, await placeStaff(prisma, organisationId, s, branches, roles, hash, reset, r));
+    for (const s of DEMO_STAFF_NO_LOGIN) {
+      const userId = await placeNoLoginStaff(prisma, organisationId, s, branches, roles, reset, r);
+      if (userId) ids.set(s.employeeId, userId);
+    }
     await placeProfiles(prisma, ids);
   }
   const customerHash = passwords.customer ? await hashPassword(passwords.customer) : null;

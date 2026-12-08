@@ -12,7 +12,7 @@ import { portalBaseUrl, websiteBaseUrl } from '@/lib/portal-url';
 import { renderCustomerRatingRequestEmail } from '@/lib/email-templates/customer-rating-request';
 import { defaultQueue, openTicket } from '@/lib/support/server';
 import { loadServiceTracking } from '@/lib/vehicle-service-cycle';
-import { afterJobDueAt, dedupe, isBirthdayOn, isLowRating, lagosAt, lagosDay, ratingToken, RATING_LINK_DAYS, RATING_WORDS } from './rules';
+import { afterJobDueAt, dedupe, isBirthdayOn, isLowRating, lagosAt, lagosDay, ratingRequestWindow, ratingToken, RATING_LINK_DAYS, RATING_WORDS } from './rules';
 import { whatsAppToCustomer } from '@/lib/whatsapp/send';
 import { jobRecord } from '@/lib/whatsapp/words';
 
@@ -47,24 +47,19 @@ export async function ensureJobRating(jobCardId: string): Promise<{ id: string; 
 }
 
 /**
- * When a vehicle is collected (Job Card checked out): its rating, the "How did
- * we do?" email (when the customer has an email and wants updates) and the
- * after-the-job call two days later. Never throws: collection must not fail
- * because a message could not be sent.
+ * When a vehicle is collected (Job Card checked out): the after-the-job call
+ * two days later. "How did we do?" is not sent now: the customer has just had
+ * the one "collected, thank you" email; it goes out the next morning
+ * (sendRatingRequests, the daily run). Never throws: collection must not fail
+ * because a follow-up could not be written.
  */
 export async function onJobCheckedOut(jobCardId: string): Promise<void> {
   try {
     const job = await prisma.jobCard.findUnique({
       where: { id: jobCardId },
-      select: {
-        id: true, jobNumber: true, branchId: true, checkedOutAt: true, customerId: true, vehicleId: true, createdById: true,
-        branch: { select: { name: true } },
-        customer: { select: { fullName: true, email: true, notifyByEmail: true, organisationId: true, organisation: { select: { name: true } } } },
-        vehicle: { select: { make: true, model: true, plateNumber: true } },
-      },
+      select: { id: true, jobNumber: true, branchId: true, checkedOutAt: true, customerId: true, vehicleId: true, createdById: true, customer: { select: { organisationId: true } }, vehicle: { select: { make: true, model: true, plateNumber: true } } },
     });
     if (!job) return;
-    const rating = await ensureJobRating(job.id);
     const collected = job.checkedOutAt ?? new Date();
     await prisma.followUp.upsert({
       where: { dedupeKey: dedupe.afterJob(job.id) },
@@ -75,20 +70,51 @@ export async function onJobCheckedOut(jobCardId: string): Promise<void> {
       },
       update: {},
     });
-    // "How did we do?" on WhatsApp too, when the customer agreed to it (whether or not they have an email).
-    if (rating?.link) {
-      await whatsAppToCustomer({ customerId: job.customerId, key: 'rating_request', related: { type: 'JobCard', id: job.id }, values: { vehicle: vehicleText(job.vehicle), record: jobRecord(job.jobNumber), link: rating.link } });
-    }
-    if (rating?.link && job.customer.email && job.customer.notifyByEmail) {
-      const html = renderCustomerRatingRequestEmail({
-        customerName: job.customer.fullName, jobNumber: job.jobNumber, vehicleDescription: vehicleText(job.vehicle), ratingUrl: rating.link,
-        logoUrl: `${websiteBaseUrl() || portalBaseUrl()}/brand/emblem.png`, companyName: job.customer.organisation.name, branchName: job.branch?.name ?? '',
-      });
-      await sendEmail(job.customer.email, `How did we do? ${job.jobNumber}`, html, undefined, { observer: false });
-    }
   } catch (err) {
     logFailure('Customer care after collection failed', jobCardId, err);
   }
+}
+
+/**
+ * The daily run: "How did we do?" for every vehicle collected on an earlier
+ * day (up to a week back) that has not been asked yet. Work actually done
+ * only (a cancelled job handed back has no completedAt). The rating row is
+ * the "asked" mark, so a job is asked once however often this runs; a link a
+ * colleague already made by hand counts as asked. Email when the customer has
+ * one and wants updates; WhatsApp when they agreed to it.
+ */
+export async function sendRatingRequests(now = new Date()): Promise<{ asked: number }> {
+  const w = ratingRequestWindow(now);
+  const jobs = await prisma.jobCard.findMany({
+    where: { status: 'CHECKED_OUT', completedAt: { not: null }, checkedOutAt: { gte: w.from, lt: w.before }, rating: { is: null } },
+    take: 200,
+    orderBy: { checkedOutAt: 'asc' },
+    select: {
+      id: true, jobNumber: true, customerId: true,
+      branch: { select: { name: true } },
+      customer: { select: { fullName: true, email: true, notifyByEmail: true, organisation: { select: { name: true } } } },
+      vehicle: { select: { make: true, model: true, plateNumber: true } },
+    },
+  });
+  let asked = 0;
+  for (const job of jobs) {
+    try {
+      const rating = await ensureJobRating(job.id);
+      if (!rating?.link) continue;
+      asked++;
+      await whatsAppToCustomer({ customerId: job.customerId, key: 'rating_request', related: { type: 'JobCard', id: job.id }, values: { vehicle: vehicleText(job.vehicle), record: jobRecord(job.jobNumber), link: rating.link } });
+      if (job.customer.email && job.customer.notifyByEmail) {
+        const html = renderCustomerRatingRequestEmail({
+          customerName: job.customer.fullName, jobNumber: job.jobNumber, vehicleDescription: vehicleText(job.vehicle), ratingUrl: rating.link,
+          logoUrl: `${websiteBaseUrl() || portalBaseUrl()}/brand/emblem.png`, companyName: job.customer.organisation.name, branchName: job.branch?.name ?? '',
+        });
+        await sendEmail(job.customer.email, `How did we do? ${job.jobNumber}`, html, undefined, { observer: false });
+      }
+    } catch (err) {
+      logFailure('"How did we do?" request failed', job.id, err);
+    }
+  }
+  return { asked };
 }
 
 /**

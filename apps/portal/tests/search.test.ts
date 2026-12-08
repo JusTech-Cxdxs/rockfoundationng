@@ -172,3 +172,11 @@ test('a plate or phone typed without spaces still finds the one kept with spaces
   // Names are untouched.
   assert.deepEqual(planSearch('Emeka').codeForms, ['Emeka']);
 });
+
+test('technicians see no customer phone in search, the same rule as the Job Card', () => {
+  const src = readFileSync(join(process.cwd(), 'lib', 'actions', 'search.ts'), 'utf8');
+  assert.match(src, /const hideContact = await hidesCustomerContact\(\);/);
+  assert.match(src, /phones: customerPhones\(\['customer\.phone'\]\)/, 'a phone typed finds no Job Card through its customer');
+  assert.match(src, /phones: customerPhones\(\['phone', 'altPhone'\]\)/, 'nor the customer');
+  assert.match(src, /sub: dot\(hideContact \? null : r\.phone, `On \$\{job\.jobNumber\}`\)/);
+});

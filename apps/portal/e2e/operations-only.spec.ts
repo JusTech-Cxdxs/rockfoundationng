@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { as, expectNoUrlError, open, uniq, waitOutcome } from './helpers';
+import { as, expectNoUrlError, latestMail, mailSince, open, uniq, waitOutcome } from './helpers';
 import { PORTAL_CUSTOMER, who } from './people';
 import { openJobCard, supervisorApproves, assignTechnician, technicianAccepts, expectStatus, jobNumber, jcForm, flowStep, setJobPeople, skipInspection } from './workflows';
 import { websiteUp, customerSignedIn, portal } from './customer';
@@ -191,6 +191,16 @@ test.describe.serial('the Job Card and QuickBooks', () => {
     await expect(page.getByTestId('quickbooks-panel')).toHaveCount(0);
     await expect(page.locator('main')).not.toContainText('INV-9001');
     await expectStatus(page, 'Ready for Collection');
+
+    // The news that the QuickBooks numbers were set reaches the Owner, never the technician on the job.
+    const news = `/notifications?tab=activity&show=all&q=${encodeURIComponent(S.number)}`;
+    await as(page, 'owner');
+    await open(page, news);
+    await expect(page.locator('main')).toContainText(`Job card QuickBooks numbers set — ${S.number}`);
+    await as(page, 'technician');
+    await open(page, news);
+    await expect(page.locator('main')).toContainText(S.number);
+    await expect(page.locator('main')).not.toContainText('QuickBooks numbers set');
   });
 
   test('invoiced: Front Desk records the collection in one step (no Owner step), and the vehicle leaves through the gate; no money step', async ({ page }) => {
@@ -340,7 +350,7 @@ test('old money records stay in the database and never show (hide, do not destro
  * for a short reason and is recorded as done on their behalf. Nobody else
  * signs in.
  */
-test('Front Desk does every step on behalf of the supervisor and technician, with reasons in the history', async ({ page }) => {
+test('Front Desk does every step on behalf of the supervisor and technician, with reasons in the history', async ({ page, request }) => {
   test.setTimeout(300_000);
   const tech = who('technician');
   const sup = who('workshop-supervisor');
@@ -360,18 +370,28 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
   await flowStep(page, 'Start the work', { reason: 'technician on another job', status: 'In Progress' });
   await flowStep(page, 'Waiting for parts', { reason: 'covering: parts', status: 'Awaiting Parts' });
   await flowStep(page, 'Parts arrived: carry on with the work', { reason: 'covering: parts arrived', status: 'In Progress' });
-  // Ready passes through the technician's "work done" and the supervisor's sign-off: a reason for each, labelled for whom.
+  // Ready passes through the technician's "work done" and the supervisor's sign-off: one reason, naming both.
   const ready = page.getByTestId('job-flow').locator('form').filter({ has: page.getByRole('button', { name: 'Ready for collection' }) });
-  await expect(ready.getByText(`Reason: you are doing this for the Technician (${tech.name})`)).toBeVisible();
-  await expect(ready.getByText(`Reason: you are doing this for the Workshop Supervisor (${sup.name})`)).toBeVisible();
-  await flowStep(page, 'Ready for collection', { reason: 'supervisor at the dealer today', technicianReason: 'technician off sick', status: 'Ready for Collection' });
-  // Each step is recorded for its own person, with that person's reason.
+  await expect(ready.getByText(`Reason: you are doing this for the Technician (${tech.name}) and the Workshop Supervisor (${sup.name})`)).toBeVisible();
+  await expect(ready.locator('input[name="reason"], input[name="technicianReason"]')).toHaveCount(1);
+  await flowStep(page, 'Ready for collection', { reason: 'both at the dealer today', status: 'Ready for Collection' });
+  // Each step is recorded for its own person, with the one reason against both.
   const hops = await db().auditLog.findMany({ where: { entityType: 'JobCard', entityId: id, action: 'job_card.status_updated' }, select: { metadata: true } });
   const hop = (to: string) => hops.map((h) => h.metadata as { to?: string; onBehalf?: { ofRole?: string; reason?: string } }).find((m) => m.to === to);
-  expect(hop('QUALITY_CHECK')?.onBehalf).toMatchObject({ ofRole: 'Technician', reason: 'technician off sick' });
-  expect(hop('COMPLETED')?.onBehalf).toMatchObject({ ofRole: 'Workshop Supervisor', reason: 'supervisor at the dealer today' });
+  expect(hop('QUALITY_CHECK')?.onBehalf).toMatchObject({ ofRole: 'Technician', reason: 'both at the dealer today' });
+  expect(hop('COMPLETED')?.onBehalf).toMatchObject({ ofRole: 'Workshop Supervisor', reason: 'both at the dealer today' });
   // Collected before Accounts' QuickBooks invoice number: the desk says why.
+  const job = await db().jobCard.findUniqueOrThrow({ where: { id }, select: { jobNumber: true, customer: { select: { email: true } } } });
+  const sentBefore = Date.now();
   await flowStep(page, 'Collected and closed', { collectedBy: 'Ada Customer (driver)', reason: 'customer sent a driver to collect it', status: 'Checked Out' });
+  // One email to the customer: "collected, thank you" (it says the job is closed). "How did we do?" waits for the next morning.
+  if (job.customer.email) {
+    const mail = await latestMail(request, job.customer.email, new RegExp(`Collected, thank you — Job Card ${job.jobNumber} is closed`), { since: sentBefore });
+    expect(mail.html).toContain('is now closed');
+    await page.waitForTimeout(3000); // anything else sent with it has arrived by now
+    expect(await mailSince(request, job.customer.email, job.jobNumber, sentBefore)).toEqual([`Collected, thank you — Job Card ${job.jobNumber} is closed`]);
+    expect(await db().jobRating.count({ where: { jobCardId: id } })).toBe(0);
+  }
 
   // The history says who did it, for whom, and why.
   const audit = await db().auditLog.findMany({ where: { entityType: 'JobCard', entityId: id }, select: { action: true, metadata: true } });
@@ -384,7 +404,7 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
   if (await more.count()) await more.first().click();
   await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Technician');
   await expect(page.locator('main')).toContainText('Done by Front Desk on behalf of the Workshop Supervisor');
-  await expect(page.locator('main')).toContainText('supervisor at the dealer today');
+  await expect(page.locator('main')).toContainText('both at the dealer today');
   await expect(page.locator('main')).toContainText('customer sent a driver to collect it');
 
   // A technician who logs in sees only their own jobs.

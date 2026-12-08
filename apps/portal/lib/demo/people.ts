@@ -73,6 +73,18 @@ export const DEMO_STAFF: readonly DemoStaff[] = [
   { email: at('gate'), name: 'Security (Demo)', employeeId: id('OTA', 8), role: 'security', jobTitle: 'Security, Main Gate', branch: 'OTA', dept: null, reportsTo: at('gmd'), show: 'The gate: vehicles in the compound, and letting a released vehicle out against its gate pass.' },
 ];
 
+/**
+ * Staff on the books who do not sign in: the desk picks them on a Job Card
+ * (marked "(no login)") and records their steps for them. Their sign-in
+ * address is the reserved placeholder (lib/staff-rules.ts noLoginEmail):
+ * nothing is ever sent to it and nobody can sign in with it.
+ */
+export type DemoStaffNoLogin = Omit<DemoStaff, 'email' | 'previousEmail' | 'reportsTo' | 'alsoRoles'> & { reportsTo?: string };
+
+export const DEMO_STAFF_NO_LOGIN: readonly DemoStaffNoLogin[] = [
+  { name: 'Apprentice Technician (Demo)', employeeId: id('OTA', 9), role: 'technician', jobTitle: 'Apprentice Technician, Mechanical', branch: 'OTA', dept: 'mechanical', reportsTo: at('advisor'), show: 'No login: the desk picks them on a Job Card, marked “(no login)”, and records their steps for them with no reason asked.' },
+];
+
 export type DemoCustomerKind = 'INDIVIDUAL' | 'FLEET';
 
 export type DemoCustomer = {

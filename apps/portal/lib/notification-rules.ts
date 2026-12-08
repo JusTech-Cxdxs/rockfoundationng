@@ -71,6 +71,9 @@ export const MONEY_AND_STORE_ACTIONS = [
   'stock_count.approved', 'stock_count.recorded', 'stock_count.rejected',
 ];
 
+/** Shown as news to Accounts and managers, never to a technician who cannot see the QuickBooks numbers. */
+export const TECHNICIAN_HIDDEN_ACTIONS = ['job_card.quickbooks_numbers_set'] as const;
+
 /** The actions never shown as news in this edition. */
 export const HIDDEN_ACTIONS_IN_EDITION: string[] = financeInEdition() ? HIDDEN_ACTIONS : [...HIDDEN_ACTIONS, ...MONEY_AND_STORE_ACTIONS];
 

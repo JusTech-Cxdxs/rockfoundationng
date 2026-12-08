@@ -114,6 +114,10 @@ that is set and the staff password otherwise.
 | `accounts@demo.rockfoundation.example.com` — Accountant (Demo) | Accountant · DEMO-OTA-007 | Ready to invoice: finished Job Cards with no QuickBooks invoice number yet; the parts each open job needs; on each Job Card, the two QuickBooks numbers. | 1. Ready to invoice (`/workshop/ready-to-invoice`)<br>2. Parts needed (`/workshop/parts-needed`)<br>3. My profile (`/profile`) | manage users (`/users`)<br>change settings (`/settings`)<br>open the money pages (kept in QuickBooks) (`/money/statements`) |
 | `gate@demo.rockfoundation.example.com` — Security (Demo) | Security, Main Gate · DEMO-OTA-008 | The gate: vehicles in the compound and vehicles released to leave. | 1. The gate (`/security`)<br>2. Vehicles inside (`/security/vehicles-inside`)<br>3. Vehicles (`/security/vehicles`) | manage users (`/users`)<br>see refunds (`/workshop/refunds`)<br>bring records in (Data Exchange) (`/data-exchange`) |
 
+No login (cannot sign in):
+
+- Apprentice Technician (Demo) — Apprentice Technician, Mechanical · mechanical · DEMO-OTA-009. No login: the desk picks them on a Job Card, marked “(no login)”, and records their steps for them with no reason asked.
+
 ### Customer portal
 
 | Sign in as | Who | What to show |

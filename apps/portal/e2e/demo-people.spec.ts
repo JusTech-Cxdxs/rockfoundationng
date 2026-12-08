@@ -6,7 +6,8 @@ import { expectSignedIn, gotoSettled, signIn, signOut } from './helpers';
 import { DEMO_E2E_PASSWORD } from './people';
 import { DEMO_ORG_SLUG } from '../lib/demo/organisation';
 import { customerSignedIn, websiteUp } from './customer';
-import { DEMO_CUSTOMERS, DEMO_DOMAIN, DEMO_STAFF, demoPerson } from '../lib/demo/people';
+import { DEMO_CUSTOMERS, DEMO_DOMAIN, DEMO_STAFF, DEMO_STAFF_NO_LOGIN, demoPerson } from '../lib/demo/people';
+import { hasLogin } from '../lib/staff-rules';
 import { DEMO_ENABLED, DEMO_OFF } from './edition';
 
 /**
@@ -56,6 +57,18 @@ test('every demo person exists once, on the right branch and department, with th
   expect(customers.find((c) => c.email === demoCustomer('INDIVIDUAL').email)?.customerType).toBe('INDIVIDUAL');
   // Audited.
   expect(await db().auditLog.count({ where: { organisationId: org.id, action: 'demo.people_loaded' } })).toBeGreaterThanOrEqual(1);
+  // The staff member with no login: on the books with the role, a placeholder address and no password.
+  for (const s of DEMO_STAFF_NO_LOGIN) {
+    const u = await db().user.findUniqueOrThrow({ where: { employeeId: s.employeeId }, select: { email: true, fullName: true, organisationId: true, isActive: true, department: { select: { slug: true } }, roles: { select: { role: { select: { slug: true } } } }, accounts: { select: { id: true } }, employeeProfile: { select: { jobTitle: true } } } });
+    expect(u.organisationId).toBe(org.id);
+    expect(u.fullName).toBe(s.name);
+    expect(u.isActive).toBe(true);
+    expect(hasLogin(u.email), `${s.employeeId} must have no login`).toBe(false);
+    expect(u.accounts).toHaveLength(0);
+    expect(u.department?.slug ?? null).toBe(s.dept);
+    expect(u.roles.map((r) => r.role.slug)).toContain(s.role);
+    expect(u.employeeProfile?.jobTitle).toBe(s.jobTitle);
+  }
 });
 
 

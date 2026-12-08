@@ -1691,7 +1691,7 @@ async function moveJobCardStatus(id: string, status: JobCardStatus, collectedByN
       });
       await sendEmail(
         jobCard.customer.email,
-        `Your vehicle has been collected — Job Card ${jobCard.jobNumber}`,
+        `Collected, thank you — Job Card ${jobCard.jobNumber} is closed`,
         renderCustomerVehicleCheckedOutEmail({
           customerName: jobCard.customer.fullName,
           jobNumber: jobCard.jobNumber,
@@ -1787,9 +1787,10 @@ export async function runJobFlowStep(jobCardId: string, action: JobFlowAction, i
   if (!job) throw new WorkshopActionError('Job Card not found.');
   const reason = input.reason?.trim() || undefined;
   // "Ready for collection" can pass through the technician's step (work done)
-  // and the supervisor's (sign-off): each hop is recorded for its own person,
-  // with the reason given for that person (lib/workshop/on-behalf.ts).
-  const technicianReason = input.technicianReason?.trim() || undefined;
+  // and the supervisor's (sign-off): each hop is recorded for its own person
+  // (lib/workshop/on-behalf.ts). The desk gives one reason for both; it is
+  // recorded against each (a separate technician reason is still taken).
+  const technicianReason = input.technicianReason?.trim() || reason;
   const reasonFor = (from: JobCardStatus, to: JobCardStatus) => statusStepRole(from, to, Boolean(job.assignedTechnicianId)) === 'Technician' ? technicianReason : reason;
   const S = JobCardStatus;
   switch (action) {
@@ -1830,7 +1831,8 @@ export async function runJobFlowStep(jobCardId: string, action: JobFlowAction, i
       const noInvoice = !job.quickbooksInvoiceNo?.trim();
       // Accounts' step: the QuickBooks invoice number. Collected before it, the desk says why (on Accounts' behalf).
       if (noInvoice && (reason ?? '').length < 3) throw new WorkshopActionError('There is no QuickBooks invoice number on this Job Card yet. Give a short reason for letting the vehicle go before Accounts has invoiced it.');
-      if (job.status === S.READY_FOR_COLLECTION) await closeJobCardDirectly(jobCardId, noInvoice ? `Collected before the QuickBooks invoice number: ${reason}` : undefined);
+      // One customer email for the whole step: "collected, thank you" (it says the job is closed). "How did we do?" follows the next morning.
+      if (job.status === S.READY_FOR_COLLECTION) await closeAtDesk(jobCardId, noInvoice ? `Collected before the QuickBooks invoice number: ${reason}` : undefined, false);
       await moveJobCardStatus(jobCardId, S.CHECKED_OUT, collectedBy, undefined, undefined, false);
       if (noInvoice) {
         const user = await requireUser();
@@ -4260,6 +4262,15 @@ export async function approveCancellationRequest(requestId: string, decisionNote
  * request, so the history and reports read the same as an Owner's close.
  */
 export async function closeJobCardDirectly(jobCardId: string, notes?: string): Promise<void> {
+  await closeAtDesk(jobCardId, notes, true);
+}
+
+/**
+ * The close itself. When the vehicle is collected in the same step (the job
+ * flow's "Collected and closed"), the customer is not told separately that it
+ * is closed: the one "collected, thank you" email says so.
+ */
+async function closeAtDesk(jobCardId: string, notes: string | undefined, tellCustomer: boolean): Promise<void> {
   if (financeOn()) {
     throw new WorkshopActionError('Closing at the desk is only for the operations edition — request the close instead.');
   }
@@ -4324,7 +4335,7 @@ export async function closeJobCardDirectly(jobCardId: string, notes?: string): P
     metadata: { withdrawn: withdrawn && withdrawn.slips.length ? withdrawn : undefined, from: 'READY_FOR_COLLECTION', to: 'CLOSED', closedAtDesk: true, notes: note ?? undefined },
   });
 
-  await notifyJobCardClosed(jobCardId, jobCard, user.id);
+  await notifyJobCardClosed(jobCardId, jobCard, user.id, { customer: tellCustomer });
 }
 
 /** The Owner declines. Status is untouched; only the requester is notified. */
@@ -4628,7 +4639,7 @@ type ClosedJobCard = {
 };
 
 /** The customer and the staff on the job hear that it is closed. Never throws. */
-async function notifyJobCardClosed(jobCardId: string, jobCard: ClosedJobCard, approverId: string): Promise<void> {
+async function notifyJobCardClosed(jobCardId: string, jobCard: ClosedJobCard, approverId: string, opts: { customer: boolean } = { customer: true }): Promise<void> {
   const request = { jobCardId, jobCard };
   const user = { id: approverId };
   try {
@@ -4638,8 +4649,8 @@ async function notifyJobCardClosed(jobCardId: string, jobCard: ClosedJobCard, ap
     const portalUrl = portalBaseUrl();
     const vehicleDescription = [request.jobCard.vehicle.make, request.jobCard.vehicle.model].filter(Boolean).join(' ') || 'Vehicle';
 
-    await whatsAppToCustomer({ customerId: request.jobCard.customerId, key: 'job_closed', related: { type: 'JobCard', id: request.jobCardId }, values: { record: jobRecord(request.jobCard.jobNumber), vehicle: vehicleText(request.jobCard.vehicle), link: `${websiteUrl}/customer-portal/dashboard` } });
-    await sendEmail(
+    if (opts.customer) await whatsAppToCustomer({ customerId: request.jobCard.customerId, key: 'job_closed', related: { type: 'JobCard', id: request.jobCardId }, values: { record: jobRecord(request.jobCard.jobNumber), vehicle: vehicleText(request.jobCard.vehicle), link: `${websiteUrl}/customer-portal/dashboard` } });
+    if (opts.customer) await sendEmail(
       request.jobCard.customer.email,
       `Your Job Card ${request.jobCard.jobNumber} is closed`,
       renderCustomerJobCardClosedEmail({

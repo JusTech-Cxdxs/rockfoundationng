@@ -15,6 +15,7 @@ import { moduleIsOn } from '@/lib/modules';
 import { financeOn } from '@/lib/modules';
 import { routeAllowed, ruleFor } from '@/lib/authz/routes';
 import { EDITION } from '@ejo/utils/edition';
+import { hidesCustomerContact } from '@/lib/workshop/customer-contact';
 
 /** Operations-only edition: invoices, receipts, refunds and credit notes are in QuickBooks, never in search. */
 const MONEY = financeOn();
@@ -150,9 +151,12 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
   const W = <T,>(w: Where) => w as T;
   const newest = { createdAt: 'desc' } as const;
   const JOB_PEOPLE = { id: true, jobNumber: true, branchId: true, supervisorId: true, assignedTechnicianId: true, createdById: true } as const;
+  // Technicians do not see a customer's phone (the same rule as the Job Card): none shown, and a phone number typed finds no customer.
+  const hideContact = await hidesCustomerContact();
+  const customerPhones = (fields: string[]) => (hideContact ? [] : fields);
 
   const [jcs, prs, grns, sales, counts, refunds, invoices, receipts, creditNotes, supplierClaims, exits, broadcasts, tickets, imports, exportJobs, qbExports, meetings, vehicles, customers, parts, branches, departments, staff] = await Promise.all([
-    find(jobReach, { numbers: [['JC', 'jobNumber']], text: ['customer.fullName'], codes: ['vehicle.plateNumber'], phones: ['customer.phone'] },
+    find(jobReach, { numbers: [['JC', 'jobNumber']], text: ['customer.fullName'], codes: ['vehicle.plateNumber'], phones: customerPhones(['customer.phone']) },
       (w) => prisma.jobCard.findMany({ where: W<Prisma.JobCardWhereInput>(w), take, orderBy: newest, select: { id: true, branchId: true, jobNumber: true, status: true, supervisorId: true, assignedTechnicianId: true, createdById: true, customer: { select: { fullName: true } }, vehicle: { select: { plateNumber: true } } } })),
     find(prsReach, { numbers: [['PRS', 'referenceNumber']] },
       (w) => prisma.partRequestSlip.findMany({ where: W<Prisma.PartRequestSlipWhereInput>(w), take, orderBy: newest, select: { id: true, branchId: true, referenceNumber: true, status: true, jobCard: { select: { jobNumber: true } } } })),
@@ -196,7 +200,7 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
     // finds those on the jobs they may open, and each opens on that job.
     find(canCustomers ? { customer: mineOrg } : jobReach && { customer: mineOrg, jobCards: { some: jobReach } }, { text: ['make', 'model'], codes: ['plateNumber', 'chassisNumber', 'engineNumber'] },
       (w) => prisma.customerVehicle.findMany({ where: W<Prisma.CustomerVehicleWhereInput>(w), take, select: { id: true, make: true, model: true, plateNumber: true, chassisNumber: true, customer: { select: { fullName: true } }, jobCards: canCustomers ? false : { where: W<Prisma.JobCardWhereInput>(jobReach ?? {}), orderBy: newest, take: 5, select: JOB_PEOPLE } } })),
-    find(canCustomers ? mineOrg : jobReach && { ...mineOrg, jobCards: { some: jobReach } }, { text: ['fullName', 'email'], phones: ['phone', 'altPhone'] },
+    find(canCustomers ? mineOrg : jobReach && { ...mineOrg, jobCards: { some: jobReach } }, { text: ['fullName', hideContact ? '' : 'email'].filter(Boolean), phones: customerPhones(['phone', 'altPhone']) },
       (w) => prisma.customer.findMany({ where: W<Prisma.CustomerWhereInput>(w), take, select: { id: true, fullName: true, phone: true, jobCards: canCustomers ? false : { where: W<Prisma.JobCardWhereInput>(jobReach ?? {}), orderBy: newest, take: 5, select: JOB_PEOPLE } } })),
     find(storeReach, { text: ['name'], codes: ['partNumber', 'barcode'] },
       (w) => prisma.part.findMany({ where: W<Prisma.PartWhereInput>(w), take, select: { id: true, branchId: true, partNumber: true, name: true } })),
@@ -252,9 +256,9 @@ export async function globalSearch(raw: string): Promise<SearchGroup[]> {
     }) },
     // The customer's 360° page (CRM), or the Workshop customer list for people without the CRM.
     { group: 'Customers', hits: customers.flatMap((r) => {
-      if (canCustomers) return [{ label: r.fullName, sub: r.phone ?? undefined, href: canCrm ? `/crm/customers/${r.id}` : `/workshop/customers?q=${encodeURIComponent(r.fullName)}` }];
+      if (canCustomers) return [{ label: r.fullName, sub: hideContact ? undefined : r.phone ?? undefined, href: canCrm ? `/crm/customers/${r.id}` : `/workshop/customers?q=${encodeURIComponent(r.fullName)}` }];
       const job = jobOf(r);
-      return job ? [{ label: r.fullName, sub: dot(r.phone, `On ${job.jobNumber}`), href: referenceUrl('JC', job.id) }] : [];
+      return job ? [{ label: r.fullName, sub: dot(hideContact ? null : r.phone, `On ${job.jobNumber}`), href: referenceUrl('JC', job.id) }] : [];
     }) },
     { group: 'Parts', hits: parts.filter((r) => opens(['store.view'], r.branchId)).map((r) => ({ label: r.partNumber ?? r.name, sub: r.partNumber ? r.name : undefined, href: `/inventory/parts/${r.id}` })) },
     { group: 'Branches', hits: branches.map((r) => ({ label: r.name, href: `/branches/${r.id}` })) },

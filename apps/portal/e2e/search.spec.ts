@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { CUSTOMER, E2E_PASSWORD, OTHER_ORG_ADMIN, SEED_PARTS, who } from './people';
 import { as, expectHealthy, signIn } from './helpers';
-import { freshVehicle } from './db';
+import { db, freshVehicle } from './db';
 import { jobNumber, openJobCard, setJobPeople } from './workflows';
 import { FINANCE_ON, STORE_ON } from './edition';
 
@@ -91,6 +91,17 @@ test('the technician finds their own job and its vehicle; Accounts finds Job Car
   await expect(panel.getByRole('option', { name: new RegExp(otherNumber) })).toHaveCount(0);
   panel = await search(page, other);
   await expect(panel.getByRole('option', { name: /Kia Rio/ })).toHaveCount(0);
+  // The customer of their job opens that job, with no phone shown (as on the Job Card); a phone number finds no one.
+  const { phone } = await db().customer.findUniqueOrThrow({ where: { email: CUSTOMER.email }, select: { phone: true } });
+  panel = await search(page, CUSTOMER.name);
+  const theirs = panel.getByRole('option', { name: new RegExp(`^${CUSTOMER.name}`) }).first();
+  await expect(theirs).toContainText(/On JC-/);
+  if (phone) {
+    await expect(theirs).not.toContainText(phone);
+    panel = await search(page, phone);
+    await expect(panel.getByRole('option', { name: new RegExp(`^${CUSTOMER.name}`) })).toHaveCount(0);
+    await expect(panel.getByRole('option', { name: new RegExp(S.number) })).toHaveCount(0);
+  }
 
   await as(page, 'accounts');
   panel = await search(page, otherNumber);

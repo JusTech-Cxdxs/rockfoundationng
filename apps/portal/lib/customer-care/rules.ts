@@ -86,6 +86,21 @@ export function lagosDaysLater(from: Date, days: number, hour: number): Date {
   return lagosAt(new Date(base).toISOString().slice(0, 10), hour);
 }
 
+/**
+ * "How did we do?" goes out the morning after the vehicle is collected (the
+ * daily run), not with the collection email: collected on an earlier Lagos
+ * day, and at most a week ago (a missed run catches up; older jobs are left).
+ */
+export const RATING_CATCH_UP_DAYS = 7;
+export function ratingRequestWindow(now: Date): { from: Date; before: Date } {
+  const today = lagosDay(now);
+  return { from: lagosAt(lagosDay(new Date(now.getTime() - RATING_CATCH_UP_DAYS * 86_400_000)), 0), before: lagosAt(today, 0) };
+}
+export function ratingRequestDue(checkedOutAt: Date, now: Date): boolean {
+  const w = ratingRequestWindow(now);
+  return checkedOutAt >= w.from && checkedOutAt < w.before;
+}
+
 /** The "after the job" call: two days after the vehicle was collected, at 10:00 in Lagos. */
 export const afterJobDueAt = (checkedOutAt: Date): Date => lagosDaysLater(checkedOutAt, 2, 10);
 
