@@ -477,7 +477,7 @@ test('wiring: the customer’s Job Card journey, reminders, refunds, the welcome
   assert.match(body(w, 'createJobCard'), /key: 'job_checked_in'[\s\S]*visit: visitText\(visit\.jobType\)/, 'the check-in says what the visit is for');
   // "How did we do?" goes out the morning after collection (the daily run), on WhatsApp too; not at collection itself.
   assert.match(body(read('lib/customer-care/server.ts'), 'sendRatingRequests'), /key: 'rating_request'[\s\S]*link: rating\.link/, '"How did we do?" on WhatsApp too');
-  assert.doesNotMatch(body(read('lib/customer-care/server.ts'), 'onJobCheckedOut'), /rating_request|renderCustomerRatingRequestEmail/, 'not with the collection');
+  assert.doesNotMatch(body(read('lib/customer-care/server.ts'), 'onJobCheckedOut'), /key: 'rating_request'|renderCustomerRatingRequestEmail/, 'not with the collection');
   assert.match(body(w, 'sendApprovalReminder'), /key: 'estimate_reminder'/);
   assert.match(body(w, 'notifyOverdueCancelledVehicle'), /key: 'cancelled_vehicle_waiting'/);
   assert.match(body(w, 'sendReadyForCollectionReminder'), /key: 'ready_for_collection'/);

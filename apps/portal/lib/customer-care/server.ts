@@ -75,32 +75,42 @@ export async function onJobCheckedOut(jobCardId: string): Promise<void> {
   }
 }
 
+/** The audit entry that marks a Job Card's "How did we do?" as sent (kept in Audit Logs, not shown as news). */
+export const RATING_REQUESTED = 'job_card.rating_requested';
+
 /**
  * The daily run: "How did we do?" for every vehicle collected on an earlier
  * day (up to a week back) that has not been asked yet. Work actually done
- * only (a cancelled job handed back has no completedAt). The rating row is
- * the "asked" mark, so a job is asked once however often this runs; a link a
- * colleague already made by hand counts as asked. Email when the customer has
- * one and wants updates; WhatsApp when they agreed to it.
+ * only (a cancelled job handed back has no completedAt). The "asked" mark is
+ * the audit entry RATING_REQUESTED, so a job is asked once however often this
+ * runs. A rating row alone is not a mark: the desk's Job Card makes one for
+ * its WhatsApp share link. An answered rating is never asked again. Email when
+ * the customer has one and wants updates; WhatsApp when they agreed to it.
  */
 export async function sendRatingRequests(now = new Date()): Promise<{ asked: number }> {
   const w = ratingRequestWindow(now);
   const jobs = await prisma.jobCard.findMany({
-    where: { status: 'CHECKED_OUT', completedAt: { not: null }, checkedOutAt: { gte: w.from, lt: w.before }, rating: { is: null } },
-    take: 200,
+    where: { status: 'CHECKED_OUT', completedAt: { not: null }, checkedOutAt: { gte: w.from, lt: w.before }, OR: [{ rating: { is: null } }, { rating: { is: { respondedAt: null } } }] },
+    take: 500,
     orderBy: { checkedOutAt: 'asc' },
     select: {
       id: true, jobNumber: true, customerId: true,
       branch: { select: { name: true } },
-      customer: { select: { fullName: true, email: true, notifyByEmail: true, organisation: { select: { name: true } } } },
+      customer: { select: { fullName: true, email: true, notifyByEmail: true, organisationId: true, organisation: { select: { name: true } } } },
       vehicle: { select: { make: true, model: true, plateNumber: true } },
     },
   });
+  const done = new Set((await prisma.auditLog.findMany({
+    where: { action: RATING_REQUESTED, entityType: 'JobCard', entityId: { in: jobs.map((j) => j.id) } },
+    select: { entityId: true },
+  })).map((a) => a.entityId));
   let asked = 0;
-  for (const job of jobs) {
+  for (const job of jobs.filter((j) => !done.has(j.id)).slice(0, 200)) {
     try {
       const rating = await ensureJobRating(job.id);
       if (!rating?.link) continue;
+      // The mark first: a send that fails half-way is not repeated every morning.
+      await prisma.auditLog.create({ data: { organisationId: job.customer.organisationId, userId: null, action: RATING_REQUESTED, entityType: 'JobCard', entityId: job.id, metadata: { jobNumber: job.jobNumber } } });
       asked++;
       await whatsAppToCustomer({ customerId: job.customerId, key: 'rating_request', related: { type: 'JobCard', id: job.id }, values: { vehicle: vehicleText(job.vehicle), record: jobRecord(job.jobNumber), link: rating.link } });
       if (job.customer.email && job.customer.notifyByEmail) {

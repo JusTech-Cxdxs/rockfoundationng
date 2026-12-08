@@ -41,7 +41,7 @@ export const ALL_ACTIVITY_ROLES = ['owner'];
 // Kept in Audit Logs and on the customer's CRM page, but not news for staff:
 // routine sign-ins and password activity by customers on their own portal.
 export const HIDDEN_ACTIONS = [
-  'security.email_sent', 'security.email_failed', 'system.job_run',
+  'security.email_sent', 'security.email_failed', 'system.job_run', 'job_card.rating_requested',
   'customer.signed_in', 'customer.password_reset_requested', 'customer.password_reset', 'customer.password_changed', 'customer.preferences_updated',
   // Personal: a person's own reminders (kept in Audit Logs, never news for colleagues).
   'reminder.sent', 'reminder.created', 'reminder.changed', 'reminder.snoozed', 'reminder.done', 'reminder.cancelled', 'reminder.delegate_granted', 'reminder.delegate_withdrawn',

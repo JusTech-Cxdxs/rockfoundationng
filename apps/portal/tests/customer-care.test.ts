@@ -95,3 +95,14 @@ test('collection sends one customer email: the desk\'s "Collected and closed" cl
   const cron = readFileSync(join(process.cwd(), 'app', 'api', 'cron', 'pricing-alerts', 'route.ts'), 'utf8');
   assert.match(cron, /sendRatingRequests\(\)/);
 });
+
+test('"How did we do?" is marked as sent in the audit trail; a rating link the desk made does not count as asked', () => {
+  const src = readFileSync(join(__dirname, '..', '..', 'lib/customer-care/server.ts'), 'utf8');
+  const fnSrc = src.slice(src.indexOf('export async function sendRatingRequests'), src.indexOf('export async function handleLowRatings'));
+  assert.match(fnSrc, /OR: \[\{ rating: \{ is: null \} \}, \{ rating: \{ is: \{ respondedAt: null \} \} \}\]/);
+  assert.match(fnSrc, /action: RATING_REQUESTED, entityType: 'JobCard'/);
+  assert.match(fnSrc, /jobs\.filter\(\(j\) => !done\.has\(j\.id\)\)/);
+  assert.ok(fnSrc.indexOf('prisma.auditLog.create') < fnSrc.indexOf('whatsAppToCustomer'), 'the mark is written before anything is sent');
+  assert.match(src, /export const RATING_REQUESTED = 'job_card\.rating_requested';/);
+  assert.match(readFileSync(join(__dirname, '..', '..', 'lib/notification-rules.ts'), 'utf8'), /'job_card\.rating_requested'/);
+});

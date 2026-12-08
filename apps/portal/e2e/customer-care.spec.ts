@@ -1,6 +1,6 @@
 import { createHmac } from 'node:crypto';
 import { test, expect } from '@playwright/test';
-import { as, latestMail, open, uniq } from './helpers';
+import { as, latestMail, mailSince, open, uniq } from './helpers';
 import { db, freshVehicle } from './db';
 import { CUSTOMER } from './people';
 import { openJobCard } from './workflows';
@@ -57,15 +57,23 @@ test.describe('Customer care', () => {
     await db().jobCard.update({ where: { id: yesterday }, data: { status: 'CHECKED_OUT', completedAt: dayAgo, checkedOutAt: dayAgo, collectedByName: 'Owner' } });
     await db().jobCard.update({ where: { id: today }, data: { status: 'CHECKED_OUT', completedAt: new Date(), checkedOutAt: new Date(), collectedByName: 'Owner' } });
     const { jobNumber } = await db().jobCard.findUniqueOrThrow({ where: { id: yesterday }, select: { jobNumber: true } });
+    // The desk opened the collected job (its page makes the rating link for WhatsApp): that is not "asked".
+    await page.goto(`/workshop/job-cards/${yesterday}`);
+    await expect.poll(async () => db().jobRating.count({ where: { jobCardId: yesterday } }), { timeout: 30_000 }).toBe(1);
+    const asked = (jobCardId: string) => db().auditLog.count({ where: { action: 'job_card.rating_requested', entityType: 'JobCard', entityId: jobCardId } });
     const since = Date.now();
     expect((await request.get('/api/cron/pricing-alerts', { headers: CRON })).ok()).toBe(true);
-    await expect.poll(async () => db().jobRating.count({ where: { jobCardId: yesterday } }), { timeout: 30_000 }).toBe(1);
+    await expect.poll(async () => asked(yesterday), { timeout: 30_000 }).toBe(1);
+    expect(await asked(today)).toBe(0);
     expect(await db().jobRating.count({ where: { jobCardId: today } })).toBe(0);
     const mail = await latestMail(request, CUSTOMER.email, new RegExp(`How did we do\\? ${jobNumber}`), { since });
     expect(mail.html).toContain('/rate/');
     // Run again: asked once only.
     expect((await request.get('/api/cron/pricing-alerts', { headers: CRON })).ok()).toBe(true);
+    expect(await asked(yesterday)).toBe(1);
     expect(await db().jobRating.count({ where: { jobCardId: yesterday } })).toBe(1);
+    await page.waitForTimeout(3000);
+    expect(await mailSince(request, CUSTOMER.email, `How did we do? ${jobNumber}`, since)).toHaveLength(1);
   });
 
   test('a low rating on the customer site opens a complaint and a callback', async ({ page, request }) => {

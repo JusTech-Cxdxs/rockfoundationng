@@ -382,6 +382,8 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
   expect(hop('COMPLETED')?.onBehalf).toMatchObject({ ofRole: 'Workshop Supervisor', reason: 'both at the dealer today' });
   // Collected before Accounts' QuickBooks invoice number: the desk says why.
   const job = await db().jobCard.findUniqueOrThrow({ where: { id }, select: { jobNumber: true, customer: { select: { email: true } } } });
+  // The ready step's own email is sent after the page answers: let it land before the collection window opens.
+  if (job.customer.email) await latestMail(request, job.customer.email, new RegExp(`Your vehicle is ready for collection — Job Card ${job.jobNumber}`));
   const sentBefore = Date.now();
   await flowStep(page, 'Collected and closed', { collectedBy: 'Ada Customer (driver)', reason: 'customer sent a driver to collect it', status: 'Checked Out' });
   // One email to the customer: "collected, thank you" (it says the job is closed). "How did we do?" waits for the next morning.
@@ -390,7 +392,7 @@ test('Front Desk does every step on behalf of the supervisor and technician, wit
     expect(mail.html).toContain('is now closed');
     await page.waitForTimeout(3000); // anything else sent with it has arrived by now
     expect(await mailSince(request, job.customer.email, job.jobNumber, sentBefore)).toEqual([`Collected, thank you — Job Card ${job.jobNumber} is closed`]);
-    expect(await db().jobRating.count({ where: { jobCardId: id } })).toBe(0);
+    expect(await db().auditLog.count({ where: { action: 'job_card.rating_requested', entityId: id } })).toBe(0);
   }
 
   // The history says who did it, for whom, and why.
